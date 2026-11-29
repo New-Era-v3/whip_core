@@ -788,12 +788,27 @@
 
 /* ---- the notification ---- */
 
+/* A long notice's edge fades, registered so they ease in and out. */
+@property --cap-fade-l {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --cap-fade-r {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
 #capsuleNotifyText {
+    /* The widest it opens to; ui.js reads it. */
+    --cap-notify-max: 520px;
+
     max-width: 0;
     margin-left: 0;
     overflow: hidden;
     white-space: nowrap;
-    text-overflow: ellipsis;
 
     font-family: var(--ui-font);
     /* Set against the capsule's own height rather than picked as a round number: the row is
@@ -812,17 +827,41 @@
        holds it at the stats width. See setCapsuleMode in html/js/capsule.js. */
     transition:
         max-width 0.4s var(--ui-ease),
-        margin 0.4s var(--ui-ease);
+        margin 0.4s var(--ui-ease),
+        --cap-fade-l 0.4s var(--ui-ease),
+        --cap-fade-r 0.4s var(--ui-ease);
 }
 
 .mode-notify #capsuleNotifyText {
-    /* Raised with the font size above — the same cap against bigger text truncates earlier, and
-       a notification that ends in an ellipsis has failed at the one thing it exists to do. At
-       the 1.25 zoom this reaches ~650 real pixels from the capsule's left edge, which is still
-       well clear of anything on the other side of the screen. */
-    max-width: 520px;
+    /* Raised with the font size above. At the 1.25 zoom this reaches ~650 real pixels from the
+       capsule's left edge, well clear of anything on the other side of the screen. */
+    max-width: var(--cap-notify-max);
     padding: 0 4px;
     margin-left: 4px;
+}
+
+/* A long notice slides along to its end (ui.js scrollCapsule sets the distance and time). */
+.cap-notify-line {
+    display: inline-block;
+}
+
+#capsuleNotifyText.cap-long {
+    --cap-fade-r: 1em;
+    -webkit-mask-image: linear-gradient(to right,
+        transparent, #000 var(--cap-fade-l), #000 calc(100% - var(--cap-fade-r)), transparent);
+}
+
+#capsuleNotifyText.cap-moving {
+    --cap-fade-l: 1em;
+}
+
+#capsuleNotifyText.cap-at-end {
+    --cap-fade-r: 0px;
+}
+
+.cap-moving .cap-notify-line {
+    transform: translateX(var(--cap-scroll-x));
+    transition: transform var(--cap-scroll-ms) linear;
 }
 
 /* A CAPSULE NOBODY CAN SEE CHANGES AT ONCE (capsule.js, .cap-snap): the HUD fading in for the
