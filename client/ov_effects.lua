@@ -10,7 +10,7 @@
 --              repair, tyres and engine are the server's own (server/object_viewer.lua CAR_ON_SERVER)
 --   ovSelf     this player: fire, the character editor, a model, a walk, an emote; into a car's free seat
 --              (warpInto, the Vehicles page's Teleport players into vehicle)
---   ovHold     this player's holds: frozen, no combat (attacks blocked)
+--   ovHold     this player's holds: frozen (with the car they drive), no combat (attacks blocked)
 --   the bag    ENTITY_OV_HOLD_KEY on an entity (hidden, invincible, frozen): kept by whichever game owns it now
 
 local HIDDEN, INVINCIBLE, FROZEN = 1, 2, 4
@@ -70,9 +70,10 @@ RegisterNetEvent('whip_core:client:ovEffect', function(netId, what)
     end)
 end)
 
---- Into a car's first free seat (the Vehicles page's Teleport players into vehicle). Beside it first: a car far away
---- has no entity in this game until it streams in, so it is waited for (5 s).
----@param arg table  { netId, x, y, z }
+--- Into a car's first free seat (the Vehicles page's Teleport players into vehicle, and /car's new car). Beside it
+--- first: a car far away, or one the server has only just made, has no entity in this game until it streams in, so it
+--- is waited for (5 s). `quiet`: no toast (the player asked for the car themselves).
+---@param arg table  { netId, x, y, z, quiet }
 local function warpInto(arg)
     local ped = PlayerPedId()
     if arg.x and arg.y and arg.z then SetEntityCoords(ped, arg.x + 2.5, arg.y, arg.z, false, false, false, true) end
@@ -88,7 +89,7 @@ local function warpInto(arg)
     for seat = -1, GetVehicleMaxNumberOfPassengers(veh) - 1 do
         if IsVehicleSeatFree(veh, seat) then
             SetPedIntoVehicle(ped, veh, seat)
-            UI.Notify('An admin put you in a vehicle', 'info')
+            if not arg.quiet then UI.Notify('An admin put you in a vehicle', 'info') end
             return
         end
     end
@@ -112,11 +113,70 @@ end)
 
 local held = { frozen = false, noCombat = false }
 
+-- FROZEN IN A CAR. The ped's hold alone leaves a car drivable: a frozen ped at the wheel still drives it, and is held
+-- only once out. So a frozen player can't drive, get out or get in, and the car they drive is held where it is (as
+-- noclip carries one, client/freecam.lua) until they are let go or leave it some other way (a Bring, a teleport).
+local FROZEN_BLOCK = { groups = { 'driving' }, controls = { 23 } }   -- driving and getting out; 23 getting in
+local heldCar = nil    -- the car a frozen driver sits in, frozen with them
+local freezeGen = 0    -- one per freeze or let-go: a car asked for control of is held only for the freeze that asked
+
+--- Give the held car back: unfrozen, and its physics woken (a frozen car's sleep, so it would hang where it was).
+--- After the ped's own hold is let go: a frozen ped in its seat holds it too.
+local function letGoCar()
+    local veh = heldCar
+    heldCar = nil
+    if not veh or not DoesEntityExist(veh) then return end
+    FreezeEntityPosition(veh, false)
+    ActivatePhysics(veh)
+    SetEntityVelocity(veh, 0.0, 0.0, -0.01)
+end
+
+--- Hold the car they drive, stopped where it is. Waits for control (Vehicles.takeControl): call it from a thread.
+---@param gen number  the freeze this is for
+local function holdCar(gen)
+    local ped = PlayerPedId()
+    local veh = GetVehiclePedIsIn(ped, false)
+    if veh == 0 or GetPedInVehicleSeat(veh, -1) ~= ped then return end
+    if not Vehicles.takeControl(veh) then return end
+    -- Let go (or frozen again) while control was asked for.
+    if gen ~= freezeGen or not DoesEntityExist(veh) then return end
+    SetEntityVelocity(veh, 0.0, 0.0, 0.0)
+    FreezeEntityPosition(veh, true)
+    heldCar = veh
+end
+
+--- Frozen in place, or let go: the ped, the car they drive, and the keys that would move either.
+---@param on boolean
+local function setFrozen(on)
+    freezeGen = freezeGen + 1
+    if on then
+        PedHold.set('ovAdmin', { frozen = true })
+        ControlBlocks.hold('ovFrozen', FROZEN_BLOCK)
+        local gen = freezeGen
+        CreateThread(function() holdCar(gen) end)
+    else
+        ControlBlocks.release('ovFrozen')
+        PedHold.release('ovAdmin')
+        letGoCar()
+    end
+end
+
+-- Out of the held car some other way: it goes back to the game, as on a let-go.
+AddEventHandler('whip_core:vehicle:exited', function(e)
+    if heldCar and type(e) == 'table' and e.entity == heldCar then letGoCar() end
+end)
+
+-- whip_core going away: the ped's hold and the blocks go with it (client/ped_hold.lua, client/controls.lua), and so
+-- does the held car, or it would hang where it was. No wait in it.
+AddEventHandler('onResourceStop', function(res)
+    if res == GetCurrentResourceName() then letGoCar() end
+end)
+
 RegisterNetEvent('whip_core:client:ovHold', function(flags)
     flags = type(flags) == 'table' and flags or {}
     local frozen, noCombat = flags.frozen == true, flags.noCombat == true
     if frozen ~= held.frozen then
-        if frozen then PedHold.set('ovAdmin', { frozen = true }) else PedHold.release('ovAdmin') end
+        setFrozen(frozen)
         UI.Notify(frozen and 'An admin has frozen you in place' or 'You can move again', 'info')
     end
     if noCombat ~= held.noCombat then
@@ -131,7 +191,7 @@ end)
 -- A character swap is someone else: the server forgets the last one's holds (server/object_viewer.lua), so this
 -- game lets go of them too, or the next character would arrive frozen with the server saying none is on.
 AddEventHandler('whip_core:player:logout', function()
-    if held.frozen then PedHold.release('ovAdmin') end
+    if held.frozen then setFrozen(false) end
     if held.noCombat then ControlBlocks.release('ovNoCombat') end
     held.frozen, held.noCombat = false, false
 end)

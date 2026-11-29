@@ -20,6 +20,137 @@ exports('HasDevTools', function()
     return (DevToolsOn and DevToolsOn()) == true
 end)
 
+-- ============================================
+-- Noclip, God Mode, Invisible
+-- ============================================
+--
+-- The /w tools of the same names, switched the way their rows switch them (SetDevTool, tools/core.lua), so the menu
+-- shows what a command turned on, and turning developer mode off turns them off.
+
+--- A /w tool on if it is off, off if it is on, and said.
+---@param name string
+local function flipTool(name)
+    local on = SetDevTool(name, not DevToolActive(name))
+    UI.Notify(('%s %s'):format(name, on and 'on' or 'off'), 'info')
+end
+
+DevCommand('noclip', function() flipTool('Noclip') end)
+DevCommand('god', function() flipTool('God Mode') end)
+DevCommand('invis', function() flipTool('Invisible') end)
+
+-- ============================================
+-- Teleports: /tpc, /back
+-- ============================================
+--
+-- To coordinates, and back to where the last teleport took you from. Every teleport this game is given remembers
+-- where it left, so /back goes there: these, the Player Manager's Bring (pmTeleport, below), and whip's fade teleports
+-- (/tp, /tpto and /tpm in server/commands.lua, the Player Manager's Teleport To). /back is a teleport too, so a second
+-- one goes back again.
+
+--- Where the last teleport left from: { x, y, z, heading }, or nil before the first.
+local lastSpot = nil
+
+local function rememberSpot()
+    local ped = PlayerPedId()
+    local c = GetEntityCoords(ped)
+    lastSpot = { x = c.x, y = c.y, z = c.z, heading = GetEntityHeading(ped) }
+end
+
+local COLLISION_WAIT_MS = 1500
+
+--- Wait (bounded) for the world's collision around the player to load.
+local function waitForCollision(x, y, z)
+    local ped, untilT = PlayerPedId(), GetGameTimer() + COLLISION_WAIT_MS
+    RequestCollisionAtCoord(x, y, z)
+    while not HasCollisionLoadedAroundEntity(ped) and GetGameTimer() < untilT do
+        RequestCollisionAtCoord(x, y, z)
+        Wait(0)
+    end
+end
+
+--- A downed player moved by a teleport stands up (the move ends the death pose): they land and are laid down again,
+--- as after an escort drops them (client/death.lua).
+local function stayDown()
+    if PlayerIsDead then DeathRefreezeAfterDrop() end
+end
+
+local teleporting = false
+
+--- Move there, with the car you drive, behind a short fade. Remembers where it left first. Waits: call it from a
+--- thread. (A teleport with no height, /tpm's, is client/main.lua's fadeTeleport.)
+---@param x number
+---@param y number
+---@param z number
+---@param heading number|nil
+local function teleport(x, y, z, heading)
+    if teleporting then return end
+    if DevToolActive('Noclip') then
+        UI.Notify('Turn Noclip off first: it lands you where it stops', 'error')
+        return
+    end
+    teleporting = true
+    rememberSpot()
+
+    DoScreenFadeOut(250)
+    local untilT = GetGameTimer() + 1000
+    while not IsScreenFadedOut() and GetGameTimer() < untilT do Wait(0) end
+
+    local ped = PlayerPedId()
+    PedHold.set('devTeleport', { frozen = true })
+    local ok, err = pcall(function()
+        SetPedCoordsKeepVehicle(ped, x, y, z)
+        if heading then
+            local veh = GetVehiclePedIsIn(ped, false)
+            SetEntityHeading(veh ~= 0 and veh or ped, heading + 0.0)
+        end
+        waitForCollision(x, y, z)
+    end)
+    if not ok then print(('[whip_core:dev] the teleport failed: %s'):format(tostring(err))) end
+    -- Let go and fade back in whatever happened, so the screen always comes back.
+    PedHold.release('devTeleport')
+    stayDown()
+    DoScreenFadeIn(250)
+    teleporting = false
+end
+
+-- /tpc <x> <y> <z>: to coordinates. What the Coords tool copies works too: vector4(x, y, z, heading).
+DevCommand('tpc', function(_, _, raw)
+    local text = tostring(raw or ''):gsub('^%S+', ''):gsub('vector%d', '')
+    local n = {}
+    for v in text:gmatch('-?%d+%.?%d*') do n[#n + 1] = tonumber(v) end
+    if not (n[1] and n[2] and n[3]) then
+        UI.Notify('Usage: /tpc <x> <y> <z>', 'error')
+        return
+    end
+    CreateThread(function() teleport(n[1], n[2], n[3], n[4]) end)
+end)
+
+-- /back: to where you were before your last teleport.
+DevCommand('back', function()
+    local s = lastSpot
+    if not s then
+        UI.Notify('No teleport to go back from yet', 'error')
+        return
+    end
+    CreateThread(function() teleport(s.x, s.y, s.z, s.heading) end)
+end)
+
+-- The Player Manager's Bring, /bring and Force escort: the server says where. Remembered for /back.
+RegisterNetEvent('whip_core:client:pmTeleport', function(x, y, z)
+    x, y, z = tonumber(x), tonumber(y), tonumber(z)
+    if not (x and y and z) then return end
+    rememberSpot()
+    SetEntityCoordsNoOffset(PlayerPedId(), x, y, z + 1.0, false, false, false)
+    stayDown()
+end)
+
+-- whip's fade teleports (client/main.lua), remembered for /back. This file loads before client/main.lua, so these run
+-- before its handlers move the player.
+RegisterNetEvent('whip_core:client:fadeTeleport', function() rememberSpot() end)
+RegisterNetEvent('whip_core:client:tpWaypoint', function()
+    if DoesBlipExist(GetFirstBlipInfoId(8)) then rememberSpot() end
+end)
+
 -- /whiperrors [resource]: this game's error log, grouped by resource, in F8 (the server console's is whiperrors there).
 DevCommand('whiperrors', function(_, args)
     local only = args[1]
