@@ -163,7 +163,8 @@ rawset(_G, 'RegisterNetEvent', function() end)
 rawset(_G, 'RegisterCommand', function() end)
 HARNESS_EVENTS = {}   -- [name] = its handler: a module plays a game answering
 rawset(_G, 'SecureEvent', function(name, _, fn) HARNESS_EVENTS[name] = fn end)
-rawset(_G, 'SecureCallback', function() end)
+HARNESS_CALLBACKS = {}   -- [name] = its handler: a module plays a page asking (from a thread: some wait)
+rawset(_G, 'SecureCallback', function(name, _, fn) HARNESS_CALLBACKS[name] = fn end)
 rawset(_G, 'Every', function(_, ms, fn)
     CreateThread(function()
         Wait(ms)
@@ -213,7 +214,8 @@ local files = { 'shared/emote_list.lua', 'shared/gta_weapons.lua', 'shared/gta_w
   'server/director/nodes_goals.lua', 'server/director/nodes_conditions.lua', 'server/director/nodes_npcs.lua',
   'server/director/nodes_script.lua', 'server/director/nodes_weapons.lua', 'server/director/lore.lua',
   'server/director/lore_voice.lua', 'server/director/takes.lua',
-  'server/director/main.lua', 'server/director/commands.lua', 'server/director/npctests.lua', 'server/director/hub.lua', 'server/director/api.lua',
+  'server/director/main.lua', 'server/director/commands.lua', 'server/director/npctests.lua', 'server/director/room.lua',
+  'server/director/hub.lua', 'server/director/api.lua',
   'server/director/cards_api.lua', 'server/director/satellite_api.lua', 'server/director/testing.lua',
   'server/director/live.lua' }
 -- (store.lua and packs.lua are the database's: stubs here, as the world is.)

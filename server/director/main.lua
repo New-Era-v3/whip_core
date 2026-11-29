@@ -514,7 +514,8 @@ end
 ---
 --- No live run for an isolated builder (Isolate world, hub.lua): a live run's things are made in the
 --- shared world, where they are not. Their test is made in their own (sc.bucket, Director.build).
----@param opts table|nil  { test = true }: a test run (Test mode): the tester alone, nothing of value;
+---@param opts table|nil  { test = true }: a test run (Test mode): the tester (and its `with`, builders testing
+---                       together), nothing of value;
 ---                       { with = { src, ... } }: players in it from the start too (On a timer, a script);
 ---                       { vars = {...}, places = {...} }: its variables and places, CHECKED already
 ---                       (StartScenarioRun: Director.checkVars / checkPlaces);
@@ -548,6 +549,15 @@ function Director.startRun(sc, source, trigger, opts)
     if not open then players, seen = { source }, { [source] = true } end
     -- No more than its Team size, however they come in.
     local cap = Director.teamSize(sc)
+    -- A test several builders play together (hub.lua's test lobby): its other players, builders all, not in it already.
+    if test and type(opts) == 'table' and type(opts.with) == 'table' then
+        for _, s in ipairs(opts.with) do
+            if #players < cap and not seen[s] and not inRunOf(sc, s) then
+                players[#players + 1] = s
+                seen[s] = true
+            end
+        end
+    end
     if not test and not open and type(opts) == 'table' and type(opts.with) == 'table' then
         for _, s in ipairs(opts.with) do
             -- As AddPlayerToScenarioRun takes them (Director.eligible, and not cooling down); one who may not is passed

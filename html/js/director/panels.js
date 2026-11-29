@@ -2030,6 +2030,14 @@ function tabsOf(ed, w) {
     return tabs.length > 1 ? tabs : null;
 }
 
+/** The tab of its page shown now, as the tab says it (a page of one: General). The others' tag over the thing says it
+ *  (room.js: Configuring). */
+export function thingTabText(ed, w) {
+    const tabs = tabsOf(ed, w);
+    const cur = tabs && tabs.find(([k]) => k === ed.thingTab);
+    return cur ? cur[1] : 'General';
+}
+
 /** What a tab's chip says beside its name: how many tasks or takes, Eye sight on, a task that needs work. */
 function tabBadge(ed, w, k, mine) {
     if (k === 'tasks') {

@@ -371,13 +371,16 @@ end
 ---@param alpha number|nil  0..1
 ---@param parked boolean|nil  the "car is in it" picture
 ---@param sym table|nil  another symbol in its middle, from the caller's own browser (see drawBay)
+---@param tint table|nil  { r, g, b } it wears instead of white (another builder on that spot)
 ---@return boolean drawn
-function GarageBayDrawAt(x, y, z, heading, alpha, parked, sym)
+function GarageBayDrawAt(x, y, z, heading, alpha, parked, sym, tint)
     if not page:ensure() then return false end
     local c = cfg()
     local cam = GetFinalRenderedCamCoord()
+    local r, g, b = 255, 255, 255
+    if tint then r, g, b = tint[1] or 255, tint[2] or 255, tint[3] or 255 end
     drawBay(x, y, z + (c.zOffset or 0.02), heading or 0.0, c.width or 2.60, c.length or 5.20,
-        parked, math.floor((alpha or 1.0) * 255.0), 255, 255, 255, cam.x, cam.y, sym)
+        parked, math.floor((alpha or 1.0) * 255.0), r, g, b, cam.x, cam.y, sym)
     return true
 end
 

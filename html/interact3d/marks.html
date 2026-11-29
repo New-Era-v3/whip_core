@@ -21,6 +21,8 @@
 
        rows 0..slots-1   one per mark close enough to be named:
                            [disc] [name and detail, `text` px wide] [the disc, selected]
+                         a mark of several rows (`rows`: the builders on one thing, their names one under the
+                         other) takes that many, its words across all of them, its disc in the first
        row slots         each kind's disc, for a mark too far off to be named
        row slots+1       the same, selected
        row slots+2       the parts: the ground ring, the ring selected, the stem
@@ -88,6 +90,11 @@ html, body {
 }
 .ring .disc .pic { display: none; }
 .sel.ring .disc { border-color: #fff; background: #fff; color: rgb(10, 12, 18); }
+
+/* SPLIT between the builders working on one thing (client/director_room.lua): its edge in their colours, a share each,
+   from the top round (an SVG over the edge: a border cannot be split). */
+.disc.split { position: relative; border-width: 0; padding: 6px; }
+.disc.split .split-ring { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 
 /* THE WORDS: the label atlas's type, painted on one canvas over the atlas (js/outlined-text.js: a real stroke behind the
    letters, not eight offset shadows), at the texture's own pixels, never scaled after. Left-aligned, the rest of the
@@ -187,14 +194,30 @@ html, body {
         return '../' + p;
     }
 
-    /** A disc: the picture when there is one (a glyph standing in if it will not load), else the glyph. */
-    function discHtml(glyph, pic) {
+    /** A disc: the picture when there is one (a glyph standing in if it will not load), else the glyph. `colours`
+     *  (up to four '#rrggbb'): its edge split between them. */
+    function discHtml(glyph, pic, colours) {
         var inner = glyphHtml(glyph);
         if (pic) {
             inner = '<img class="pic" alt="" src="' + resolve(pic).replace(/"/g, '&quot;') + '"'
                   + ' onerror="this.parentNode.innerHTML=this.parentNode.getAttribute(\'data-fallback\')">';
         }
-        return '<div class="disc" data-fallback="' + glyphHtml(glyph).replace(/"/g, '&quot;') + '">' + inner + '</div>';
+        var split = colours && colours.length ? splitRing(colours) : '';
+        return '<div class="disc' + (split ? ' split' : '') + '" data-fallback="' + glyphHtml(glyph).replace(/"/g, '&quot;') + '">'
+             + split + inner + '</div>';
+    }
+
+    /** The edge in a share for each colour, from the top round clockwise. Only '#rrggbb' is taken (Lua's). */
+    function splitRing(colours) {
+        var ok = colours.filter(function (c) { return /^#[0-9a-f]{6}$/i.test(c); }).slice(0, 4);
+        if (!ok.length) return '';
+        var r = 47, round = 2 * Math.PI * r, share = round / ok.length;
+        var arcs = ok.map(function (c, i) {
+            return '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="' + c + '" stroke-width="6.5"'
+                 + ' stroke-dasharray="' + share.toFixed(2) + ' ' + (round - share).toFixed(2) + '"'
+                 + ' stroke-dashoffset="' + (-i * share).toFixed(2) + '"/>';
+        }).join('');
+        return '<svg class="split-ring" viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-90 50 50)">' + arcs + '</g></svg>';
     }
 
     function place(el, x, y, w, h) {
@@ -219,38 +242,69 @@ html, body {
     var DETAIL = { size: 0.27, edge: 2, drop: { y: 0.086, blur: 0.29 }, colour: 'rgba(255, 255, 255, 0.86)' };
     var LINE = 1.12, GAP = 2, PAD = 16;
 
-    /** A slot's words on the words canvas, in its text cell (cleared first): a name too long for the cell is set smaller,
-     *  never under 70% (past that the ellipsis is the honest answer), as is what it is. Drawn as text, never parsed:
-     *  the words come from a scenario's own names. */
+    /** One line fitted to `room`: its text at its look's size, smaller if need be (T.fit), and its edge to match. */
+    function fitLine(text, look, k, room) {
+        var full = Math.round(BASE * look.size * k);
+        var f = T.fit(wctx, String(text), { size: full, weight: 700 }, room);
+        return { text: f.text, size: f.size, look: look, edge: look.edge * k * f.size / full };
+    }
+
+    /** A slot's words on the words canvas, in its text cell, as many rows of it as it has (cleared first): a name too
+     *  long for the cell is set smaller, never under 70% (past that the ellipsis is the honest answer), as is what it is.
+     *  Several names (the builders on one thing): one under the other, what they do under them all, or beside each when
+     *  they do different things. Drawn as text, never parsed: the words come from a scenario's and players' own names. */
     function paintWords(i) {
         var k = state.cell / BASE, s = slots[i];
-        var x0 = state.cell, y0 = i * state.cell, wide = state.text, tall = state.cell;
-        wctx.clearRect(x0, y0, wide, tall);
-        if (!s || !s.on || (!s.name && !s.detail)) return;
+        if (s && s.covered) return;   // (the row of a mark above it: its words are that one's)
+        var rows = s && s.rows ? s.rows : 1;
+        var x0 = state.cell, y0 = i * state.cell, wide = state.text, tall = state.cell * rows;
+        // (What this slot drew before may have been taller: all of it goes.)
+        var was = s && s.drawnRows ? s.drawnRows : 1;
+        wctx.clearRect(x0, y0, wide, state.cell * Math.max(rows, was));
+        if (s) s.drawnRows = rows;
+        var names = s && Array.isArray(s.names) ? s.names.filter(function (n) { return typeof n === 'string' && n; }) : null;
+        if (!s || !s.on || (!s.name && !s.detail && !(names && names.length))) return;
         T.ready(700, paintAll);
         var pad = Math.round(PAD * k);
+        var room = wide - 2 * pad - 2 * NAME.edge * k;
         var lines = [];
-        [[s.name, NAME], [s.detail, DETAIL]].forEach(function (p) {
-            if (!p[0]) return;
-            var look = p[1];
-            var edge = look.edge * k;
-            var f = T.fit(wctx, String(p[0]), { size: Math.round(BASE * look.size * k), weight: 700 }, wide - 2 * pad - 2 * edge);
-            lines.push({ text: f.text, size: f.size, look: look, edge: edge * f.size / Math.round(BASE * look.size * k) });
-        });
+        if (names && names.length) {
+            var says = Array.isArray(s.says) ? s.says : null;
+            names.forEach(function (n, j) {
+                var l = fitLine(n, NAME, k, room);
+                // (What this one does, beside their name in the smaller type, where the room allows.)
+                if (says && typeof says[j] === 'string' && says[j]) {
+                    var used = T.measure(wctx, l.text + '  ', l.size, { weight: 700 });
+                    if (room - used > 40 * k) l.after = fitLine(says[j], DETAIL, k, room - used);
+                }
+                lines.push(l);
+            });
+            if (s.detail) lines.push(fitLine(s.detail, DETAIL, k, room));
+        } else {
+            [[s.name, NAME], [s.detail, DETAIL]].forEach(function (p) { if (p[0]) lines.push(fitLine(p[0], p[1], k, room)); });
+        }
         var gap = GAP * k;
         var total = 0;
         lines.forEach(function (l, n) { total += l.size * LINE + (n > 0 ? gap : 0); });
-        var y = y0 + (tall - total) / 2;
+        // (More than the rows hold: all of it set smaller to fit, rather than cut.)
+        var squeeze = total > tall ? tall / total : 1;
+        var y = y0 + (tall - total * squeeze) / 2;
         wctx.save();
-        // (Its own cell only: nothing it draws can reach a neighbour's.)
+        // (Its own cells only: nothing it draws can reach a neighbour's.)
         wctx.beginPath();
         wctx.rect(x0, y0, wide, tall);
         wctx.clip();
         lines.forEach(function (l, n) {
-            if (n > 0) y += gap;
-            var h = l.size * LINE;
-            T.draw(wctx, l.text, x0 + pad, y + h / 2, { size: l.size, weight: 700, colour: l.look.colour,
-                outline: l.edge, outlineColour: '#000', soft: true, drop: l.look.drop });
+            if (n > 0) y += gap * squeeze;
+            var size = l.size * squeeze;
+            var h = size * LINE;
+            T.draw(wctx, l.text, x0 + pad, y + h / 2, { size: size, weight: 700, colour: l.look.colour,
+                outline: l.edge * squeeze, outlineColour: '#000', soft: true, drop: l.look.drop });
+            if (l.after) {
+                var at = x0 + pad + T.measure(wctx, l.text + '  ', size, { weight: 700 });
+                T.draw(wctx, l.after.text, at, y + h / 2, { size: l.after.size * squeeze, weight: 700, colour: l.after.look.colour,
+                    outline: l.after.edge * squeeze, outlineColour: '#000', soft: true, drop: l.after.look.drop });
+            }
             y += h;
         });
         wctx.restore();
@@ -261,12 +315,13 @@ html, body {
     function paintSlot(i) {
         var s = slots[i];
         var row = document.getElementById('slot' + i);
-        if (!row || !s) return;
+        if (!row || !s || s.covered) return;
         var ring = s.ring ? ' ring' : '';
+        var colours = Array.isArray(s.colours) ? s.colours : null;
         row.children[0].className = 'cell' + ring;
-        row.children[0].innerHTML = s.on ? discHtml(s.glyph, s.pic) : '';
+        row.children[0].innerHTML = s.on ? discHtml(s.glyph, s.pic, colours) : '';
         row.children[1].className = 'cell sel' + ring;
-        row.children[1].innerHTML = s.on ? discHtml(s.glyph, s.pic) : '';
+        row.children[1].innerHTML = s.on ? discHtml(s.glyph, s.pic, colours) : '';
         paintWords(i);
     }
 
@@ -338,7 +393,14 @@ html, body {
             return;
         }
         if (typeof d.slot === 'number' && d.slot >= 0 && d.slot < state.slots) {
-            slots[d.slot] = { on: d.on !== false, name: d.name, detail: d.detail, glyph: d.glyph, pic: d.pic, ring: d.ring === true };
+            var rows = Math.max(1, Math.min(3, Number(d.rows) || 1));
+            if (d.slot + rows > state.slots) rows = state.slots - d.slot;
+            var drawn = slots[d.slot] ? slots[d.slot].drawnRows : 1;
+            slots[d.slot] = { on: d.on !== false, name: d.name, detail: d.detail, glyph: d.glyph, pic: d.pic, ring: d.ring === true,
+                              rows: rows, drawnRows: drawn, names: Array.isArray(d.names) ? d.names : null,
+                              says: Array.isArray(d.says) ? d.says : null, colours: Array.isArray(d.colours) ? d.colours : null };
+            // (The rows under it are its: they paint nothing of their own until a mark of theirs comes.)
+            for (var j = 1; j < rows; j++) slots[d.slot + j] = { covered: true };
             paintSlot(d.slot);
         }
     });

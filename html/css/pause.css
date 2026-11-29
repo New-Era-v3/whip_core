@@ -645,6 +645,49 @@ html[data-input="pad"] #pause .pm-keys { display: none; }
     stroke-linejoin: round;
 }
 
+/* Another building the same scenario (the Director's world builder map): an arrow in their colour, their name beside
+   it, upright. */
+.pmap-peer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    z-index: 2;
+}
+
+.pmap-peer svg {
+    position: absolute;
+    left: -14px;
+    top: -14px;
+    width: 28px;
+    height: 28px;
+    overflow: visible;
+    filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.7));
+}
+
+.pmap-peer path {
+    fill: var(--peer, #f2f4f7);
+    stroke: rgba(8, 10, 14, 0.9);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+}
+
+.pmap-peer-name {
+    position: absolute;
+    left: 16px;
+    top: -10px;
+    white-space: nowrap;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 18px;
+    color: #0b0d12;
+    background: var(--peer, #f2f4f7);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
 /* The pad's aiming point: where A sets the waypoint (the view's centre). */
 .pmap-cross {
     display: none;

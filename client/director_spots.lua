@@ -71,8 +71,9 @@ local function groundAt(x, y, refZ)
     return refZ
 end
 
---- A circle or a square on the ground for one frame: a grid of patches, each corner at the ground's height.
-local function drawZone(s, lit, alpha)
+--- A circle or a square on the ground for one frame: a grid of patches, each corner at the ground's height. `tint`:
+--- { r, g, b } it wears instead of white.
+local function drawZone(s, lit, alpha, tint)
     if not page:ensure() or not page:up() then return end
     local k = slotFor(s.look, s.w, s.l)
     local u0 = lit and 0.5 or 0.0
@@ -105,13 +106,15 @@ local function drawZone(s, lit, alpha)
         end
     end
     local a8 = math.floor(alpha * 255.0)
+    local cr, cg, cb = 255, 255, 255
+    if tint then cr, cg, cb = tint[1] or 255, tint[2] or 255, tint[3] or 255 end
     for j = 0, nb - 1 do
         for i = 0, na - 1 do
             local tl, tr = corners[j * (na + 1) + i], corners[j * (na + 1) + i + 1]
             local bl, br = corners[(j + 1) * (na + 1) + i], corners[(j + 1) * (na + 1) + i + 1]
             WorldQuad.drawCorners(TXD, TEX, tl, tr, bl, br,
                 u0 + 0.5 * i / na, v0 + (v1 - v0) * j / nb, u0 + 0.5 * (i + 1) / na, v0 + (v1 - v0) * (j + 1) / nb,
-                a8, 255, 255, 255)
+                a8, cr, cg, cb)
         end
     end
 end
@@ -127,7 +130,7 @@ end
 --- A circle's or a square's symbol, flat in its middle and turned with it, over the shape: half its smaller side across,
 --- 3 m at most; the ground under its middle looked up as the shape's corners are (never per frame).
 local SYMBOL_MAX = 3.0
-local function drawSymbol(s, lit, alpha)
+local function drawSymbol(s, lit, alpha, tint)
     local sym = symbolOf(s.icon)
     if not sym or not page:up() then return end
     local cell = lit and sym.parked or sym.approach
@@ -149,19 +152,22 @@ local function drawSymbol(s, lit, alpha)
     local tr = vector3(s.x + rx + fx, s.y + ry + fy, z)
     local bl = vector3(s.x - rx - fx, s.y - ry - fy, z)
     local br = vector3(s.x + rx - fx, s.y + ry - fy, z)
-    WorldQuad.drawCorners(TXD, TEX, tl, tr, bl, br, cell[1], cell[2], cell[3], cell[4], math.floor(alpha * 255.0), 255, 255, 255)
+    local r, g, b = 255, 255, 255
+    if tint then r, g, b = tint[1] or 255, tint[2] or 255, tint[3] or 255 end
+    WorldQuad.drawCorners(TXD, TEX, tl, tr, bl, br, cell[1], cell[2], cell[3], cell[4], math.floor(alpha * 255.0), r, g, b)
 end
 
---- A marker for one frame: s = { look, x, y, z, heading, w, l, id?, icon? }; `lit` set off; `alpha` 0..1.
-function DirectorSpotMarks.draw(s, lit, alpha)
+--- A marker for one frame: s = { look, x, y, z, heading, w, l, id?, icon? }; `lit` set off; `alpha` 0..1; `tint`
+--- { r, g, b } it wears instead of white (another builder on that spot: the world builder's).
+function DirectorSpotMarks.draw(s, lit, alpha, tint)
     if s.look == 'garage' then
         local sym = s.icon and symbolOf(s.icon) or nil
-        if GarageBayDrawAt(s.x, s.y, s.z, s.heading, alpha or 1.0, lit, sym) then page:used() end
+        if GarageBayDrawAt(s.x, s.y, s.z, s.heading, alpha or 1.0, lit, sym, tint) then page:used() end
         return
     end
     if s.look == 'circle' or s.look == 'square' then
-        drawZone(s, lit, alpha or 1.0)
-        if s.icon then drawSymbol(s, lit, alpha or 1.0) end
+        drawZone(s, lit, alpha or 1.0, tint)
+        if s.icon then drawSymbol(s, lit, alpha or 1.0, tint) end
     end
 end
 

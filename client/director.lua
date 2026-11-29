@@ -110,7 +110,9 @@ local OPS = {
     list       = {},
     cards      = {},
     open       = { 'key', 'rev' },
-    watch      = { 'key', 'rev' },
+    watch      = { 'key', 'rev', 'join', 'roomId', 'seq' },
+    roomSave   = { 'key', 'upTo', 'note' },   -- the room's scenario saved (server/director/room.lua)
+    roomRevert = { 'key' },
     history    = { 'key' },
     create     = { 'key', 'name', 'from' },
     activate   = { 'key', 'rev', 'endRuns' },
@@ -381,6 +383,21 @@ RegisterNetEvent('whip_core:client:directorTestFlow', function(f)
                      queued = f.queued or {}, status = f.status, runId = f.runId })
 end)
 
+--- Into Test mode: the page only hidden (the server is not told the editor closed: the scenario is still open), the
+--- world builder closed (or the test would play on its camera), the test map up.
+local function enterTest(name)
+    makeKeys()
+    testing = { name = name }
+    if building and Furnisher and Furnisher.close then
+        leaving = 'test'
+        Furnisher.close()
+    end
+    DirectorEditorOpen, hidden = false, false
+    Focus.release('director')
+    SendNUIMessage({ action = 'directorClose' })
+    testWindow(true)
+end
+
 RegisterNUICallback('directorTest', function(d, cb)
     if type(d) ~= 'table' or type(d.doc) ~= 'table' or type(d.key) ~= 'string' then
         cb({ ok = false, why = 'nothing to test' })
@@ -392,18 +409,62 @@ RegisterNUICallback('directorTest', function(d, cb)
     if type(res) ~= 'table' then cb({ ok = false, why = why or 'No answer from the server' }) return end
     cb({ ok = true, data = res })
     if res.ok == false then return end   -- it did not pass its check: the page shows why
-    -- The page is only hidden and the server is not told the editor closed: the scenario is still open.
-    makeKeys()
-    testing = { name = res.name or d.key }
-    -- Close the world builder, or the test would play on its camera.
-    if building and Furnisher and Furnisher.close then
-        leaving = 'test'
-        Furnisher.close()
+    enterTest(res.name or d.key)
+end)
+
+-- TESTING TOGETHER (server/director/hub.lua's test lobby): the page offers its test to the others with the scenario
+-- open (the scenario sent as Test sends it), and answers another's offer, or starts or calls off its own.
+RegisterNUICallback('directorTestOffer', function(d, cb)
+    if type(d) ~= 'table' or type(d.doc) ~= 'table' or type(d.key) ~= 'string' then
+        cb({ ok = false, why = 'nothing to test' })
+        return
     end
-    DirectorEditorOpen, hidden = false, false
-    Focus.release('director')
-    SendNUIMessage({ action = 'directorClose' })
-    testWindow(true)
+    local token = upload(d.doc)
+    local variant = type(d.variant) == 'string' and d.variant:match('^v%d+$') and d.variant or ''
+    local res, why = Callback('whip_core:director:testOffer', d.key, token, variant)
+    if type(res) ~= 'table' then cb({ ok = false, why = why or 'No answer from the server' }) return end
+    cb({ ok = true, data = res })
+end)
+
+local LOBBY_ACTS = { join = true, no = true, start = true, cancel = true }
+RegisterNUICallback('directorTestLobby', function(d, cb)
+    if type(d) ~= 'table' or type(d.key) ~= 'string' or not LOBBY_ACTS[d.act] then cb({ ok = false, why = 'That is not one' }) return end
+    answer(cb, Callback('whip_core:director:testLobby', d.key, d.act))
+end)
+
+--- The lobby of a test offered in the scenario open here, as it is now (false: none now), to the page, with each one's
+--- name and colour from the room.
+RegisterNetEvent('whip_core:client:directorTestLobby', function(key, view)
+    if type(key) ~= 'string' then return end
+    local lobby = false
+    if type(view) == 'table' and view.host then
+        local function who(src)
+            local m = DirectorRoom.member(src)
+            return { src = src, name = m and m.name or 'Someone', rgb = m and m.rgb or { 255, 255, 255 } }
+        end
+        local function list(t)
+            local out = {}
+            for _, s in ipairs(type(t) == 'table' and t or {}) do out[#out + 1] = who(s) end
+            return out
+        end
+        lobby = { host = who(view.host), joined = list(view.joined), declined = list(view.declined) }
+    end
+    SendNUIMessage({ action = 'directorTestLobby', key = key, lobby = lobby })
+end)
+
+--- A test played together started, with this game in it: Test mode, as for one's own.
+RegisterNetEvent('whip_core:client:directorTestJoined', function(info)
+    if testing or type(info) ~= 'table' then return end
+    enterTest(type(info.name) == 'string' and info.name or 'the test')
+    if (tonumber(info.together) or 1) > 1 then testSay(('Testing together: %d of you'):format(math.floor(tonumber(info.together)))) end
+end)
+
+--- What the test's players are told as it goes: the scenario changed under it, the run started again with the changes,
+--- who started it again. At the top of the test map, and as a notice.
+RegisterNetEvent('whip_core:client:directorTestNote', function(text)
+    if not testing or type(text) ~= 'string' then return end
+    testSay(text)
+    UI.Notify(text, 'info', 6000)
 end)
 
 --- A live run of the open scenario went on: its cards light on the page (not while the page is hidden or closed).
@@ -817,8 +878,15 @@ RegisterNUICallback('directorBuild', function(d, cb)
         if PropSets and PropSets.showHidden then PropSets.showHidden() end
         local how = leaving
         leaving = nil
-        if how == 'page' then show()
-        elseif how == nil then close() end
+        if how == 'page' then
+            show()
+        elseif how == nil then
+            -- Its Exit: the page takes back what the builder did since its last Save (in the scenario's room too) and
+            -- closes the Director itself once that has gone to the room (html/js/director/app.js directorBuilderExit).
+            -- A page that does not answer is closed here anyway.
+            SendNUIMessage({ action = 'directorBuilderExit' })
+            SetTimeout(1500, function() if DirectorEditorOpen and hidden and not building then close() end end)
+        end
     end
     held = { took = took, was = was }
     local ok, why = Furnisher.open({
@@ -876,6 +944,22 @@ RegisterNUICallback('directorBuilderSync', function(d, cb)
                 local row = d.all == true and FurnishBuilder and FurnishBuilder.addPoint and rowOf(t)
                 if row then FurnishBuilder.addPoint(row) end
             end
+            -- Where the scenario has it (another builder in its room moved it, or an undo did): its copy goes there; one
+            -- the builder has not got (put down by another, or brought back) is made there. A door is the world's.
+            local c = t.coords
+            if type(c) == 'table' and tonumber(c.x) and tonumber(c.y) and tonumber(c.z) then
+                local r = type(t.rot) == 'table' and t.rot or {}
+                if FurnishBuilder.itemOf(t.id) then
+                    FurnishBuilder.follow(t.id, tonumber(c.x), tonumber(c.y), tonumber(c.z), tonumber(c.heading) or 0.0, false,
+                        tonumber(r.x), tonumber(r.y))
+                elseif d.all == true and t.kind ~= 'point' and t.kind ~= 'door' then
+                    local row = rowOf(t)
+                    if row and FurnishBuilder.addThing(row) and held then
+                        held.took[#held.took + 1] = t.id
+                        held.was[t.id] = { row.x, row.y, row.z }
+                    end
+                end
+            end
         end
     end
     -- `all`: a point the scenario no longer has goes too. `points` names every point it has now; without it, `things` is all.
@@ -889,6 +973,13 @@ RegisterNUICallback('directorBuilderSync', function(d, cb)
         elseif #d.things <= 500 then
             Furnisher.prunePoints(keep)
         end
+    end
+    -- `ids`: every thing and point the scenario has now (another builder in its room removed one, or an undo did: its
+    -- copy goes).
+    if d.all == true and type(d.ids) == 'table' and #d.ids <= 4000 and Furnisher.pruneThings then
+        local all = {}
+        for _, id in ipairs(d.ids) do if type(id) == 'string' then all[id] = true end end
+        Furnisher.pruneThings(all)
     end
 end)
 
@@ -1110,6 +1201,18 @@ function DirectorScreen.onClose(fn) closeHooks[#closeHooks + 1] = fn end
 
 --- The builder's Vehicles and Weapons lists (also used by client/director_live.lua).
 function DirectorScreen.lists() return vehicles(), weaponTiles() end
+
+--- One of the scenario's things moved in the world builder (once it stops: FurnishBuilder.moved): the page hears where
+--- it is now, as Done would hand it over, so the scenario has it at once (and the others in its room see it there).
+function DirectorScreen.thingMoved(it)
+    if not building or type(it) ~= 'table' or type(it.extra) ~= 'table' or type(it.extra.id) ~= 'string' then return end
+    local rows = builtRows({ { model = it.model, x = it.x, y = it.y, z = it.z, rx = it.rx, ry = it.ry, rz = it.rz, extra = it.extra } },
+        held and held.was or {})
+    local t = rows[1]
+    if not t then return end
+    if held then held.was[t.id] = { it.x, it.y, it.z } end
+    SendNUIMessage({ action = 'directorThingMoved', thing = t })
+end
 
 --- A take from the world builder that could not start: reopens the builder on the car.
 function DirectorScreen.reopen(car)

@@ -801,9 +801,9 @@ function openPlace(opts, pick) {
  *  over it (the things on the same spot listed under it); `pick`, a mark, opens with its card up (a click on the small
  *  map's mark). Open map's, and the world builder's Map window's (director/map.js). With `opts.onMove(mark, x, y)`, a
  *  mark is dragged to a new place, and told once it is let go.
- *  Answers { map, update(marks), pick(id), player(pose) }: `update` puts the marks where they are now (a thing moved in
- *  the world), each kept by its `id` (its card staying up); `pick` puts the card of the mark with that id up; `player`
- *  the arrow ({ x, y, heading }, or null). */
+ *  Answers { map, update(marks), pick(id), player(pose), peers(list) }: `update` puts the marks where they are now (a
+ *  thing moved in the world), each kept by its `id` (its card staying up); `pick` puts the card of the mark with that id
+ *  up; `player` the arrow ({ x, y, heading }, or null); `peers` the others' arrows. */
 function placeArea(host, opts, pick) {
     const area = WP.el('div', 'wp-place-big-map');   // the map fills it (.pmap is absolute, inset 0)
     const box = WP.el('div');
@@ -929,6 +929,9 @@ function placeArea(host, opts, pick) {
         },
         /** The arrow: where the camera (or the player) is, { x, y, heading } as the game has them. */
         player(pose) { if (pose) map.setData({ player: pose }); },
+        /** The others building with this one, an arrow each in their colour with their name (and a drive one records,
+         *  its line): [{ name, colour, x, y, heading, trail? }]. */
+        peers(list) { map.setData({ peers: list || [] }); },
     };
 }
 

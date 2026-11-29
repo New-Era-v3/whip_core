@@ -32,6 +32,16 @@
 --   name, detail   its words; glyph (a prompt's icon), pic (an item's picture)
 --   selected       the selection's look
 --   lit            green (a card in the blueprint window names it)
+--   tint           { r, g, b } it wears instead of white: disc, stem and ring (another builder's camera, a spot another
+--                  builder works on: client/director_room.lua)
+--   colours        { { r, g, b }, ... } up to four: its disc's ring split between them, named (the page paints it);
+--                  far off, the first one's tint
+--   names          { 'Name', ... } instead of `name`: one under the other, then `detail` under them all; `says`
+--                  { 'what', ... } beside each name instead, when they do different things
+--   rows           how many rows its words take (1 to 3: WorldMarks.rowsFor), the disc in their middle
+--   over           another mark drawn this frame: this one stands over it (its disc's top, with room), whatever size
+--                  each is drawn at; when that one is not drawn, this one stands where it is put
+--   first          named before the rest, however far (within FAR)
 --   nearText       named within this many metres (NEAR when nil)
 
 WorldMarks = {}
@@ -89,14 +99,32 @@ local RESEND_MS   = 600       -- and everything once more after that, in case th
 
 --- How far over its spot a ground mark reaches (its disc's top), for the page's bubble to keep clear.
 WorldMarks.GROUND_TOP = STEM_M + DISC_M * 0.5
+--- How far over its spot a ground mark's disc has its middle.
+WorldMarks.GROUND_DISC = STEM_M
 --- A floating mark (an NPC, a car, selected up close) stands this far over the top of the thing.
 WorldMarks.FLOAT_LIFT = 0.45
+local OVER_GAP = 0.12         -- a mark stood over another: this much of a cell between them
 
--- [i] = { key, turn, readyAt, name, detail, glyph, pic, ring }
+-- The words' lines, in shares of a cell (marks.html NAME, DETAIL, LINE, GAP): how many rows a mark's words need.
+local NAME_H, DETAIL_H, LINE_GAP, ROW_FILL = 0.4 * 1.12, 0.27 * 1.12, 2 / 128, 0.95
+local MAX_ROWS = 3
+
+--- How many rows a mark's words take: `names` names, then a line of what they do (`detail`) or not.
+---@param names integer
+---@param detail boolean
+---@return integer
+function WorldMarks.rowsFor(names, detail)
+    local n = math.max(1, names)
+    local h = n * NAME_H + (detail and DETAIL_H or 0.0) + (n - (detail and 0 or 1)) * LINE_GAP
+    return math.max(1, math.min(MAX_ROWS, math.ceil(h / ROW_FILL - 1e-6)))
+end
+
+-- [i] = { key, turn, readyAt, rows, look }: a mark of several rows holds that many slots in a row, the first one its own
 local slots = {}
 for i = 1, SLOTS do slots[i] = {} end
-local slotOf = {}             -- [key] = slot index
+local slotOf = {}             -- [key] = slot index (its first)
 local turn = 0
+local frame = 0               -- this frame's number: a mark added this frame wears it (`over`)
 
 local list, count = {}, 0     -- this frame's marks
 local wanting = {}            -- reused: the marks after a slot, nearest first
@@ -113,7 +141,7 @@ end
 local function forgetSlots()
     for i = 1, SLOTS do
         local s = slots[i]
-        s.name, s.detail, s.glyph, s.pic, s.ring = nil, nil, nil, nil, nil
+        s.look = nil
         s.readyAt = math.huge
     end
 end
@@ -140,25 +168,60 @@ end
 -- ============================================
 
 local function nearerFirst(a, b)
+    if (a.first == true) ~= (b.first == true) then return a.first == true end
     if a.selected ~= b.selected then return a.selected == true end
     return a._d < b._d
 end
 
---- Which marks are named this frame: those that still want a slot keep theirs, the freed slots go to the
---- nearest of the rest (the selection first), and a slot is repainted when what it shows changed.
+local function rowsOf(m) return math.max(1, math.min(MAX_ROWS, math.tointeger(m.rows) or 1)) end
+
+--- A colour for the page: '#rrggbb'.
+local function hex(c) return ('#%02x%02x%02x'):format(c[1] or 255, c[2] or 255, c[3] or 255) end
+
+--- What a named mark shows, as one string (a slot is repainted when it changes). Only a mark of several names or
+--- colours makes one each frame; a plain one is its own words.
+local function lookOf(m, glyph, ring)
+    local s = (m.name or '') .. '\0' .. (m.detail or '') .. '\0' .. tostring(glyph) .. '\0' .. tostring(m.pic) .. '\0'
+        .. (ring and '1' or '0') .. '\0' .. rowsOf(m)
+    if m.names then s = s .. '\0' .. table.concat(m.names, '\1') .. '\0' .. table.concat(m.says or {}, '\1') end
+    if m.colours then
+        for _, c in ipairs(m.colours) do s = s .. '\0' .. hex(c) end
+    end
+    return s
+end
+
+--- `rows` free slots in a row: the first, or nil.
+local function freeRun(rows)
+    local run = 0
+    for s = 1, SLOTS do
+        if slots[s].key == nil then
+            run = run + 1
+            if run == rows then return s - rows + 1 end
+        else
+            run = 0
+        end
+    end
+    return nil
+end
+
+--- Which marks are named this frame: those that still want their slots keep them, the freed slots go to the
+--- nearest of the rest (the selection first), and a slot is repainted when what it shows changed. A mark of
+--- several rows holds that many slots, one under the other.
 local function assignSlots(now)
     turn = turn + 1
     for i = 1, count do
         local m = list[i]
         local s = m._wants and slotOf[m.key] or nil
-        if s then slots[s].turn = turn end
+        -- (Its rows changed: it is given a run of the new size.)
+        if s and slots[s].rows ~= rowsOf(m) then s = nil end
+        if s then for r = 0, slots[s].rows - 1 do slots[s + r].turn = turn end end
         m._slot = s
     end
     for s = 1, SLOTS do
         local sl = slots[s]
         if sl.key ~= nil and sl.turn ~= turn then
-            slotOf[sl.key] = nil
-            sl.key = nil
+            if slotOf[sl.key] == s then slotOf[sl.key] = nil end
+            sl.key, sl.rows = nil, nil
         end
     end
 
@@ -172,14 +235,19 @@ local function assignSlots(now)
     end
     for i = #wanting, n + 1, -1 do wanting[i] = nil end
     if n > 1 then table.sort(wanting, nearerFirst) end
-    local s = 1
     for i = 1, n do
-        while s <= SLOTS and slots[s].key ~= nil do s = s + 1 end
-        if s > SLOTS then break end
         local m = wanting[i]
-        slots[s].key, slots[s].turn = m.key, turn
-        slotOf[m.key] = s
-        m._slot = s
+        local rows = rowsOf(m)
+        local s = freeRun(rows)
+        if s then
+            for r = 0, rows - 1 do
+                local sl = slots[s + r]
+                sl.key, sl.turn, sl.rows, sl.look = m.key, turn, nil, nil
+            end
+            slots[s].rows = rows
+            slotOf[m.key] = s
+            m._slot = s
+        end
     end
 
     for i = 1, count do
@@ -190,11 +258,17 @@ local function assignSlots(now)
             local ring = m.kind == 'prompt'
             -- (A thing's disc wears its kind's glyph; a prompt's, its own icon or key.)
             local glyph = m.glyph or KIND_GLYPH[m.kind]
-            if sl.name ~= m.name or sl.detail ~= m.detail or sl.glyph ~= glyph or sl.pic ~= m.pic or sl.ring ~= ring then
-                sl.name, sl.detail, sl.glyph, sl.pic, sl.ring = m.name, m.detail, glyph, m.pic, ring
+            local look = lookOf(m, glyph, ring)
+            if sl.look ~= look then
+                sl.look = look
                 sl.readyAt = now + SETTLE_MS
-                page:send({ slot = slot - 1, name = m.name or '', detail = m.detail or '',
-                    glyph = glyph, pic = m.pic, ring = ring })
+                local colours = nil
+                if m.colours then
+                    colours = {}
+                    for k, c in ipairs(m.colours) do if k <= 4 then colours[k] = hex(c) end end
+                end
+                page:send({ slot = slot - 1, rows = sl.rows, name = m.name or '', detail = m.detail or '',
+                    names = m.names, says = m.says, colours = colours, glyph = glyph, pic = m.pic, ring = ring })
             end
         end
     end
@@ -220,9 +294,14 @@ local function drawMark(m, now, perM, perMax, rx, ry, rz, ux, uy, uz)
 
     local cx, cy, cz = m.x, m.y, m.z
     if m.ground then cz = cz + STEM_M end
-    -- Lit by a card in the blueprint window: the white goes green (the tint multiplies the texture).
+    -- Lit by a card in the blueprint window: the white goes green (the tint multiplies the texture); a mark's own tint
+    -- the same way, and its colours' first far off (named, the page painted them: drawn as they are).
     local tr, tg, tb = 255, 255, 255
-    if m.lit then tr, tg, tb = LIT_R, LIT_G, LIT_B end
+    local c1 = m.colours and m.colours[1] or m.tint
+    if m.lit then tr, tg, tb = LIT_R, LIT_G, LIT_B
+    elseif c1 then tr, tg, tb = c1[1], c1[2], c1[3] end
+    local dr, dg, db = tr, tg, tb
+    if named and m.colours and not m.lit then dr, dg, db = 255, 255, 255 end
 
     if m.ground and near then
         -- The ring, flat on the ground at the exact spot (a hair above it, so the floor does not cut it).
@@ -247,16 +326,32 @@ local function drawMark(m, now, perM, perMax, rx, ry, rz, ux, uy, uz)
         local col = KIND_COL[m.kind] or 0
         u0, v0, u1, v1 = uvOf(col * CELL, (m.selected and SLOTS + 1 or SLOTS) * CELL, CELL, CELL)
     end
-    draw(TXD, TEX, cx, cy, cz, rx, ry, rz, ux, uy, uz, quad, quad, u0, v0, u1, v1, alpha, tr, tg, tb)
+    draw(TXD, TEX, cx, cy, cz, rx, ry, rz, ux, uy, uz, quad, quad, u0, v0, u1, v1, alpha, dr, dg, db)
 
-    -- The words, a cell's height, to the disc's right.
+    -- The words, a cell's height for each of its rows, to the disc's right, the disc in their middle.
     if named then
+        local rows = slots[s].rows or 1
         local w = quad * TEXT_W / CELL
         local off = (quad + w) * 0.5
-        local tu0, tv0, tu1, tv1 = uvOf(CELL, (s - 1) * CELL, TEXT_W, CELL)
-        draw(TXD, TEX, cx + rx * off, cy + ry * off, cz + rz * off, rx, ry, rz, ux, uy, uz, w, quad,
+        local tu0, tv0, tu1, tv1 = uvOf(CELL, (s - 1) * CELL, TEXT_W, CELL * rows)
+        draw(TXD, TEX, cx + rx * off, cy + ry * off, cz + rz * off, rx, ry, rz, ux, uy, uz, w, quad * rows,
              tu0, tv0, tu1, tv1, 255, 255, 255, 255)
     end
+end
+
+--- How big a mark is drawn this far away, as drawMark sizes it named: its cell's side, in metres.
+local function quadAt(d, perM, perMax)
+    return min(max(DISC_M, d * perM), d * perMax) / DISC_FRAC
+end
+
+--- How far a mark is from the camera, and so whether it is drawn, named and wants a slot.
+local function measure(m, camX, camY, camZ)
+    local dz = (m.ground and m.z + STEM_M or m.z) - camZ
+    local dx, dy = m.x - camX, m.y - camY
+    m._d = sqrt(dx * dx + dy * dy + dz * dz)
+    m._near = m._d <= (m.nearText or NEAR)
+    m._show = m._d <= FAR
+    m._wants = m._show and (m._near or m.selected or m.first == true)
 end
 
 -- ============================================
@@ -265,12 +360,14 @@ end
 
 function WorldMarks.begin()
     count = 0
+    frame = frame + 1
 end
 
 ---@param m table  see the header
 function WorldMarks.add(m)
     count = count + 1
     list[count] = m
+    m._frame = frame
 end
 
 function WorldMarks.finish()
@@ -290,12 +387,23 @@ function WorldMarks.finish()
 
     for i = 1, count do
         local m = list[i]
-        local dz = (m.ground and m.z + STEM_M or m.z) - camZ
-        local dx, dy = m.x - camX, m.y - camY
-        m._d = sqrt(dx * dx + dy * dy + dz * dz)
-        m._near = m._d <= (m.nearText or NEAR)
-        m._show = m._d <= FAR
-        m._wants = m._show and (m._near or m.selected)
+        if not m.over then measure(m, camX, camY, camZ) end
+    end
+    -- One stood over another (drawn this frame): its middle over that one's disc, the room between them a share of a
+    -- cell, each at the size it is drawn at so far off.
+    for i = 1, count do
+        local m = list[i]
+        local o = m.over
+        if o then
+            if o._frame == frame and o._d and not o.over then
+                local oz = o.ground and o.z + STEM_M or o.z
+                local oq = quadAt(o._d, perM, perMax)
+                local q = quadAt(o._d, perM, perMax)
+                m.x, m.y = o.x, o.y
+                m.z = oz + oq * 0.5 + q * OVER_GAP + q * rowsOf(m) * 0.5
+            end
+            measure(m, camX, camY, camZ)
+        end
     end
     assignSlots(now)
 

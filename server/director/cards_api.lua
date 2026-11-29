@@ -606,9 +606,10 @@ local function testStand(ctx, rec, data)
     Director.event(run, rec.nodeId, 'test', nil, text(says, 120))
     local own = {}
     for _, p in ipairs(def.outputs) do if not RESERVED_PINS[p] then own[#own + 1] = { pin = p, label = def.labels[p] or p } end end
-    if run.starter then
-        NotifyPlayer(run.starter, ('Test: %s (%s)'):format(says, def.owner), 'info')
-        TriggerClientEvent('whip_core:client:directorTestCard', run.starter,
+    -- (Each of its players: a test several play together has the card on each of their strips.)
+    for s in pairs(run.players or {}) do
+        NotifyPlayer(s, ('Test: %s (%s)'):format(says, def.owner), 'info')
+        TriggerClientEvent('whip_core:client:directorTestCard', s,
             { runId = run.id, callId = rec.id, node = rec.nodeId, title = def.title, owner = def.owner, says = says, outcomes = own,
               seconds = TEST_PICK_MS // 1000 })
     end
@@ -634,7 +635,9 @@ end
 --- resource hears of an end that was not its own answer (onEnd), outside the pass.
 local function ended(rec, pin, why)
     local own = rec.answered and why == 'answered' and pin ~= 'timeout' and pin ~= 'didntWork'
-    local starter = rec.run and rec.run.starter
+    -- (A test several play: each of them has its outcomes on their strip.)
+    local testers = {}
+    for s in pairs(rec.run and rec.run.players or {}) do testers[#testers + 1] = s end
     -- Not its own answer: what it showed goes with it, since its methods are refused from now on and it could not
     -- take them down itself. (One that answers decides for itself: card:clearObjective first.)
     if not own then takeDown(rec) end
@@ -643,7 +646,9 @@ local function ended(rec, pin, why)
     -- record for good: not the run as well.
     rec.run = nil
     -- A Test's stand-in went on (picked, its first by itself, the run ended): the strip drops its outcomes.
-    if rec.testPick and starter then TriggerClientEvent('whip_core:client:directorTestCardDone', starter, rec.id) end
+    if rec.testPick then
+        for _, s in ipairs(testers) do TriggerClientEvent('whip_core:client:directorTestCardDone', s, rec.id) end
+    end
     if own or rec.testPick or not rec.started or not rec.def.hasOnEnd then return end
     local reason = (pin == 'timeout' and 'timeout') or (pin == 'didntWork' and 'didntWork') or (why == 'run ended' and 'run ended')
         or (why == 'restarted' and 'restarted') or tostring(why)
@@ -1569,7 +1574,7 @@ SecureEvent('whip_core:server:directorTestPick', {
     params = { { 'callId', 'string', 40 }, { 'pin', 'string', 24 } },
 }, function(source, _, callId, pin)
     local rec = calls[callId]
-    if not rec or not rec.testPick or rec.done or not rec.run.test or rec.run.starter ~= source then return false, 'That card is not waiting' end
+    if not rec or not rec.testPick or rec.done or not rec.run.test or not rec.run.players[source] then return false, 'That card is not waiting' end
     if RESERVED_PINS[pin] or not rec.def._outputs[pin] then return false, 'That is not one of its outcomes' end
     rec.answered = true
     R.answer(rec.holdId, pin, triggerOf(rec, nil))

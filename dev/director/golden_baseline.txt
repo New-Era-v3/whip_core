@@ -3,6 +3,7 @@ examples_module.lua                      12 passed, 0 failed, 0 skipped
 goals_module.lua                         8 passed, 0 failed, 0 skipped
 groups_module.lua                        15 passed, 0 failed, 0 skipped
 healthfix_module.lua                     18 passed, 0 failed, 0 skipped
+lobby_module.lua                         7 passed, 0 failed, 0 skipped
 multithings_module.lua                   40 passed, 0 failed, 0 skipped
 npcattacks_module.lua                    10 passed, 0 failed, 0 skipped
 objsub_module.lua                        6 passed, 0 failed, 0 skipped

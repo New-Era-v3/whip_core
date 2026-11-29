@@ -509,42 +509,42 @@ end
 --- own in the world (a door, an NPC, a car, a prop) wears none while it is selected: the selection and
 --- its markers say it then, and the mark is back when it is let go. A marker kind has nothing else to
 --- show it, so it stays, selected. In a property's room a prop wears none: its furniture is the room.
-local function thingMark(it, selected)
-    local kind = ed.kindOf(it)
-    local K = KINDS[kind]
-    local m = thingMarks[it]
-    if selected and not it.mark then return nil end
+--- Where a thing's mark stands: x, y, z and whether it is a ground mark (z its spot on the floor), or nil when it wears
+--- none at all (thingMark).
+local function markPlace(it, kind, K)
     if it.mark then
-        m = m or {}
         -- On the floor, not at the lift it is placed at (an item spot sits a hand over it).
-        m.x, m.y, m.z = it.x, it.y, it.z - (K.lift or 0.0)
-        m.ground = true
+        return it.x, it.y, it.z - (K.lift or 0.0), true
     elseif it.door then
         if not it.obj then return nil end
-        m = m or {}
         -- The middle of its box, turned with it: GTA's right is (cos, sin), its forward (-sin, cos).
         local d = it.dims
         local lx, ly, lz = 0.0, 0.0, 1.0
         if d then lx, ly, lz = (d.mn.x + d.mx.x) * 0.5, (d.mn.y + d.mx.y) * 0.5, (d.mn.z + d.mx.z) * 0.5 end
         local h = math.rad(it.rz or 0.0)
         local s, c = math.sin(h), math.cos(h)
-        m.x, m.y, m.z = it.x + lx * c - ly * s, it.y + lx * s + ly * c, it.z + lz
-        m.ground = false
+        return it.x + lx * c - ly * s, it.y + lx * s + ly * c, it.z + lz, false
     elseif (K.make == 'ped' or K.make == 'vehicle') and it.obj then
-        m = m or {}
         local x, y, z = liveAt(it)
-        m.x, m.y, m.z = x, y, z + (it.dims and it.dims.mx.z or 1.0) + WorldMarks.FLOAT_LIFT
-        m.ground = false
+        return x, y, z + (it.dims and it.dims.mx.z or 1.0) + WorldMarks.FLOAT_LIFT, false
     elseif kind == 'prop' and it.obj then
         local session = ed.session()
         if not (session and session.page) then return nil end
-        m = m or {}
         local x, y, z = liveAt(it)
-        m.x, m.y, m.z = x, y, z + (it.dims and it.dims.mx.z or 0.5) + WorldMarks.FLOAT_LIFT
-        m.ground = false
-    else
-        return nil
+        return x, y, z + (it.dims and it.dims.mx.z or 0.5) + WorldMarks.FLOAT_LIFT, false
     end
+    return nil
+end
+
+local function thingMark(it, selected)
+    local kind = ed.kindOf(it)
+    local K = KINDS[kind]
+    local m = thingMarks[it]
+    if selected and not it.mark then return nil end
+    local px, py, pz, ground = markPlace(it, kind, K)
+    if not px then return nil end
+    m = m or {}
+    m.x, m.y, m.z, m.ground = px, py, pz, ground
     thingMarks[it] = m
     local x = type(it.extra) == 'table' and it.extra or {}
     local mk = type(x.mark) == 'table' and x.mark or nil
@@ -557,7 +557,24 @@ local function thingMark(it, selected)
     m.pic = mk and mk.pic or nil
     m.selected = selected
     m.lit = x.id ~= nil and lit[x.id] == true
+    -- (A spot, an item spot, anything that is only its mark: in the colour of another builder on it, whole.)
+    local w = it.mark and x.id ~= nil and DirectorRoom.workOn(x.id) or nil
+    m.tint = w and w.rgb or nil
     return m
+end
+
+--- Where a thing's own mark is drawn, for another's tag to stand over (client/director_room.lua): x, y and its disc's
+--- middle, and the mark itself (WorldMarks.add's `over`: only while it is drawn this frame). One that wears no mark
+--- now (selected), where it would be; one that never does, over its top.
+---@return number x, number y, number z, table|nil mark
+function FurnishBuilder.markAnchor(it)
+    local kind = ed.kindOf(it)
+    local px, py, pz, ground = markPlace(it, kind, KINDS[kind])
+    if not px then
+        local x, y, z = liveAt(it)
+        return x, y, z + (it.dims and it.dims.mx.z or 1.0) + WorldMarks.FLOAT_LIFT, nil
+    end
+    return px, py, ground and pz + WorldMarks.GROUND_DISC or pz, thingMarks[it]
 end
 
 -- ---- task points: shown with their thing, joined to it in order ----
@@ -718,14 +735,21 @@ function FurnishBuilder.convert(index, extra)
     return true
 end
 
---- One of the Director's points moved (a drag, a nudge, a turn): its page hears where it is now once it stops
---- (MOVED_MS after its last move), so what plays it (Play Tasks, a run) goes there without a Save first.
+--- One of the Director's things or points moved here (a drag, a nudge, a turn): its page hears where it is now once it
+--- stops (MOVED_MS after its last move), so what plays it (Play Tasks, a run) goes there without a Save first, and the
+--- others with the scenario open see it there (client/director_room.lua).
 local MOVED_MS = 250
-local movedAt = setmetatable({}, { __mode = 'k' })   -- [item] = when it last moved
+local FOLLOW_GUARD_MS = 1500   -- moved here this recently: another's word on where it is waits (follow)
+local movedAt = setmetatable({}, { __mode = 'k' })     -- [item] = when it last moved, while its word is waiting
+local movedHere = setmetatable({}, { __mode = 'k' })   -- [item] = when it last moved here
 function FurnishBuilder.moved(it)
     local x = type(it) == 'table' and it.extra or nil
     local session = ed and ed.session()
-    if not (session and session.page) or type(x) ~= 'table' or x.kind ~= 'point' or type(x.id) ~= 'string' then return end
+    if not (session and session.page) or type(x) ~= 'table' or type(x.id) ~= 'string' then return end
+    local point = x.kind == 'point'
+    -- (A thing's word is the Director's; a point's, any page's.)
+    if not point and not session.page.director then return end
+    movedHere[it] = GetGameTimer()
     local waiting = movedAt[it] ~= nil
     movedAt[it] = GetGameTimer()
     if waiting then return end
@@ -734,9 +758,52 @@ function FurnishBuilder.moved(it)
         movedAt[it] = nil
         local now = it.extra
         if type(now) ~= 'table' or now.id ~= x.id or not FurnishBuilder.open() then return end
-        SendNUIMessage({ action = 'directorPointMoved', id = x.id,
-                         coords = { x = it.x, y = it.y, z = it.z, heading = (it.rz or 0.0) % 360.0 } })
+        if point then
+            SendNUIMessage({ action = 'directorPointMoved', id = x.id,
+                             coords = { x = it.x, y = it.y, z = it.z, heading = (it.rz or 0.0) % 360.0 } })
+        else
+            DirectorScreen.thingMoved(it)
+        end
     end)
+end
+
+--- The Director's thing (or point) `id` is somewhere else now, by another's word: another builder in its room has
+--- moved it (`live`: is moving it), or the scenario says so (a change of theirs, an undo). Its copy goes there, unless
+--- it was moved here just now (this builder's own move wins until the scenario has it). `rx`, `ry`: a prop's tilt.
+function FurnishBuilder.follow(id, x, y, z, h, live, rx, ry)
+    local it = FurnishBuilder.itemOf(id)
+    if not it or not (x and y and z) then return end
+    local at = movedHere[it]
+    if at and GetGameTimer() - at < FOLLOW_GUARD_MS then return end
+    local same = math.abs(it.x - x) < 0.002 and math.abs(it.y - y) < 0.002 and math.abs(it.z - z) < 0.002
+        and math.abs(((it.rz or 0.0) - (h or 0.0) + 180.0) % 360.0 - 180.0) < 0.05
+        and (live or ((rx == nil or math.abs((it.rx or 0.0) - rx) < 0.05) and (ry == nil or math.abs((it.ry or 0.0) - ry) < 0.05)))
+    if same then return end
+    Furnisher.setPose(id, x, y, z, live and it.rx or rx, live and it.ry or ry, h)
+end
+
+--- One of the Director's things the builder has not got (another builder in its room put it down, or an undo brought
+--- it back): made where it is, the selection left alone. Answers whether it is here now.
+---@param row table  { model, x, y, z, rx, ry, rz, extra = { id, kind, ... } }
+function FurnishBuilder.addThing(row)
+    if not (ed and ed.session()) or type(row) ~= 'table' or type(row.extra) ~= 'table' then return false end
+    if FurnishBuilder.itemOf(row.extra.id) then return true end
+    return ed.addRow(row)
+end
+
+--- Is this thing being moved by another builder in the Director's room? Then it is theirs until they let go: said, and
+--- not moved here.
+local lockToldAt = 0
+function FurnishBuilder.lockedOut(it)
+    local x = type(it) == 'table' and it.extra or nil
+    local who = type(x) == 'table' and x.id ~= nil and DirectorRoom.heldBy(x.id) or nil
+    if not who then return false end
+    local now = GetGameTimer()
+    if now - lockToldAt > 2000 then
+        lockToldAt = now
+        UI.Notify(('%s is moving that: it is theirs until they let go'):format(who), 'info', 2000)
+    end
+    return true
 end
 
 --- A row removed (the furnisher's Remove): a route's point or a group's spot goes from its list at once, so the
@@ -837,7 +904,12 @@ function FurnishBuilder.frame()
         local isPoint = type(x) == 'table' and x.kind == 'point'
         local routePoint = isPoint and x.list == 'points'
         if routePoint and x.of ~= nil then routes[x.of] = true end
-        if not hasPrompt(it) and (not isPoint or routePoint or (owner ~= nil and x.of == owner)) then
+        -- A car another builder is recording a drive of: their car, as it goes, is it now (client/director_room.lua),
+        -- so this see-through one and its mark are not drawn until they are done.
+        local w = type(x) == 'table' and x.id ~= nil and DirectorRoom.workOn(x.id) or nil
+        if w and w.recording then
+            if it.obj and DoesEntityExist(it.obj) then SetEntityLocallyInvisible(it.obj) end
+        elseif not hasPrompt(it) and (not isPoint or routePoint or (owner ~= nil and x.of == owner)) then
             local m = thingMark(it, ed.isSelected(i))
             if m then WorldMarks.add(m) end
         end
@@ -857,9 +929,14 @@ function FurnishBuilder.frame()
         if type(z) == 'table' and DirectorSpotMarks then
             local s = DirectorSpotMarks.at(z, it.x, it.y, it.z, it.rz, it.extra.id, spotMarks[it])
             spotMarks[it] = s
-            DirectorSpotMarks.draw(s, ed.isSelected(i) or FurnishBuilder.isLit(it), 0.9)
+            -- (Another builder on it: in their colour.)
+            local w = it.extra.id ~= nil and DirectorRoom.workOn(it.extra.id) or nil
+            DirectorSpotMarks.draw(s, ed.isSelected(i) or FurnishBuilder.isLit(it), 0.9, w and w.rgb or nil)
         end
     end
+
+    -- ---- the other builders with this scenario open: their cameras and names (client/director_room.lua) ----
+    DirectorRoom.frame()
 
     -- ---- the prompts a run will put up, as players will see them ----
     previewSync()
@@ -1183,6 +1260,7 @@ end
 function FurnishBuilder.stop()
     previewStop()
     ghostGone()
+    DirectorRoom.stopDrawing()
     WorldMarks.stop()
     FurnishBuilder.reset()
 end

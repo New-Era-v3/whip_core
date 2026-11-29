@@ -11,6 +11,9 @@
 --   held     the time ran out, or the car is gone: Save what there is, or Retry
 --   saving   sent to the server (a latent event: whip_core:server:takeSave), waiting for its answer
 --
+-- The others with the scenario open have no copy of it: where it is goes to them as it moves (DirectorRoom.recordFrame,
+-- client/director_room.lua), and they draw it there.
+--
 -- F10 saves, F11 starts again from the spot (the car mended), F4 throws it away (keys a player can rebind).
 -- Saved, the take joins the car's list on its page (directorTakeSaved); the scenario's own Save keeps that
 -- list. Whatever happens, the copy goes and the player is put back where they were, and the editor comes back.
@@ -429,6 +432,7 @@ local function finish(text, kind)
     local rec = R
     R = nil
     runs = runs + 1
+    DirectorRoom.recording(nil)
     letGoOfAll(rec)
     deleteCopy(rec.veh, rec.peds)
     deleteOthers(rec.others)
@@ -480,6 +484,8 @@ local function attempt()
     holdOthers(R.others)
     holdParked(R.parked, R.tow)
     startTow()
+    -- (The others with the scenario open see this attempt's car as it goes: client/director_room.lua.)
+    DirectorRoom.recording(R.wid, run)
     local endsAt = GetGameTimer() + COUNT_MS
     local shown
     while current(run) do
@@ -491,6 +497,7 @@ local function attempt()
             PlaySoundFrontend(-1, '3_2_1', 'HUD_MINI_GAME_SOUNDSET', true)
             hud(true)
         end
+        DirectorRoom.recordFrame(veh)
         Wait(0)
     end
     if not current(run) then return end
@@ -516,6 +523,7 @@ local function attempt()
             noteTow(t)
             R.t = t
             if t >= MAX_S * 1000 then hold('the time limit') end
+            DirectorRoom.recordFrame(veh)
         end
         hud(false)
         Wait(0)
@@ -904,6 +912,7 @@ local function abandon()
         local rec = R
         R = nil
         runs = runs + 1
+        DirectorRoom.recording(nil)
         letGoOfAll(rec)
         deleteCopy(rec.veh, rec.peds)
         deleteOthers(rec.others)
