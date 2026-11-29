@@ -426,7 +426,7 @@ handlers.move = move
 function handlers.putDown(it)
     local x = type(it.extra) == 'table' and it.extra or {}
     local kind = KIND_OF[x.kind or 'prop']
-    if not kind then say('Places belong to a scenario: in Live, pick an NPC, a car, a prop or a gun', 'error') return end
+    if not kind then say('Places belong to a scenario: in Live, pick an NPC, a vehicle, a prop or a gun', 'error') return end
     if type(it.model) ~= 'string' or it.model == '' then return end
     local spec = { kind = kind, model = it.model, label = x.label, weapon = kind == 'prop' and x.weapon or nil,
                    coords = { x = it.x, y = it.y, z = it.z, heading = (it.rz or 0.0) % 360.0 },

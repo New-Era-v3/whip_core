@@ -13,8 +13,9 @@
 --     })
 --
 -- AT
---   { coords = vec3, heading?, follow? }        a prompt at a point. heading: stands like a sign;
---                                               none: faces you. follow: returns x, y, z, heading
+--   { coords = vec3, heading?, tilt?, follow? } a prompt at a point. heading: stands like a sign (tilt:
+--                                               degrees it leans back, 90 lying face up); none: faces
+--                                               you. follow: returns x, y, z, heading
 --   { entity = handle, offset? = vec3, bone?, heading?, visualOffset?, radius? }   a prompt riding on an entity; removed a few
 --                                               seconds after it is gone (`onGone` is told). heading: a
 --                                               sign at that yaw from the entity's own facing, turning
@@ -963,6 +964,8 @@ local function mountPrompt(entry)
         if type(c) == 'table' then return tonumber(c.w or c.heading or c[4]) end
         return nil
     end)()
+    -- A sign at a point may lean back (at.tilt, degrees: 90 lies face up on a table).
+    reg.tilt = not rides and reg.heading ~= nil and tonumber(at.tilt) or nil
     reg.follow = follow
     if rides then
         reg.visual = PromptOffset.visual(entityNow, at.visualOffset)

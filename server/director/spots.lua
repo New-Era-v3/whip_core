@@ -148,6 +148,39 @@ function DirectorSpots.arrived(ctx, r, at, radius, all)
     return true, first
 end
 
+--- HAVE THEY ARRIVED AT ANY OF THEM (Player Arrives, Goal: Go To with several places: DirectorNodes.placesOf's list): a
+--- place with a marker by its whole rule; the rest as one area, so `all` is every player at one place or another, not
+--- every one at the same place. Answers true, the first one there and the place they are at (its id: a card with one
+--- outcome for each goes out of that place's), or false.
+---@param places table[]  { { id, at, spot } }
+---@return boolean arrived
+---@return number|nil src
+---@return string|nil placeId
+function DirectorSpots.arrivedAny(ctx, places, radius, all)
+    for _, pl in ipairs(places) do
+        if pl.spot then
+            local ok, src = DirectorSpots.satisfied(ctx, pl.spot)
+            if ok then return true, src, pl.id end
+        end
+    end
+    local inside, first, firstAt, count = 0, nil, nil, 0
+    for _, s in ipairs(ctx:players()) do
+        count = count + 1
+        local p = playerPos(s)
+        if p then
+            for _, pl in ipairs(places) do
+                if not pl.spot and DirectorSpots.near(nil, p, pl.at, radius) then
+                    inside = inside + 1
+                    if not first then first, firstAt = s, pl.id end
+                    break
+                end
+            end
+        end
+    end
+    if inside == 0 or (all and inside < count) then return false end
+    return true, first, firstAt
+end
+
 --- IS THE CAR DELIVERED (Car Delivered, Goal: Deliver the Car): the run's car (its entity) in the marker (its shape
 --- only: the car is the card's), or with none within `radius` of `at`; `driven`, with one of the run's players at its
 --- wheel. Answers true and that player (nil when anyone may bring it), or false.

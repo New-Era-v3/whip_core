@@ -247,7 +247,7 @@ local function checkWorld(doc, world, problems)
                 if not p then
                     worldProblem(problems, 'error', ('"%s" is attached to "%s", which is not placed in this scenario'):format(name, to), id, uses, 'world')
                 elseif p.kind ~= 'vehicle' and p.kind ~= 'npc' and p.kind ~= 'prop' then
-                    worldProblem(problems, 'error', ('"%s" can ride on a car, an NPC or a prop, not a %s'):format(name, tostring(p.kind)), id, uses, 'world')
+                    worldProblem(problems, 'error', ('"%s" can ride on a vehicle, an NPC or a prop, not a %s'):format(name, tostring(p.kind)), id, uses, 'world')
                 elseif w.layer == 'standing' then
                     worldProblem(problems, 'warning', ('"%s" is standing: it stays where it was placed (only one a run shows rides on what it is attached to)')
                         :format(name), id, uses, 'world')
@@ -375,7 +375,7 @@ local function checkWorld(doc, world, problems)
                 if not t then
                     bad('"%s" is set off by a placed thing in it, but none is picked (its Marker)')
                 elseif t.kind ~= 'npc' and t.kind ~= 'vehicle' then
-                    bad('"%s" is set off by a placed thing in it: pick an NPC or a car (its Marker)')
+                    bad('"%s" is set off by a placed thing in it: pick an NPC or a vehicle (its Marker)')
                 end
             end
         end
@@ -392,7 +392,7 @@ local function checkWorld(doc, world, problems)
             if def.tow ~= nil and def.tow ~= '' then
                 local t = type(def.tow) == 'string' and world[def.tow] or nil
                 if not t or t.kind ~= 'vehicle' or def.tow == id then
-                    worldProblem(problems, 'error', ('"%s" tows "%s", which is not another of this scenario\'s cars (its page: Tows)')
+                    worldProblem(problems, 'error', ('"%s" tows "%s", which is not another of this scenario\'s vehicles (its page: Tows)')
                         :format(name, tostring(def.tow)), id, uses, 'world')
                 end
             end
@@ -413,7 +413,7 @@ local function checkWorld(doc, world, problems)
                 if not KEY_WHERE[key.where] then
                     worldProblem(problems, 'error', ('"%s" has a key, but where it is is not picked (Key settings)'):format(name), id, uses, 'world')
                 elseif key.where == 'card' and not keyGiven[id] then
-                    worldProblem(problems, 'warning', ('"%s": its key is given by a card, but no Give Car Key card gives it'):format(name),
+                    worldProblem(problems, 'warning', ('"%s": its key is given by a card, but no Give Vehicle Key card gives it'):format(name),
                         id, uses, 'world')
                 elseif key.where == 'world' then
                     local spot = type(key.spot) == 'string' and world[key.spot] or nil
@@ -424,7 +424,7 @@ local function checkWorld(doc, world, problems)
                     end
                 end
             elseif keyGiven[id] then
-                worldProblem(problems, 'warning', ('"%s" has no key (Key settings), but a Give Car Key card gives it one'):format(name),
+                worldProblem(problems, 'warning', ('"%s" has no key (Key settings), but a Give Vehicle Key card gives it one'):format(name),
                     id, uses, 'world')
             end
         end
@@ -432,7 +432,7 @@ local function checkWorld(doc, world, problems)
         if w.kind == 'groundItem' and type(def.keyOf) == 'string' then
             local car = world[def.keyOf]
             if not (car and car.kind == 'vehicle') then
-                worldProblem(problems, 'warning', ('"%s" is the key spot of a car that is not here any more'):format(name), id, uses, 'world')
+                worldProblem(problems, 'warning', ('"%s" is the key spot of a vehicle that is not here any more'):format(name), id, uses, 'world')
             end
         end
         if w.kind == 'vehicle' then
@@ -684,21 +684,31 @@ local function checkOne(doc)
 
     checkWorld(doc, world, problems)
 
-    -- A card that starts tasks (its definition's `startsTasksFor`: Start Tasks) wired straight after a card that makes
-    -- the thing and starts its tasks itself (its `makes` and `startsTasks`: Spawn NPC's Start their tasks, on by
-    -- default): they start twice, the second time from the top. Both said by the cards, nothing here by type.
+    -- A card that makes a thing and starts its tasks itself (its `makes` and `startsTasks`: Spawn NPC's Start their
+    -- tasks, switched on) while a card that starts tasks (`startsTasksFor`: Start Tasks) names it too: they start as it is
+    -- made, before Start Tasks is reached (and wired straight after it, again from the top). Said on the card with the
+    -- switch, once a thing: what the cards say, nothing here by type.
+    local startsBy = {}   -- [worldId] = { the Start Tasks cards that name it }
+    for id, n in pairs(byId) do
+        for _, wid in ipairs(DirectorNodes.startsTasksForOf(n)) do
+            startsBy[wid] = startsBy[wid] or {}
+            startsBy[wid][#startsBy[wid] + 1] = id
+        end
+    end
     for id, n in pairs(byId) do
         local d = DirectorNodes.get(n.type)
         local made = d and DirectorNodes.startsTasksOf(n) and DirectorNodes.makesOf(n, doc) or {}
-        for _, to in ipairs(next(made) and pinTo[id .. '.out'] or {}) do
-            local list = DirectorNodes.startsTasksForOf(byId[to])
-            for _, wid in ipairs(list) do
-                if d and made[wid] and DirectorTasks.has(world[wid]) then
-                    local switch = 'Start their tasks'
-                    for _, f in ipairs(d.props or {}) do if f.key == 'tasks' then switch = f.label end end
-                    problem(problems, 'warning', to, ('%s already starts "%s"\'s tasks as it makes it (its %s): this card starts them again from the top. Take %s, or switch %s off on that card')
-                        :format(d.title, tostring(world[wid].label or wid), switch, #list > 1 and 'it off this card' or 'this card out', switch))
-                end
+        local after = {}
+        for _, to in ipairs(next(made) and pinTo[id .. '.out'] or {}) do after[to] = true end
+        for wid in pairs(made) do
+            local by = startsBy[wid]
+            if by and DirectorTasks.has(world[wid]) then
+                local switch = 'Start their tasks'
+                for _, f in ipairs(d.props or {}) do if f.key == 'tasks' then switch = f.label end end
+                local straight = false
+                for _, sid in ipairs(by) do if after[sid] then straight = true end end
+                problem(problems, 'warning', id, ('%s is on, so "%s"\'s tasks start as this card makes it, before the Start Tasks card that starts them is reached%s. Switch %s off so Start Tasks starts them')
+                    :format(switch, tostring(world[wid].label or wid), straight and ', and then again from the top' or '', switch))
             end
         end
     end
@@ -734,7 +744,7 @@ local function checkOne(doc)
     -- a dead end: it is no outcome at all. A wire from one is the mistake instead.
     local function pinName(d, props, pin)
         if d.pinName then
-            local ok, s = pcall(d.pinName, props, pin)
+            local ok, s = pcall(d.pinName, props, pin, world)
             if ok and type(s) == 'string' then return s end
         end
         return ('the "%s" outcome'):format((d.labels and d.labels[pin]) or pin)
@@ -1208,7 +1218,7 @@ function DirectorGraph.check(raw)
             if type(plate) == 'string' and plate ~= '' then
                 local up = plate:upper()
                 if plates[up] and plates[up] ~= i then
-                    problem(problems, 'warning', nil, ('%s and %s both make a car with the plate %s: run at the same time, one of them gets none')
+                    problem(problems, 'warning', nil, ('%s and %s both make a vehicle with the plate %s: run at the same time, one of them gets none')
                         :format(nameOf(variants[plates[up]], plates[up]), nameOf(v, i), up))
                 end
                 plates[up] = plates[up] or i

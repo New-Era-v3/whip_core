@@ -39,9 +39,10 @@
 // ========================================
 
 import { escapeHtml } from '../utils.js';
-import { findNode, addLink, breakPin, isWired, removeLink, findComment, COMMENT_MIN, COMMENT_TEXT_MAX } from './doc.js';
+import { findNode, addLink, breakPin, isWired, removeLink, findComment, COMMENT_MIN, COMMENT_TEXT_MAX, eachKey } from './doc.js';
 import { holds } from './when.js';
 import { groupName } from './refs.js';
+import { getItemDefs } from '../core/item-defs.js';
 
 export const GEO = { W: 236, W_WIDE: 284, HEAD: 30, PAD: 6, ROW: 22, SNAP: 16, DOT_W: 32, DOT_H: 24 };
 // THE CARD STYLES (each builder's own pick, kept on their PC: app.js cardStyle; Canvas.setStyle). Each has its own head,
@@ -84,9 +85,39 @@ function pinWords(node, def, pin) {
     return typeof v === 'string' ? v.trim() : '';
 }
 
-/** What a pin is called beside its card: the words of its field (pinText: an answer's, with its `after`), the type's
- *  label, or its name ('' for in/out). */
-export function pinLabel(node, def, pin) {
+/** An outcome of one for each (its card's `each`: server/director/nodes.lua eachOutcome): the number of its entry, or 0. */
+function eachIndex(def, pin) {
+    const e = def && def.each;
+    if (!e || typeof pin !== 'string' || pin === e.pin || !pin.startsWith(e.pin)) return 0;
+    const i = Number(pin.slice(e.pin.length));
+    return Number.isInteger(i) && i >= 1 && i <= e.max ? i : 0;
+}
+
+/** What one outcome for each is called: its entry's placed thing (by its name in `doc`) or group; a slot's item (Collect's
+ *  item2: by the item's name); else its number. */
+function eachName(doc, node, def, i) {
+    const props = (node && node.props) || {};
+    const slots = Array.isArray(def.each.slots) ? def.each.slots : null;
+    if (slots) {
+        const item = props[slots[i - 1]];
+        if (typeof item !== 'string' || !item) return `Item ${i}`;
+        const d = (getItemDefs() || {})[item];
+        return d && d.name ? d.name : item;
+    }
+    const v = props[eachKey(def, props)];
+    const entry = Array.isArray(v) ? v[i - 1] : (i === 1 ? v : undefined);
+    if (typeof entry !== 'string' || !entry) return `For ${i}`;
+    const g = groupName(entry);
+    if (g) return `Group: ${g}`;
+    const w = doc && (doc.world || []).find((x) => x.id === entry);
+    return w ? (w.label || w.id) : entry;
+}
+
+/** What a pin is called beside its card: the words of its field (pinText: an answer's, with its `after`), the entry an
+ *  outcome for each is for (named from `doc` when given), the type's label, or its name ('' for in/out). */
+export function pinLabel(node, def, pin, doc) {
+    const ei = eachIndex(def, pin);
+    if (ei) return eachName(doc, node, def, ei);
     const words = pinWords(node, def, pin);
     if (words) return words + (def.pinText[pin].after || '');
     if (def && def.labels && def.labels[pin]) return def.labels[pin];
@@ -178,9 +209,10 @@ export function pinsOf(doc, node, def) {
             const i = pin.slice(4);
             if ((!menuText(node, i) || opensMenu(node, i)) && !isWired(doc, node.id, pin, 'out')) continue;
         }
-        // (One called by a field's words: those, or its `empty` while there are none.)
+        // (One called by a field's words: those, or its `empty` while there are none. One for each: its entry's name.)
         const pt = def.pinText && def.pinText[pin];
-        const text = pt && !pinWords(node, def, pin) && pt.empty ? pt.empty : pt ? pinLabel(node, def, pin) : label(pin);
+        const text = eachIndex(def, pin) ? pinLabel(node, def, pin, doc)
+            : pt && !pinWords(node, def, pin) && pt.empty ? pt.empty : pt ? pinLabel(node, def, pin) : label(pin);
         outputs.push({ pin, label: text, tone: badPin(node, def, pin) ? 'bad' : '' });
     }
     return { inputs, outputs };
@@ -215,6 +247,12 @@ function summaryOf(doc, node, def, lore, cards) {
         const w = (doc.world || []).find((x) => x.id === id);
         return w ? (w.label || w.id) : (id ? id + ' (missing)' : '');
     };
+    // Several placed things (a 'worlds' field; one as a card saved it before its upgrade): two by name, more as how many.
+    const worldsName = (v) => {
+        if (typeof v === 'string') v = v ? [v] : [];
+        if (!Array.isArray(v) || !v.length) return '';
+        return v.length <= 2 ? v.map(worldName).join(', ') : `${worldName(v[0])} and ${v.length - 1} more`;
+    };
     // A face of its own (its ui.face): a talking card's who and what they say ('quote': its npc, Name shown and line,
     // the NPC's own name unless it is an Alternative name, server/director/nodes_world.lua shownName), an Interaction
     // Menu's ('menu').
@@ -232,7 +270,7 @@ function summaryOf(doc, node, def, lore, cards) {
             if (menuText(node, i)) { n++; if (opensMenu(node, i)) menus++; }
         }
         const line = (k, v) => `<div class="dr-card-line"><span>${escapeHtml(k)}</span> <em>${escapeHtml(v)}</em></div>`;
-        return line('On', worldName(p.at) || 'nothing yet') + line('Prompt', typeof p.label === 'string' && p.label ? p.label : 'Use')
+        return line('On', worldsName(p.at) || 'nothing yet') + line('Prompt', typeof p.label === 'string' && p.label ? p.label : 'Use')
             + line('Choices', `${n}${menus ? ` (${menus} open${menus === 1 ? 's' : ''} more)` : ''}`);
     }
     const rows = [];
@@ -242,9 +280,8 @@ function summaryOf(doc, node, def, lore, cards) {
         if (f.key === 'onlyOnce') continue;   // (on its head instead: "Once")
         if (f.kind === 'world') v = worldName(v);
         else if (f.kind === 'worlds') {
-            if (typeof v === 'string') v = [v];   // (one, as a card saved it before its upgrade)
-            if (!Array.isArray(v) || !v.length) continue;
-            v = v.length <= 2 ? v.map(worldName).join(', ') : `${worldName(v[0])} and ${v.length - 1} more`;
+            v = worldsName(v);
+            if (!v) continue;
         }
         else if (f.kind === 'lore' && typeof v === 'string') {
             const c = (lore || []).find((x) => x.key === v);

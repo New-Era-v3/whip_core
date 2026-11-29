@@ -743,7 +743,7 @@ let liveDraw = 0;
 /** A live thing's row: what it is, its model, where, when, whose (`by`: everyone's table), and Remove (a map prop
  *  hidden for everyone: Put back). */
 function liveRow(v, by) {
-    const what = v.weapon ? 'Fixed Weapon' : (LIVE_KIND[v.kind] || v.kind);
+    const what = v.weapon ? 'Remote Control Firearm' : (LIVE_KIND[v.kind] || v.kind);
     const c = v.coords || {};
     const where = typeof c.x === 'number' ? `${Math.round(c.x)}, ${Math.round(c.y)}` : '—';
     const cells = [pill(what, v.kind === 'npc' ? 'wp-pill-accent' : ''), v.label || v.model, v.weapon || v.model, where, ago(v.made)];

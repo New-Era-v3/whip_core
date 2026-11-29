@@ -549,7 +549,7 @@ const S1 = [
     { title: 'Inside a scenario', prepare: (r) => showcase('courier')(r), when: (r) => !r.noDemo, target: () => cardEl(startOf() && startOf().id),
       text: 'This is an example, open only to look at. A scenario is a blueprint: it begins at *Scenario Enabled* and follows the wires from card to card. Drag the grid to move round it, the wheel zooms, and *F* fits it all on screen.' },
     { title: 'Cards', prepare: (r) => showcase('courier')(r), when: (r) => !r.noDemo, target: () => cardEl('d1'),
-      text: 'A card does one thing: an NPC says a line, a car appears, the player is paid. The dots on its right are what can happen next (here, each answer, and walking away); wire each to the card that follows.' },
+      text: 'A card does one thing: an NPC says a line, a vehicle appears, the player is paid. The dots on its right are what can happen next (here, each answer, and walking away); wire each to the card that follows.' },
     { title: 'The card list', prepare: demoTab('courier', 'cards'), when: (r) => !r.noDemo, target: body,
       text: '*Cards* lists every card there is, by kind: point at one and the line under the list says what it does. Click one to add it in the middle, drag it onto the grid, or right-click the grid to search for one right there.' },
     { title: 'A card\'s settings', prepare: demoTab('courier', 'card', 'd1'), when: (r) => !r.noDemo, target: body,
@@ -636,10 +636,10 @@ const S2 = [
 
 /** Every kind of card, from the list this server has (another resource's cards are a kind of their own). */
 const KIND_SAYS = {
-    events: 'Wait for something to happen: an NPC killed, a car entered, an item picked up.',
-    goals: 'A whole objective in one card: go to, bring, collect, steal or deliver a car, survive.',
+    events: 'Wait for something to happen: an NPC killed, a vehicle entered, an item picked up.',
+    goals: 'A whole objective in one card: go to, bring, collect, steal or deliver a vehicle, survive.',
     dialog: 'Talk: lines with answers, picking the team, haggling, selling to an NPC.',
-    world: 'Make and move the world: NPCs, groups, cars, props, items, doors, prompts.',
+    world: 'Make and move the world: NPCs, groups, vehicles, props, items, doors, prompts.',
     player: 'The player: pay, charge, give and take, objectives, blips, skill checks.',
     lore: 'Your story\'s named people acting on the player: send money, and with a phone resource, text and give their contact.',
     flow: 'The plumbing: in order, wait, countdown, if, random, wait for all.',
@@ -669,7 +669,7 @@ const S3 = [
     { title: 'Every kind of card', wide: true, prepare: (r) => { api.clearFlow(); api.canvas().setUses([], false); }, extra: gallery,
       text: 'Each kind has its colour on the grid. Search *Cards* for any of them.' },
     { title: 'Build the world', prepare: demoTab('steal_car', 'world'), when: (r) => !r.noDemo, target: body,
-      text: 'The world builder puts anything anywhere, inside interiors too: props from a catalog of over a thousand, any ped as an NPC, any car, spots, item spots, containers and doors.' },
+      text: 'The world builder puts anything anywhere, inside interiors too: props from a catalog of over a thousand, any ped as an NPC, any vehicle, spots, item spots, containers and doors.' },
     { title: 'Seven ways to start', prepare: demoTab('steal_car', 'card', 'start'), when: (r) => !r.noDemo, target: () => $('select[data-t="start"][data-k="mode"]'),
       text: 'Talk to an NPC, press something (a laptop, a keypad), walk near a place, use an item, on a timer, from another resource\'s script, or by an admin\'s hand.' },
     { title: 'Crews', prepare: demoTab('steal_car', 'cards'), when: (r) => !r.noDemo, target: () => cardEl('team'),

@@ -110,12 +110,12 @@ define({
 -- ============================================
 
 define({
-    type = 'fail.carLost', v = 2, title = 'Fail If the Car Is Lost',
-    desc = 'Whenever one of the cars picked is blown up, sunk or gone (once a card has made it), the scenario fails.',
+    type = 'fail.carLost', v = 2, title = 'Fail If the Vehicle Is Lost',
+    desc = 'Whenever one of the vehicles picked is blown up, sunk or gone (once a card has made it), the scenario fails.',
     upgrade = function(props) return DirectorNodes.toList(props, 'car') end,
     props = {
-        DirectorNodes.thingsField('car', 'vehicle', 'Cars'),
-        reasonField('The car was lost'),
+        DirectorNodes.thingsField('car', 'vehicle', 'Vehicles'),
+        reasonField('The vehicle was lost'),
     },
     watch = function(ctx)
         local s = ctx:state()
@@ -133,13 +133,13 @@ define({
 })
 
 define({
-    type = 'fail.carDamaged', v = 2, title = 'Fail If the Car Is Damaged',
-    desc = 'Whenever one of the cars picked has taken more damage than the share you set (counted from when it was made), the scenario fails: "deliver it without a scratch".',
+    type = 'fail.carDamaged', v = 2, title = 'Fail If the Vehicle Is Damaged',
+    desc = 'Whenever one of the vehicles picked has taken more damage than the share you set (counted from when it was made), the scenario fails: "deliver it without a scratch".',
     upgrade = function(props) return DirectorNodes.toList(props, 'car') end,
     props = {
-        DirectorNodes.thingsField('car', 'vehicle', 'Cars'),
+        DirectorNodes.thingsField('car', 'vehicle', 'Vehicles'),
         { key = 'percent', kind = 'number', label = 'More than (% damage)', default = 25, min = 1, max = 100 },
-        reasonField('The car was too badly damaged'),
+        reasonField('The vehicle was too badly damaged'),
     },
     watch = function(ctx)
         local all = ctx:state()

@@ -8,6 +8,8 @@
 //   { key, is }      its value (its field's default when it has none) is that     isnt: it is not
 //   { key, set }     set true: it has a value saved, not empty; set false: it has none
 //   { key, above }   its value (or default) is a number above that
+//   { key, many }    many true: it names more than one placed thing (two or more, or a group); false: one or none
+//   { key, atLeast } its list has that many entries or more (a thing or a group each)     under: fewer than that
 //   { all: [...] }   every one holds          { any: [...] }  one of them does
 //   false            never: an outcome a card no longer takes, drawn only while a wire still leaves it
 // A key may be a path into a field that is a table ('opt1Rule.chance').
@@ -27,6 +29,21 @@ function defaultOf(fields, key) {
     return f ? f.default : undefined;
 }
 
+/** Does a field's value name more than one placed thing: two or more, or a group (which may hold any number)? As
+ *  server/director/fields.lua namesMany. */
+function namesMany(v) {
+    if (!Array.isArray(v)) return false;
+    if (v.some((x) => typeof x === 'string' && x.startsWith('group:'))) return true;
+    return v.length > 1;
+}
+
+/** How many entries a field's list has (a placed thing or a group each); one saved as a single thing is one. As
+ *  server/director/fields.lua entries. */
+function entries(v) {
+    if (Array.isArray(v)) return v.length;
+    return typeof v === 'string' && v !== '' ? 1 : 0;
+}
+
 /** Does `c` hold for these values (a card's props, a step)? `fields`: theirs, for defaults. No `c`: it does. */
 export function holds(c, values, fields) {
     if (c === false) return false;
@@ -35,6 +52,9 @@ export function holds(c, values, fields) {
     if (Array.isArray(c.any)) return c.any.some((x) => holds(x, values, fields));
     const raw = valueAt(values || {}, c.key);
     if (c.set !== undefined && c.set !== null) return (raw !== undefined && raw !== null && raw !== '') === c.set;
+    if (c.many !== undefined && c.many !== null) return namesMany(raw) === c.many;
+    if (c.atLeast !== undefined && c.atLeast !== null) return entries(raw) >= c.atLeast;
+    if (c.under !== undefined && c.under !== null) return entries(raw) < c.under;
     const v = raw === undefined || raw === null ? defaultOf(fields, c.key) : raw;
     if (c.is !== undefined && c.is !== null) return v === c.is;
     if (c.isnt !== undefined && c.isnt !== null) return v !== c.isnt;

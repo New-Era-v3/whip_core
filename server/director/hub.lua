@@ -510,7 +510,7 @@ cb('takePath', { { 'key', 'key', 64 }, { 'take', 'int', 1, 2147483647 } }, funct
             for _, t in ipairs(DirectorTakes.of(e.w)) do if t.id == take then named = true end end
         end
     end
-    if not named then return false, 'That driving event is not one of its cars\'' end
+    if not named then return false, 'That driving event is not one of its vehicles\'' end
     local t, twhy = DirectorTakes.load(take)
     if not t then return false, twhy end
     return { points = DirectorTakes.path(t) }
@@ -1279,7 +1279,7 @@ cb('isolate', { { 'on', 'bool' } }, function(source, player, on)
     end
     local ped = GetPlayerPed(source)
     if ped and ped ~= 0 and GetVehiclePedIsIn(ped, false) ~= 0 then
-        return false, 'Get out of the car first: it would stay behind'
+        return false, 'Get out of the vehicle first: it would stay behind'
     end
     for _, run in ipairs(DirectorRuntime.list()) do
         if run.players[source] and not run.test then return false, 'You are in a job: finish it first' end

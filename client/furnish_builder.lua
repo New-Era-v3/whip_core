@@ -75,6 +75,7 @@ local BUILDER_KINDS = {
     hero       = { make = 'ped', clone = true },
     vehicle    = { make = 'vehicle', noLoad = 'That vehicle will not load' },
     spot       = { mark = true, lift = 0.0 },
+    prompt     = { mark = true, lift = 0.0 },   -- an interaction point: its own prompt shown where it is (previewSync)
     point      = { mark = true, lift = 0.0 },   -- a step of a thing's Tasks, a route's point, a group's spot (FurnishBuilder.frame)
     route      = { mark = true, lift = 0.0 },   -- a path NPCs walk: its points are points
     groundItem = { mark = true, lift = 0.1 },
@@ -310,7 +311,22 @@ local function previewFrom()
     return c.x, c.y, c.z
 end
 
---- Register a thing's prompt with the engine (never usable: every callback is empty).
+--- The prompt being edited, shown as it looks up close wherever it is (Interactions.setPreview's pin): the selected
+--- thing's, when it has one. Not selected, a prompt keeps its own rules (its ranges, from the camera).
+local function previewPin()
+    local sel = ed.selected()
+    local it = sel and ed.items()[sel]
+    return it and hasPrompt(it) and previewKey(it) or nil
+end
+
+--- A flat prompt's heading (an interaction point set to stand as placed): its thing's, as it is turned. nil: it faces
+--- the camera.
+local function previewHeading(it)
+    return it.extra.prompt.flat == true and ((it.rz or 0.0) % 360.0) or nil
+end
+
+--- Register a thing's prompt with the engine (never usable: every callback is empty). An interaction point's with its
+--- look: its size, how far it is seen, and flat as placed (leaning back by its tilt).
 local function previewRegister(key, it, x, y, z)
     local p = it.extra.prompt
     local options = nil
@@ -318,9 +334,12 @@ local function previewRegister(key, it, x, y, z)
         options = {}
         for i, label in ipairs(p.options) do options[i] = { id = 'o' .. i, label = label, callback = function() end } end
     end
+    local heading = previewHeading(it)
     Interactions.register({
         id = key, group = PREVIEW_GROUP, x = x, y = y, z = z,
         label = p.label, icon = p.icon, activeRange = tonumber(p.reach), options = options,
+        visibleRange = tonumber(p.see), scale = tonumber(p.size),
+        heading = heading, tilt = heading and tonumber(p.tilt) or nil,
         callback = function() end,
     })
 end
@@ -372,19 +391,26 @@ local function previewSync()
             end
             if not pv then
                 previewRegister(key, it, x, y, z)
-                pv = { x = x, y = y, z = z, p = it.extra.prompt }
+                pv = { x = x, y = y, z = z, p = it.extra.prompt, h = previewHeading(it) }
                 previews[key] = pv
             elseif math.abs(pv.x - x) + math.abs(pv.y - y) + math.abs(pv.z - z) > 0.005 then
                 Interactions.updatePosition(key, x, y, z)
                 pv.x, pv.y, pv.z = x, y, z
             end
+            -- (A flat one turned with its thing.)
+            local h = previewHeading(it)
+            if h and pv.h and math.abs(h - pv.h) > 0.05 then
+                Interactions.updateHeading(key, h)
+                pv.h = h
+            end
             pv.seen = previewTurn
             local dx, dy, dz = x - cx, y - cy, z - cz
-            local far = dx * dx + dy * dy + dz * dz > seeFrom * seeFrom
-            -- Out of the prompt's own range: the engine draws nothing, so its mark stands for it. Not while
-            -- a thing of its own (an NPC, a car) is selected: the selection and its markers say it then.
-            if far and not (i == selected and it.obj) then
-                WorldMarks.add(promptMark(it, x, y, z, i == selected))
+            local see = tonumber(it.extra.prompt.see) or seeFrom
+            local far = dx * dx + dy * dy + dz * dz > see * see
+            -- Out of the prompt's own range: the engine draws nothing, so its mark stands for it. Not while it is
+            -- selected: the engine shows it up close then, wherever it is (previewPin).
+            if far and i ~= selected then
+                WorldMarks.add(promptMark(it, x, y, z, false))
             end
         end
     end
@@ -396,7 +422,7 @@ local function previewSync()
     end
     if any ~= previewing then
         previewing = any
-        if any then Interactions.setPreview(PREVIEW_GROUP, previewFrom) else Interactions.setPreview(nil) end
+        if any then Interactions.setPreview(PREVIEW_GROUP, previewFrom, previewPin) else Interactions.setPreview(nil) end
     end
 end
 
@@ -462,7 +488,8 @@ end
 
 --- What each kind's mark calls it, when the page sent nothing better.
 local MARK_TEXT = { spot = 'Spot', groundItem = 'Item spot', container = 'Container', door = 'Door', npc = 'NPC',
-                    hero = 'Character', vehicle = 'Car', prop = 'Prop', point = 'Point', route = 'Route' }
+                    hero = 'Character', vehicle = 'Vehicle', prop = 'Prop', point = 'Point', route = 'Route',
+                    prompt = 'Interaction point' }
 
 --- [item] = its mark, kept and refilled frame to frame (client/world_marks.lua).
 local thingMarks = setmetatable({}, { __mode = 'k' })
@@ -522,8 +549,8 @@ local function thingMark(it, selected)
     local x = type(it.extra) == 'table' and it.extra or {}
     local mk = type(x.mark) == 'table' and x.mark or nil
     m.key = it
-    -- (A point is a spot's mark, its number in the disc. A route is a spot's mark.)
-    m.kind = kind == 'hero' and 'npc' or (kind == 'point' or kind == 'route') and 'spot' or kind
+    -- (A point is a spot's mark, its number in the disc. A route and an interaction point are a spot's mark.)
+    m.kind = kind == 'hero' and 'npc' or (kind == 'point' or kind == 'route' or kind == 'prompt') and 'spot' or kind
     m.glyph = kind == 'point' and x.glyph or nil
     m.name = (mk and mk.name) or x.label or MARK_TEXT[kind]
     m.detail = (mk and mk.detail) or MARK_TEXT[kind]

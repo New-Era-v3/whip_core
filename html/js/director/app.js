@@ -16,7 +16,7 @@ import { normalise, History, makeNode, duplicateNodes, removeNodes, findNode, fi
     slug, isId, renameWorld, renameVar, usesOfWorld, usesOfWorlds, usesOfVar, addLink, problemCards,
     copyNodes, pasteNodes, makeComment, removeComment, findComment, insertReroute,
     unpackDoc, packDoc, eachVariant, newVariant, removeVariant, renameVariant, moveVariant, variantList, variantLabel,
-    sharedIds, MAX_VARIANTS, listOf } from './doc.js';
+    sharedIds, MAX_VARIANTS, listOf, followEach, eachKey } from './doc.js';
 import { plural, clock } from '../wp/format.js';
 import { Canvas, GEO, REROUTE, couldNot, opensMenu } from './canvas.js';
 import { openSearch, openMenu, closeSearch, isSearchOpen, CATEGORY_TITLE } from './search.js';
@@ -25,7 +25,7 @@ import { groupName, expandThings } from './refs.js';
 import { TABS, isTab, ICON, renderTab, writeField, writeSeg, writeValue, refreshMenuUnder, growRows,
          tasksOf, pointNumbers, taskPoints, sliderPct, sliderText, renderCards, takesOf, rollLoot, worldsOf,
          dhmsChoices, carModels, MAX_CAR_MODELS, problemsFor, outfitRandom, defaultLore, FREEMODE, lookOf, repeatShown,
-         MANY, multiThings, sharedOf } from './panels.js';
+         MANY, multiThings, sharedOf, lootContainer } from './panels.js';
 import { initTutorial, tutorialOpened, tutorialKey, tutorialMenu, tutorialRunning } from './tutorial.js';
 import { initPad, padAnalog, padNav, padHints, padHide } from './pad.js';
 import { trySkillCheck, tryProgress } from './try.js';
@@ -1991,10 +1991,11 @@ async function onAct(act, el) {
         // Simulate randomness: one roll of every slot in place of the layout (Roll again), until Return to edit.
         case 'loot-sim': {
             const n = findNode(ed.doc, el.dataset.id);
-            const c = n && typeof n.props.container === 'string' && findWorld(ed.doc, n.props.container);
-            if (!c) return;
+            // (Laid out on the one of its containers with the most slots: panels.js lootContainer.)
+            const lc = n && lootContainer(ed, n);
+            if (!lc) return;
             commitField();
-            const slots = Math.max(1, Math.min(100, Math.floor(Number(c.def.slots) || 10)));
+            const slots = lc.slots;
             const loot = Array.isArray(n.props.loot) ? n.props.loot
                 : (n.props.item ? [{ slot: 1, item: n.props.item, min: n.props.amount || 1, max: n.props.amount || 1, chance: 100 }] : []);
             ed.lootSim = { node: n.id, items: rollLoot(loot, slots) };
@@ -2013,7 +2014,13 @@ async function onAct(act, el) {
         case 'pick-clear': {
             const p = ed.picker;
             if (!p) return;
+            // (A card with an outcome for each of its item slots, Collect's: its wires follow the items, doc.js followEach.)
+            const n = typeof p.t === 'string' && p.t.startsWith('node:') ? findNode(ed.doc, p.t.slice(5)) : null;
+            const def = n && ed.cards.get(n.type);
+            const follows = def && def.each && Array.isArray(def.each.slots) && def.each.slots.includes(p.k);
+            const before = follows ? { ...n.props } : null;
             const changed = writeValue(ed, p.t, p.k, act === 'pick-item' ? el.dataset.key : '');
+            if (changed && follows) followEach(ed.doc, n, def, before);
             closePicker();
             if (changed) ed.changed();
             return;
@@ -2646,13 +2653,16 @@ function promptOf(w) {
     for (const n of ed.doc.nodes) {
         const p = n.props || {};
         const def = ed.cards.get(n.type);
-        // A card that puts a prompt on the thing its `at` names (its def.prompt: server/director/nodes_heist.lua): riding
-        // the kinds it rides, its `lift` above by kind, else at the thing's spot; a menu's top choices with it.
+        // A card that puts a prompt on each thing its `at` names (its def.prompt: server/director/nodes_heist.lua; one, or
+        // several and groups): riding the kinds it rides, its `lift` above by kind, else at the thing's spot; a menu's top
+        // choices with it.
         const pr = def && def.prompt;
-        if (pr && p[pr.at] === w.id) {
+        if (pr && expandThings(ed.doc.world, p[pr.at]).includes(w.id)) {
             const out = { label: textOf(p.label) || 'Use', icon: null, reach: numOf(p.reach, 2),
                           ride: pr.rides && pr.rides[w.kind] ? 'entity' : 'coords', lift: (pr.lift && pr.lift[w.kind]) || 0 };
             if (pr.menu) out.options = menuTop(n);
+            // (A menu on an interaction point: the card's words and choices, the point's look.)
+            if (w.kind === 'prompt') return { ...pointLook(w), ...out, lift: 0 };
             return out;
         }
         // (A card that talks, its conversation's Talk prompt on its NPC: its def.talks, server/director/talk.lua.)
@@ -2662,7 +2672,19 @@ function promptOf(w) {
     }
     // A container is a prompt of its own in the world: Open, by its name (nodes_heist.lua Containers.create).
     if (w.kind === 'container') return { label: textOf(w.label) || 'Container', icon: null, reach: null, ride: 'coords', lift: 0 };
+    // An interaction point is its own prompt, card or no card.
+    if (w.kind === 'prompt') return { label: textOf(w.def.text) || 'Use', icon: textOf(w.def.icon) || null, reach: numOf(w.def.reach, 2),
+                                      ride: 'coords', lift: 0, ...pointLook(w) };
     return null;
+}
+
+/** An interaction point's look as the world builder draws its prompt (client/furnish_builder.lua previewRegister): how
+ *  big, how far it is seen, and flat as placed (turned with it, leaning back by its tilt). */
+function pointLook(w) {
+    const d = w.def || {};
+    const flat = d.billboard === false;
+    return { size: typeof d.size === 'number' ? d.size : null, see: typeof d.see === 'number' ? d.see : null,
+             flat, tilt: flat && typeof d.tilt === 'number' ? d.tilt : null };
 }
 
 /** THE WORLD BUILDER: the furnisher, anywhere, on this scenario's things (the kinds it places: their builder,
@@ -2674,7 +2696,7 @@ let builderSent = null;   // the ids handed to the builder, so Done can tell wha
 function builderModel(w) {
     const d = w.def || {};
     if (w.kind === 'container') return d.prop || '';
-    if (w.kind === 'spot' || w.kind === 'groundItem' || w.kind === 'route') return '';
+    if (w.kind === 'spot' || w.kind === 'groundItem' || w.kind === 'route' || w.kind === 'prompt') return '';
     return d.model == null ? '' : d.model;
 }
 
@@ -2704,9 +2726,10 @@ function builderExtras(w) {
     // A random vehicle: the models its copy goes through (client/furnish_builder.lua).
     if (w.kind === 'vehicle' && d.random) return { random: true, models: carModels(w).map((m) => m.model) };
     // A spot's marker, drawn where it stands (client/director_spots.lua): its look and size, and the symbol in its
-    // middle (a garage bay's own unless another is picked; a circle's or a square's only when it has one).
+    // middle (a garage bay's own unless another is picked; a circle's or a square's only when it has one). Not while
+    // its page says hidden in the world builder (its Shown in the world builder: panels.js markerGroup).
     const m = d.marker;
-    if (w.kind === 'spot' && m && (m.look === 'circle' || m.look === 'square' || m.look === 'garage')) {
+    if (w.kind === 'spot' && m && m.editor !== false && (m.look === 'circle' || m.look === 'square' || m.look === 'garage')) {
         const mw = Number(m.w) || 4;
         return { zone: { look: m.look, w: mw, l: m.look === 'square' ? Number(m.l) || mw : mw,
                          icon: typeof m.icon === 'string' && m.icon ? m.icon : undefined } };
@@ -2717,7 +2740,7 @@ function builderExtras(w) {
 /** What a thing's mark in the world builder says (client/world_marks.lua): the line under its name (what
  *  it is, and the card that uses it), and an item spot's item, by name and picture. */
 const MARK_KIND = { spot: 'Spot', groundItem: 'Item spot', container: 'Container', door: 'Door', npc: 'NPC',
-    vehicle: 'Car', prop: 'Prop', route: 'Route' };
+    vehicle: 'Vehicle', prop: 'Prop', route: 'Route' };
 function markOf(w, uses) {
     const d = w.def || {};
     const used = uses.length ? ' · used by ' + (uses.length === 1 ? uses[0] : uses.length + ' cards') : '';
@@ -2733,7 +2756,7 @@ function markOf(w, uses) {
         return { name: ((def && def.name) || d.item) + ' ×' + (Number(d.amount) || 1), detail: 'Item spot' + used,
                  pic: itemImageUrl(d.item) };
     }
-    if (w.kind === 'prop' && d.weapon) return { detail: 'Fixed Weapon' + (d.attach && d.attach.to ? ' · attached' : '') + used };
+    if (w.kind === 'prop' && d.weapon) return { detail: 'Remote Control Firearm' + (d.attach && d.attach.to ? ' · attached' : '') + used };
     return { detail: (MARK_KIND[w.kind] || 'Thing') + used };
 }
 
@@ -2869,7 +2892,7 @@ function recHud(d) {
     q('.dr-rec-time').textContent = clock((d.ms || 0) / 1000, true);
     q('.dr-rec-of').textContent = 'of ' + clock(Math.round((d.max || 0) / 1000));
     q('.dr-rec-sub').textContent = d.phase === 'held' ? `Stopped: ${d.why || 'held'}. Save it, or start again`
-        : d.phase === 'saving' ? `Sending it to the server${d.why ? ` (${d.why})` : ''}` : d.phase === 'count' ? 'The car is held on its spot' : 'Drive';
+        : d.phase === 'saving' ? `Sending it to the server${d.why ? ` (${d.why})` : ''}` : d.phase === 'count' ? 'The vehicle is held on its spot' : 'Drive';
     q('.dr-rec-count').textContent = d.phase === 'count' && d.count ? String(d.count) : '';
 }
 
@@ -3136,9 +3159,13 @@ function turnGhost(el, done) {
 }
 
 /** `back`: opened again after a take recorded in it (client/director.lua keeps its camera, and its Configure opens). */
-/** A 'worlds' field's list written (panels.js worldsOf). */
+/** A 'worlds' field's list written (panels.js worldsOf). On a card with one outcome for each of it (the list its
+ *  Outcomes follows: doc.js eachKey), its wires follow their entries (doc.js followEach). */
 function setWorlds(n, k, list) {
+    const before = { ...n.props };
     if (list.length) n.props[k] = list; else delete n.props[k];
+    const def = ed.cards.get(n.type);
+    if (def && def.each && eachKey(def, n.props) === k) followEach(ed.doc, n, def, before);
 }
 
 /** The item picker over the page, for field `k` of `t` (an item field's press; Create Container's new slot item).
@@ -3233,8 +3260,12 @@ function newWorldThing(kind, t, id) {
     else if (kind === 'vehicle') w.def = { model: t.model, locked: true };
     else if (kind === 'groundItem') w.def = { item: '', amount: 1 };
     else if (kind === 'container') w.def = { slots: 10, maxWeight: 100 };
+    // A spot is a circle (its marker: panels.js markerGroup), drawn in the builder and shown to the run's players.
+    else if (kind === 'spot') w.def = { marker: { look: 'circle' } };
+    // An interaction point: Use, facing the player (its page: panels.js promptGroup; a run: nodes_heist.lua promptSpec).
+    else if (kind === 'prompt') w.def = { text: 'Use', billboard: true };
     else if (kind === 'door' || kind === 'prop') w.def = { model: t.model };
-    // A Fixed Weapon (the builder's More, Weapons): a prop that is that gun, and fires as it (Fire Weapon).
+    // A Remote Control Firearm (the builder's More): a prop that is that gun, and fires as it (Fire Weapon).
     if (kind === 'prop' && typeof t.weapon === 'string' && /^WEAPON_[A-Z0-9_]+$/.test(t.weapon)) w.def.weapon = t.weapon;
     else if (kind === 'route') w.def = { points: [], order: 'loop', pace: 'walk' };
     return w;
@@ -3807,7 +3838,7 @@ export const builder = {
         if (!w) return 'It is not one of the scenario\'s things yet';
         if (w.kind === 'door') return 'A door is the world\'s own: it cannot be copied';
         if (!thingIs(w.kind, 'copy')) return 'That cannot be copied';
-        if (w.kind === 'groundItem' && typeof w.def.keyOf === 'string') return 'A car\'s key spot comes with its car: duplicate the car';
+        if (w.kind === 'groundItem' && typeof w.def.keyOf === 'string') return 'A vehicle\'s key spot comes with its vehicle: duplicate the vehicle';
         if (!w.def.coords) return 'Put it down first';
         commitField();
         const c = copyOfThing(w);
@@ -4233,7 +4264,8 @@ function bindPanel(pane, bodyOf, render = () => renderTab(ed)) {
         if (el.dataset && el.dataset.t && el.dataset.f !== 'select') {
             if (writeField(ed, el)) touched(el.dataset.t);
         }
-        // A card's look (Show Objective's card, Wait for Press's prompt: panels.js cardTry) says what is typed as it is.
+        // A look on a page (Show Objective's card: panels.js cardTry; an interaction point's prompt: promptGroup) says what is
+        // typed as it is.
         if (el.dataset && el.dataset.t && el.dataset.k) {
             const pv = pane.querySelector(`[data-preview="${CSS.escape(el.dataset.t + '|' + el.dataset.k)}"]`);
             if (pv) pv.textContent = el.value.trim() || pv.dataset.empty || '';
@@ -4729,7 +4761,7 @@ export function message(d) {
             ed.takeOpen = w.id + '#' + d.id;
             ed.changed();
             status(filled ? 'Driving event saved, and picked in the task or card that had none: Save the scenario to keep it'
-                : 'Driving event saved: Save the scenario to keep it on the car', 'ok');
+                : 'Driving event saved: Save the scenario to keep it on the vehicle', 'ok');
             break;
         }
         case 'directorPlaceRefused':

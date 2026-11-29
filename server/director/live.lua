@@ -29,8 +29,8 @@ local things = {}         -- [id] = the thing
 local byNpc, byVehicle = {}, {}   -- [npcId] / [vehicleId] = id
 local nextId = 0
 
-local KIND_WORD = { npc = 'NPC', vehicle = 'car', prop = 'prop' }   -- (what the builder makes: liveMake)
-local NOUN = { npc = 'NPC', vehicle = 'car', prop = 'prop', hide = 'hidden map prop' }
+local KIND_WORD = { npc = 'NPC', vehicle = 'vehicle', prop = 'prop' }   -- (what the builder makes: liveMake)
+local NOUN = { npc = 'NPC', vehicle = 'vehicle', prop = 'prop', hide = 'hidden map prop' }
 
 --- A full admin: what lasts is theirs alone.
 function DirectorLive.isAdmin(src)
@@ -195,7 +195,7 @@ function DirectorLive.make(src, spec, opts)
     opts = type(opts) == 'table' and opts or {}
     local p = Players[src]
     if not p or not p.userId then return false, 'Load a character first' end
-    if type(spec) ~= 'table' or not KIND_WORD[spec.kind] then return false, 'An NPC, a car or a prop' end
+    if type(spec) ~= 'table' or not KIND_WORD[spec.kind] then return false, 'An NPC, a vehicle or a prop' end
     local model = modelName(spec.model)
     if not model then return false, 'That is not a model name' end
     local at = readCoords(spec.coords)
@@ -217,7 +217,7 @@ function DirectorLive.make(src, spec, opts)
         -- (For someone: made only where there is room, their key in their pocket.)
         local vid, why = Vehicles.spawnTempFor(model, vector4(at.x, at.y, at.z, at.heading),
             { locked = false, idleDespawn = false, force = opts.forSource == nil, forSource = opts.forSource }, CORE)
-        if not vid then return false, why or 'The car could not be made' end
+        if not vid then return false, why or 'The vehicle could not be made' end
         t.vehicleId = vid
         -- (Its key in their pocket: its Key settings show it, and take it back when it changes.)
         if opts.forSource and Players[opts.forSource] then t.key = { where = 'player', charId = Players[opts.forSource].charId } end
@@ -235,7 +235,7 @@ function DirectorLive.make(src, spec, opts)
     things[id] = t
     if t.npcId then byNpc[t.npcId] = id end
     if t.vehicleId then byVehicle[t.vehicleId] = id end
-    DirectorLive.log(src, ('made %s %s (%s)'):format(t.kind == 'npc' and 'an' or 'a', t.weapon and 'Fixed Weapon' or KIND_WORD[t.kind],
+    DirectorLive.log(src, ('made %s %s (%s)'):format(t.kind == 'npc' and 'an' or 'a', t.weapon and 'Remote Control Firearm' or KIND_WORD[t.kind],
         t.weapon or model), at)
     return view(t, src)
 end
@@ -344,7 +344,7 @@ end
 
 local KEY_PLACES = { none = true, player = true, ignition = true, glovebox = true, trunk = true, ground = true }
 local KEY_SUB = { ignition = 'key', glovebox = 'glovebox', trunk = 'trunk' }
-local KEY_REASON = 'Dungeon Mode car key'
+local KEY_REASON = 'Dungeon Mode vehicle key'
 
 --- Every key of this car in one of its own storages, taken out (the ignition, the glovebox, the boot).
 local function takeFromCar(vid, sub)
@@ -399,12 +399,12 @@ local function cutKey(t, where, to)
     if not md then return false, 'It is not there any more' end
     if where == 'ground' then
         local ent = Vehicles.getEntity(vid)
-        if not ent then return false, 'The car is not in the world' end
+        if not ent then return false, 'The vehicle is not in the world' end
         -- Stamped: a ground item is saved as it lies, and this car is gone at a restart. The Director's boot sweep
         -- (server/director/main.lua) takes a stamped key away with the run piles left behind.
         md.dlive = true
         local g, why = GroundItems.createItem({ item = 'vehicle_key', amount = 1, coords = besideCar(ent), metadata = md,
-                                                reason = 'Director: Dungeon Mode, a car\'s key' })
+                                                reason = 'Director: Dungeon Mode, a vehicle\'s key' })
         if not g then return false, why or 'The key could not be put down' end
         t.key = { where = 'ground', groundId = g.id }
         return true
@@ -426,7 +426,7 @@ local function roomFor(t, where, to)
     local sub = KEY_SUB[where]
     if not sub or (type(t.key) == 'table' and t.key.where == where) then return true end
     local store = Stores.fromAddr({ kind = 'vehicle', id = t.vehicleId, sub = sub }, { slotOptional = true })
-    if not store then return false, 'The car is not there any more' end
+    if not store then return false, 'The vehicle is not there any more' end
     -- A free slot (a key never stacks: each is its own). Weight is no question for a key.
     local used = 0
     for _ in pairs(Stores.read(store).items or {}) do used = used + 1 end
@@ -463,7 +463,7 @@ function DirectorLive.setKey(src, t, spec)
         to = Sanitize.id(spec.sid)
         if not (to and Players[to] and Players[to].charId) then return false, 'Pick who has its key' end
     end
-    if where == 'ground' and not Vehicles.getEntity(vid) then return false, 'The car is not in the world' end
+    if where == 'ground' and not Vehicles.getEntity(vid) then return false, 'The vehicle is not in the world' end
     local room, noRoom = roomFor(t, where, to)
     if not room then return false, noRoom end
     -- The key from before goes while it still fits (a new token below would make it any key).
@@ -542,7 +542,7 @@ function DirectorLive.setProp(src, t, patch)
     patch = type(patch) == 'table' and patch or {}
     local was = { model = t.model, label = t.label, solid = t.solid }
     if patch.model ~= nil then
-        if t.weapon then return false, 'A Fixed Weapon is its gun: put another one down' end
+        if t.weapon then return false, 'A Remote Control Firearm is its gun: put another one down' end
         local m = modelName(patch.model)
         if not m then return false, 'That is not a model name' end
         t.model = m
@@ -782,7 +782,7 @@ SecureEvent('whip_core:server:liveFired', {
 }, function(source, _, id, shots)
     local t = things[id]
     if not t or t.kind ~= 'prop' or not t.weapon then return end
-    DirectorLive.log(source, ('fired a Fixed Weapon (%s, %d %s)'):format(t.weapon, shots, shots == 1 and 'shot' or 'shots'), t.coords)
+    DirectorLive.log(source, ('fired a Remote Control Firearm (%s, %d %s)'):format(t.weapon, shots, shots == 1 and 'shot' or 'shots'), t.coords)
 end)
 
 --- Everything I made (`all`: an admin's, everyone's). Answers how many went.

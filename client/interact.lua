@@ -331,7 +331,7 @@ end
 ---@return string|nil reason
 ---
 --- `heading`: world renderer only. Omitted, the prompt faces the player like a billboard; given, it stands
---- as a sign, readable from the front and hidden from behind.
+--- as a sign, readable from the front and hidden from behind; `tilt` leans that sign back (degrees).
 --- `follow`: a function returning `x, y, z, heading`, called each frame while visible, for a point that
 --- moves (a door handle). nil keeps the last position. Optional further answers, in order:
 --- `pull` (metres toward the camera, so the prompt does not sit inside its prop; 0 = none),
@@ -368,6 +368,8 @@ function Interactions.register(data)
         icon      = data.icon or 'E',
         -- Numbers go through tonumber so a satellite passing '2.0' cannot throw in the loop.
         heading   = tonumber(data.heading),   -- nil = billboard
+        -- A sign's lean back, in degrees (90: lying face up on a table); a follow's own answer wins while it has one.
+        tilt      = data.heading ~= nil and tonumber(data.tilt) or nil,
         follow    = data.follow,
         visual    = data.visual,
         pull      = tonumber(data.pull),   -- a follow may change it
@@ -488,12 +490,15 @@ end
 --- An editor's preview of the prompts a scenario will put up. While set:
 ---   * only that group's prompts are drawn, under the editor's screen, even while prompts are blocked;
 ---   * range and focus are measured from `from()` (x, y, z), not from the player;
+---   * `pin()` names one of the group's prompts (the one being edited) that looks as it does up close at any distance:
+---     in reach and focused, its words and options showing;
 ---   * nothing can be used: no E, scroll or typing, and callbacks never run.
 --- The setter clears it on every exit, as with setSolo. Not exported.
 ---@param group string|nil   the group to preview, or nil to end it
 ---@param from function|nil  → x, y, z: where the preview is seen from
-function Interactions.setPreview(group, from)
-    previewState = group and { group = group, from = from } or nil
+---@param pin function|nil   → a prompt's id, or nil
+function Interactions.setPreview(group, from, pin)
+    previewState = group and { group = group, from = from, pin = pin } or nil
 end
 
 --- The group being previewed, or nil.
@@ -1533,6 +1538,7 @@ CreateThread(function()
 
         -- What scoring reads, only on score frames. camPos and the forward go on to the renderer.
         local px, py, pz, onlyGroup, cfx, cfy, cfz, visibleRange, activeRange, camPos
+        local pinned = nil   -- a preview's pinned prompt (setPreview): in reach and focused wherever it is
         if isScoreFrame then
             local playerCoords = GetEntityCoords(PlayerPedId())
             px, py, pz = playerCoords.x, playerCoords.y, playerCoords.z
@@ -1540,6 +1546,13 @@ CreateThread(function()
             if preview and preview.from then
                 local ok, x, y, z = pcall(preview.from)
                 if ok and tonumber(x) and tonumber(y) and tonumber(z) then px, py, pz = x, y, z end
+            end
+            -- The one it pins, up close at any distance (setPreview): its own group's, while it is registered.
+            pinned = nil
+            if preview and preview.pin then
+                local ok, id = pcall(preview.pin)
+                local pd = ok and id ~= nil and registry[id] or nil
+                if pd and pd.group == preview.group then pinned = id end
             end
             -- The group on screen alone: a preview's, else a solo's (both filter below).
             onlyGroup = preview and preview.group or soloGroup
@@ -1589,14 +1602,21 @@ CreateThread(function()
 
             -- Gathered into a scratch list first, so a condition removing points mid-loop is safe.
             local candCount = 0
+            local pinnedIn = false
             for c = 1, #cachedNearby do
                 local bucket = grid[cachedNearby[c]]
                 if bucket then
                     for id in pairs(bucket) do
                         candCount = candCount + 1
                         candidates[candCount] = id
+                        if id == pinned then pinnedIn = true end
                     end
                 end
+            end
+            -- (The pinned one, however far: its cell may be none of these.)
+            if pinned and not pinnedIn then
+                candCount = candCount + 1
+                candidates[candCount] = pinned
             end
 
             for ci = 1, candCount do
@@ -1604,6 +1624,7 @@ CreateThread(function()
               local data = registry[id]
               -- Solo and hold filter here; the next diff takes the rest off screen.
               local held = holdState ~= nil and id == holdState.id
+              local pin = id == pinned
               if data and (onlyGroup == nil or data.group == onlyGroup) and (holdState == nil or held)
                   and (not downed or data.allowDowned) and (not seated or data.allowSeated) then
                 -- This point's own ranges, else the global pair.
@@ -1611,7 +1632,12 @@ CreateThread(function()
                 local aRange = data.activeRange or activeRange
 
                 local score, dist
-                if held then
+                if pin then
+                    -- Pinned by a preview: there at any distance, however the camera turns.
+                    local hx, hy, hz = data.x - px, data.y - py, data.z - pz
+                    dist = sqrt(hx * hx + hy * hy + hz * hz)
+                    score = 1.0
+                elseif held then
                     -- Held: in range is enough, however the camera turns.
                     local hx, hy, hz = data.x - px, data.y - py, data.z - pz
                     dist = sqrt(hx * hx + hy * hy + hz * hz)
@@ -1666,7 +1692,7 @@ CreateThread(function()
                         local onScreen = held or (inputState ~= nil and inputState.id == id)
                             or World3dToScreen2d(data.x, data.y, data.z)
                         if onScreen then
-                            local isActive = dist <= aRange
+                            local isActive = pin or dist <= aRange
 
                             -- Track the best for focus.
                             if isActive then
@@ -1776,6 +1802,9 @@ CreateThread(function()
                     endHold('lost')
                 end
             end
+
+            -- A preview's pinned prompt is the focused one while it is on screen (setPreview).
+            if pinned and newVisible[pinned] then bestId = pinned end
 
             -- Mark focused item
             if bestId and newVisible[bestId] then

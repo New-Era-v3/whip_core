@@ -223,7 +223,7 @@ local function resolverFor(ctx, here, car)
             local d = DirectorSteps.get(step.t)
             if d and d.seatsIn then
                 local got = thingNow(run, p[d.seatsIn])
-                if not got or not got.tNet then return nil, 'its car is not made yet (Spawn Car)' end
+                if not got or not got.tNet then return nil, 'its vehicle is not made yet (Spawn Vehicle)' end
                 p.carNet = got.tNet
             elseif d and d.playsTake then
                 -- (Read as the run started: DirectorTakes.preload.) Its moment, how long it may take, and its game.
@@ -326,7 +326,7 @@ function DirectorTasks.start(ctx, worldId, opts)
     elseif w.kind == 'vehicle' then
         local h = ctx:handle(worldId)
         local ent = type(h) == 'table' and h.vehicleId and Vehicles.getEntity(h.vehicleId) or nil
-        if not ent then return 0, 'the run has not made that car yet (Spawn Car)' end
+        if not ent then return 0, 'the run has not made that vehicle yet (Spawn Vehicle)' end
         local here = function() return DoesEntityExist(ent) and GetEntityCoords(ent) or nil end
         st.live = 1
         local id, why = Actors.runTasks(CORE, ent, plan, { tag = ctx:tag(), resolve = leaving(resolverFor(ctx, here, ent), leftToTasks(plan.steps)),
@@ -353,7 +353,7 @@ function DirectorTasks.start(ctx, worldId, opts)
         if plan.after ~= 'loop' and len then st.doneAt = motion.startAt + len end
         st.live, started = 1, 1
     else
-        return 0, 'only an NPC, a car or a prop has tasks'
+        return 0, 'only an NPC, a vehicle or a prop has tasks'
     end
     return started, st
 end
@@ -546,7 +546,7 @@ local function madeByACard(doc, w, seen)
     return false
 end
 
-local MAKER = { npc = 'Spawn NPC', vehicle = 'Spawn Car', prop = 'Show Prop' }
+local MAKER = { npc = 'Spawn NPC', vehicle = 'Spawn Vehicle', prop = 'Show Prop' }
 
 --- Check: the thing has tasks, and is one a run makes, and a card of the scenario makes it (with none, the card
 --- could only ever go out Could not).
@@ -555,7 +555,7 @@ local function hasTasks(v, doc)
     if not w then return nil end
     local name = tostring(w.label or w.id)
     if not DirectorThings.is(w.kind, 'tasks') then
-        return ('"%s" is a %s: only an NPC, a car or a prop has tasks'):format(name, tostring(DirectorThings.is(w.kind, 'noun') or w.kind))
+        return ('"%s" is a %s: only an NPC, a vehicle or a prop has tasks'):format(name, tostring(DirectorThings.is(w.kind, 'noun') or w.kind))
     end
     if w.layer == 'standing' and w.kind ~= 'vehicle' then
         return ('"%s" is standing: tasks play on what a run makes (Spawn NPC, Show Prop)'):format(name)
@@ -661,7 +661,7 @@ end
 
 define({
     type = 'tasks.start', v = 1, category = 'world', title = 'Start Tasks',
-    desc = 'Starts the tasks of NPCs, cars and props this scenario made, all at once. Finished: all done. Stopped: something else took them first.',
+    desc = 'Starts the tasks of NPCs, vehicles and props this scenario made, all at once. Finished: all done. Stopped: something else took them first.',
     outputs = { 'out', 'done', 'failed', 'stopped' },
     labels = { out = 'Started', done = 'Finished', failed = 'Could not', stopped = 'Stopped' },
     -- (Stopped is the card that stopped them's to follow on from: it need not be wired.)
@@ -901,7 +901,7 @@ end
 
 define({
     type = 'vehicle.playTake', v = 1, category = 'world', title = 'Play Scripted Driving Event',
-    desc = 'Drives the car exactly as one of its recorded Scripted Driving Events, with whoever rides in it. Ride along puts the player at the wheel.',
+    desc = 'Drives the vehicle exactly as one of its recorded Scripted Driving Events, with whoever rides in it. Ride along puts the player at the wheel.',
     outputs = { 'done', 'failed', 'timeout' },
     labels = { done = 'Finished', failed = 'Could not' },
     latent = true, yields = true, heavy = true,
@@ -920,10 +920,10 @@ define({
         return out
     end,
     props = {
-        { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Car', required = true },
+        { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Vehicle', required = true },
         { key = 'take', kind = 'take', of = 'car', label = 'Driving event', required = true },
         { key = 'riders', kind = 'bool', label = 'Its riders too', default = true, hint = 'The NPCs its page seats in it, made in their seats' },
-        { key = 'ride', kind = 'bool', label = 'Ride along', default = false, hint = 'The player is put at the wheel in place of any NPC driver, with only the camera, chat and pause working until it ends. A car this card makes has its key in the ignition' },
+        { key = 'ride', kind = 'bool', label = 'Ride along', default = false, hint = 'The player is put at the wheel in place of any NPC driver, with only the camera, chat and pause working until it ends. A vehicle this card makes has its key in the ignition' },
         { key = 'ending', kind = 'select', label = 'When it ends', options = ENDINGS, default = ENDINGS[1] },
     },
     run = function(ctx)
@@ -935,14 +935,14 @@ define({
         ctx:call(function()
             -- (One the car no longer has, removed from its page, is never played: its row is kept for older revisions.)
             if not DirectorTakes.onCar(ctx:place(carW), takeId) then
-                ctx:log('%s: driving event %s was removed from the car: pick another on the card', tostring(carW), tostring(takeId))
+                ctx:log('%s: driving event %s was removed from the vehicle: pick another on the card', tostring(carW), tostring(takeId))
                 return 'failed'
             end
             local take, why = DirectorTakes.load(takeId)
             if not take then ctx:log('%s: %s', tostring(carW), tostring(why)) return 'failed' end
             local ent = runCarEntity(ctx, carW)
             if not ent then ent, why = makeCarAt(ctx, carW, take.start, wantsRide) end
-            if not ent then ctx:log('%s: the car could not be made: %s', tostring(carW), tostring(why)) return 'failed' end
+            if not ent then ctx:log('%s: the vehicle could not be made: %s', tostring(carW), tostring(why)) return 'failed' end
             -- Its trailers (the take's tow), each made where its own track starts if the run has not made it, as the car is:
             -- the take hitches them when it did. A trailer its page's Tows keeps on is the take's to hitch from now.
             local tow = DirectorTakes.towOf(ctx.run.graph, take.id)

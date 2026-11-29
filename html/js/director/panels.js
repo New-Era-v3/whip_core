@@ -20,7 +20,7 @@ import { findNode, findWorld, usesOfWorld, usesOfVar, problemCards, variantList 
 import { pinLabel, pinsOf, couldNot } from './canvas.js';
 import { holds, whenKeys } from './when.js';
 import { thingIs } from './things-data.js';
-import { GROUP, groupName, groupOfThing } from './refs.js';
+import { GROUP, groupName, groupOfThing, expandThings } from './refs.js';
 
 const e = escapeHtml;
 
@@ -218,9 +218,10 @@ function worldsField(ed, node, f, lab) {
     const tasks = f.withTasks === true;
     const kind = f.worldKind || (tasks ? '' : 'npc');
     const car = kind === 'vehicle';
-    const word = kind === 'npc' ? 'NPC' : car ? 'car' : 'thing';
-    // (What its page sets: an NPC's ped, a car's model; the open button's tooltip says the same.)
-    const sets = car ? 'model, plate, key and tasks' : 'ped, weapon and tasks';
+    const point = kind === 'prompt';
+    const word = kind === 'npc' ? 'NPC' : car ? 'vehicle' : point ? 'interaction point' : 'thing';
+    // (What its page sets: an NPC's ped, a car's model, a point's prompt; the open button's tooltip says the same.)
+    const sets = car ? 'model, plate, key and tasks' : point ? 'words, look and ranges' : 'ped, weapon and tasks';
     const say = tasks ? (ids.length > 1 ? `${ids.length}, all started at once` : 'each one\'s list is on its page (Tasks)')
         : ids.length > 1 ? `${ids.length}, each its own` : `its page sets its ${sets}`;
     let html = `<div class="dr-row">${label(lab, say)}</div>`;
@@ -234,7 +235,9 @@ function worldsField(ed, node, f, lab) {
         const placed = w.def && w.def.coords && typeof w.def.coords.x === 'number';
         const n = tasksOf(w).list.length;
         const pool = car && w.def && w.def.random ? (Array.isArray(w.def.models) ? w.def.models.length : 0) : -1;
-        const model = pool >= 0 ? `a pool of ${plural(pool, 'model')}`
+        // (An interaction point: its words, as the prompt says them.)
+        const model = point ? `"${(w.def && typeof w.def.text === 'string' && w.def.text.trim()) || 'Use'}"`
+            : pool >= 0 ? `a pool of ${plural(pool, 'model')}`
             : w.def && w.def.model ? w.def.model : car ? 'No model yet' : 'No ped yet';
         const sub = (tasks ? [n ? plural(n, 'task') : 'no tasks yet', w.def && w.def.model ? w.def.model : null]
             : [model]).concat([placed ? null : 'not placed']).filter(Boolean).join(' · ');
@@ -255,7 +258,7 @@ function worldsField(ed, node, f, lab) {
     if (tasks) {
         if (!full && !free.length) {
             html += `<div class="dr-hint">${ids.length ? 'Everything with tasks is on it.' : 'Nothing has tasks yet.'}`
-                + ' Only an NPC, car or prop with tasks (its page: Tasks) can go on this card.</div>';
+                + ' Only an NPC, vehicle or prop with tasks (its page: Tasks) can go on this card.</div>';
         }
     } else if (!full && !ed.inBuilder && !free.length) {
         // (A new one is made in the World tab, never from here: the New NPC button went, Josh, 10 Nov 2026.)
@@ -275,7 +278,8 @@ function thingsField(ed, node, f, lab) {
     const kind = f.worldKind || '';
     const noun = kind ? thingIs(kind, 'noun') || 'thing' : 'thing';
     const many = (n) => plural(n, noun);
-    const ofKind = ed.doc.world.filter((w) => !kind || w.kind === kind);
+    // (`weaponsOnly`: only its Fixed Weapons, props that are a gun: Fire Weapon's, as worldOptions.)
+    const ofKind = ed.doc.world.filter((w) => (!kind || w.kind === kind) && (!f.weaponsOnly || (w.def && w.def.weapon)));
     const members = (g) => ofKind.filter((w) => groupOfThing(w) === g);
     let html = `<div class="dr-row">${label(lab, f.hint || '')}</div>`;
     for (const x of v) {
@@ -299,7 +303,8 @@ function thingsField(ed, node, f, lab) {
             + (free.length ? `<optgroup label="${e(things)}">${free.map((w) => `<option value="${e(w.id)}">${e(w.label || w.id)}</option>`).join('')}</optgroup>` : '')
             + '</select></div>';
     } else if (!v.length) {
-        html += `<div class="dr-hint">Place ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${e(noun)} in the World tab first.</div>`;
+        html += f.weaponsOnly ? '<div class="dr-hint">Place a Remote Control Firearm from the world builder\'s More first.</div>'
+            : `<div class="dr-hint">Place ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${e(noun)} in the World tab first.</div>`;
     }
     return html;
 }
@@ -355,12 +360,28 @@ function lootRange(key, mn, mx) {
     return (d && d.type === 'currency' ? '$' : '') + k(mn) + '–' + k(mx);
 }
 
+/** The container a Create Container's slots are laid out on: of the ones it picks (groups as their members), the one
+ *  with the most slots, so every slot any of them has can be filled. { c, slots, fewest, many }, or null. As the server
+ *  rolls them (nodes_heist.lua), a smaller one leaves out the slots past its last. */
+export function lootContainer(ed, node) {
+    let best = null, fewest = Infinity, many = 0;
+    for (const id of expandThings(ed.doc.world, node.props.container, 'container')) {
+        const c = findWorld(ed.doc, id);
+        if (!c || !c.def) continue;
+        const slots = Math.max(1, Math.min(100, Math.floor(Number(c.def.slots) || 10)));
+        many++;
+        fewest = Math.min(fewest, slots);
+        if (!best || slots > best.slots) best = { c, slots };
+    }
+    return best ? { ...best, fewest, many } : null;
+}
+
 /** The container's slots, as its inventory panel shows them (inventory.css's own classes), each with what it may
  *  hold; the picked slot's list under them; or one roll of them all. */
 function lootEditor(ed, node) {
-    const c = typeof node.props.container === 'string' ? findWorld(ed.doc, node.props.container) : null;
-    if (!c) return groupHead('What it holds') + '<div class="dr-hint">Pick its container first: its slots are laid out here.</div>';
-    const slots = Math.max(1, Math.min(100, Math.floor(Number(c.def.slots) || 10)));
+    const lc = lootContainer(ed, node);
+    if (!lc) return groupHead('What it holds') + '<div class="dr-hint">Pick its container first: its slots are laid out here.</div>';
+    const { c, slots } = lc;
     const id = e(node.id);
     const sim = ed.lootSim && ed.lootSim.node === node.id ? ed.lootSim.items : null;
     const sel = ed.lootSel && ed.lootSel.node === node.id ? ed.lootSel.slot : null;
@@ -395,7 +416,10 @@ function lootEditor(ed, node) {
         + '<div class="inv-col-right dr-loot-inv"><div class="inv-panel inv-container-panel">'
         + `<div class="inv-panel-header"><div class="inv-panel-title"><div>${e(c.label || c.id)}`
         + `<div class="inv-panel-subtitle">${slots} slots · holds ${e(String(Number(c.def.maxWeight) || 100))} kg</div></div></div></div>`
-        + `<div class="inv-slots-grid">${grid}</div></div></div>`;
+        + `<div class="inv-slots-grid">${grid}</div></div></div>`
+        // Several: each rolls these for itself; one with fewer slots leaves out the ones past its last.
+        + (lc.many > 1 ? `<div class="dr-hint">${lc.many} containers each roll these for themselves.${lc.fewest < slots
+            ? ` The smallest has ${lc.fewest} slots: past those, it leaves a slot out.` : ''}</div>` : '');
     if (sim) {
         return html + '<div class="dr-hint">One way it could come out, each slot rolled as the scenario rolls it.</div>'
             + `<div class="dr-btns"><button class="dr-btn primary" data-act="loot-sim" data-id="${id}">Roll again</button>`
@@ -473,14 +497,6 @@ const PAGES = {
         return '<div class="dr-btns">' + doors.map((d) => `<button class="dr-btn" data-act="look-world" data-id="${e(d.id)}">${e(say(d))}</button>`).join('')
             + '</div>';
     },
-    pressPreview: (ed, node, p, id) => {
-        const all = glyphTable();
-        const icon = typeof p.icon === 'string' && all[p.icon] ? all[p.icon] : '<b>E</b>';
-        const text = typeof p.label === 'string' && p.label.trim() ? p.label : 'Use';
-        return groupHead('How it looks') + '<div class="dr-preview dr-preview-prompt">'
-            + `<span class="dr-pr-disc">${icon}</span><span class="dr-pr-label" data-preview="node:${id}|label" data-empty="Use">${e(text)}</span></div>`
-            + '<div class="dr-hint">The prompt at the placed thing, when it is the one E acts on.</div>';
-    },
 };
 
 // ---- items: picked from the item picker (a page of every item, its picture and a search) ----
@@ -548,7 +564,7 @@ function itemPicker(ed) {
         + `${own ? ' the scenario places or gives' : ''}</div>`
         + '</div>'
         + `<div class="dr-pal-list dr-pick-list">${rows || (own && !own.size
-            ? '<div class="dr-none">The scenario places or gives no items yet: an item spot (World), or a Give Item, Drop Item, Put in Car or Create Container card</div>'
+            ? '<div class="dr-none">The scenario places or gives no items yet: an item spot (World), or a Give Item, Drop Item, Put in Vehicle or Create Container card</div>'
             : '<div class="dr-none">No item matches</div>')}</div>`;
 }
 
@@ -758,7 +774,10 @@ function fieldHtml(ed, node, f, t, v, lab) {
             const short = opts.length <= 4 && opts.reduce((n, [, text]) => n + String(text).length, 0) <= 26;
             // Left empty, it runs at its default: the empty choice says which.
             // Left empty, it runs at its default: that choice shows picked (never a second line for it).
-            return short ? segField(t, f.key, v, opts, { label: lab, fallback: f.default, inline: opts.length <= 2 })
+            // (A field that asks for keys (`look: 'seg'`: an Outcomes choice) has them, under its label when too long
+            // to sit beside it.)
+            const seg = f.look === 'seg' && opts.length <= 4;
+            return short || seg ? segField(t, f.key, v, opts, { label: lab, fallback: f.default, inline: short && opts.length <= 2 })
                 : selectField(t, f.key, v != null && v !== '' ? v : dflt, opts, { label: lab, noEmpty: !!dflt });
         }
         case 'job': {
@@ -769,7 +788,7 @@ function fieldHtml(ed, node, f, t, v, lab) {
         }
         case 'world': {
             const opts = worldOptions(ed, f.worldKind, f.weaponsOnly === true);
-            const hint = opts.length ? '' : f.weaponsOnly ? 'place one from the world builder\'s More, Weapons' : `make one in the World tab`;
+            const hint = opts.length ? '' : f.weaponsOnly ? 'place a Remote Control Firearm from the world builder\'s More' : `make one in the World tab`;
             return selectField(t, f.key, v, opts, { label: lab, hint, none: '— pick a placed thing —' });
         }
         case 'item':
@@ -810,7 +829,7 @@ function fieldHtml(ed, node, f, t, v, lab) {
             // One of the car's takes (the car the field named by `of` holds): recorded on that car's page.
             const car = node && f.of ? findWorld(ed.doc, node.props[f.of]) : null;
             const takes = car ? takesOf(car) : [];
-            const hint = !car ? 'pick the car first' : takes.length ? '' : 'record one on the car\'s page: Scripted Driving Events';
+            const hint = !car ? 'pick the vehicle first' : takes.length ? '' : 'record one on the vehicle\'s page: Scripted Driving Events';
             return selectField(t, f.key, v == null ? '' : String(v), takes.map((k) => [String(k.id), takeText(k)]),
                 { label: lab, hint, none: '— pick a driving event —' });
         }
@@ -1099,8 +1118,8 @@ function worldInfo(ed, w) {
     // (A route is its points: where it is, is its first placed one.)
     const first = w.kind === 'route' && Array.isArray(w.def.points) ? w.def.points.find((p) => p && p.at && typeof p.at.x === 'number') : null;
     const placed = w.kind === 'route' ? (first ? coordsText(first.at) : null) : coordsText(w.def.coords);
-    // (Its kind's title, things-data.js; a prop with a gun is a Fixed Weapon.)
-    const kindText = w.kind === 'prop' && w.def.weapon ? 'Fixed Weapon' : thingIs(w.kind, 'title') || w.kind;
+    // (Its kind's title, things-data.js; a prop with a gun is a Remote Control Firearm.)
+    const kindText = w.kind === 'prop' && w.def.weapon ? 'Remote Control Firearm' : thingIs(w.kind, 'title') || w.kind;
     // Always the run's (its kind's runOnly): Spawn Car makes a car, Lock / Unlock Door holds a door, Create Container
     // makes a container, and the run's end puts each away. A spot and a route are only places (place).
     const place = thingIs(w.kind, 'place');
@@ -1220,7 +1239,7 @@ function taskSummary(ed, w, def, s, pointN) {
             const node = typeof s.card === 'string' && findNode(ed.doc, s.card);
             const cdef = node && ed.cards.get(node.type);
             const outs = Array.isArray(v) ? v : [];
-            parts.push(outs.length ? 'on ' + outs.map((pin) => (cdef && pinLabel(node, cdef, pin)) || pin).join(' or ') : 'no outcome picked');
+            parts.push(outs.length ? 'on ' + outs.map((pin) => (cdef && pinLabel(node, cdef, pin, ed.doc)) || pin).join(' or ') : 'no outcome picked');
         } else if (f.kind === 'number' && f.slider) { if (v !== undefined && v !== null) parts.push(`${f.label.toLowerCase()} ${v}${f.unit || ''}`); }
         else if (f.kind === 'take') { const k = takesOf(w).find((x) => String(x.id) === String(v)); parts.push(k ? takeText(k) : 'no driving event picked'); }
         else if (f.kind === 'bool') { if (v === true) parts.push(f.label.toLowerCase()); }
@@ -1648,8 +1667,8 @@ function takesGroup(ed, w) {
     const placed = w.def.coords && typeof w.def.coords.x === 'number';
     // (How recording goes is said while it is under way: client/director_takes.lua. Only why the button is off is said here.)
     html += `<div class="dr-btns"><button class="dr-btn primary" data-act="take-record" data-id="${e(w.id)}"${placed && w.def.model ? '' : ' disabled'}>Record a Scripted Driving Event</button></div>`
-        + (placed ? '' : '<div class="dr-hint">Place the car first: you drive from where it is placed.</div>')
-        + (placed ? '<div class="dr-hint">While you record, the scenario\'s other cars with no take stand where they are placed: back into a trailer to hook it. A trailer you hook is saved as it went, and plays that way with the car. Cars with a take drive it beside you, with their trailers.</div>' : '');
+        + (placed ? '' : '<div class="dr-hint">Place the vehicle first: you drive from where it is placed.</div>')
+        + (placed ? '<div class="dr-hint">While you record, the scenario\'s other vehicles with no take stand where they are placed: back into a trailer to hook it. A trailer you hook is saved as it went, and plays that way with the vehicle. Vehicles with a take drive it beside you, with their trailers.</div>' : '');
     return html;
 }
 
@@ -2041,7 +2060,7 @@ function carKeyGroup(ed, w) {
     const inside = k.exists === true && (k.where === 'ignition' || k.where === 'glovebox' || k.where === 'trunk');
     if (k.exists === true) {
         html += selectField(t, 'where', k.where, KEY_WHERE, { label: 'Where the key is', none: '— pick where —' });
-        if (k.where === 'card') html += '<div class="dr-hint">Spawn Car makes it without its key: a Give Car Key card gives it, when and to whom the card says.</div>';
+        if (k.where === 'card') html += '<div class="dr-hint">Spawn Vehicle makes it without its key: a Give Vehicle Key card gives it, when and to whom the card says.</div>';
         if (k.where === 'world') {
             const spot = typeof k.spot === 'string' ? findWorld(ed.doc, k.spot) : null;
             const placed = spot && spot.def && spot.def.coords;
@@ -2061,36 +2080,47 @@ function carKeyGroup(ed, w) {
     return html;
 }
 
-/** A spot's MARKER (w.def.marker; server/director/spots.lua): how it looks in the world, its size, whether the run's
- *  players see it, and what sets it off. The cards that wait at it go by it (their own Within and Who say so). None:
- *  each card's own Within and Who, as before. */
-const MARKER_LOOKS = [['none', 'None'], ['circle', 'Circle'], ['square', 'Square'], ['garage', 'Garage bay']];
+/** A spot's MARKER (w.def.marker; server/director/spots.lua): how it looks in the world, its size, whether the world
+ *  builder draws it and the run's players see it, and what sets it off. The cards that wait at it go by it (their own
+ *  Within and Who say so). A new spot is a circle (app.js newWorldThing). One saved before that with none still goes
+ *  by each card's own Within and Who until a look is picked for it. */
+const MARKER_LOOKS = [['circle', 'Circle'], ['square', 'Square'], ['garage', 'Garage bay']];
 const MARKER_ACTIVATE = [['one', 'Any player'], ['all', 'All players'], ['vehicle', 'A vehicle'], ['thing', 'A placed thing']];
 const MARKER_SAYS = {
     one: 'Goes on when one of the scenario\'s players stands in it.',
     all: 'Goes on when every one of the scenario\'s players is in it.',
-    vehicle: 'Goes on when one of the scenario\'s players drives a car into it.',
-    thing: 'Goes on when that NPC or car is in it.',
+    vehicle: 'Goes on when one of the scenario\'s players drives a vehicle into it.',
+    thing: 'Goes on when that NPC or vehicle is in it.',
 };
 
-/** The spot a field's placed thing is, when it has a marker (a look whip draws); else null. */
+/** The spot a field's placed thing is, when it has a marker (a look whip draws); else null. Several (a list, a group as
+ *  its members): the first, and only when every one is a marked spot; with any other the card's own field counts (for
+ *  those). Its `many`: how many it names. */
 function markedSpot(ed, id) {
-    const s = typeof id === 'string' && id ? findWorld(ed.doc, id) : null;
-    const m = s && s.kind === 'spot' && s.def && s.def.marker;
-    return m && (m.look === 'circle' || m.look === 'square' || m.look === 'garage') ? s : null;
+    const one = (x) => {
+        const s = typeof x === 'string' && x ? findWorld(ed.doc, x) : null;
+        const m = s && s.kind === 'spot' && s.def && s.def.marker;
+        return m && (m.look === 'circle' || m.look === 'square' || m.look === 'garage') ? s : null;
+    };
+    if (!Array.isArray(id)) return one(id);
+    const spots = expandThings(ed.doc.world, id).map(one);
+    if (!spots.length || !spots.every(Boolean)) return null;
+    return { ...spots[0], many: spots.length };
 }
 
 /** A field a spot's marker decides instead: said, not asked. */
 function bySpotRow(lab, spot) {
-    return `<div class="dr-row">${label(lab)}<div class="dr-where">Set by ${e(spot.label || spot.id)}'s marker</div></div>`;
+    const by = spot.many > 1 ? 'their markers' : `${e(spot.label || spot.id)}'s marker`;
+    return `<div class="dr-row">${label(lab)}<div class="dr-where">Set by ${by}</div></div>`;
 }
 
 function markerGroup(ed, w) {
     const m = w.def.marker && typeof w.def.marker === 'object' ? w.def.marker : {};
     const t = 'marker:' + w.id;
-    const look = MARKER_LOOKS.some(([v]) => v === m.look) ? m.look : 'none';
-    let html = groupHead('Marker') + segField(t, 'look', m.look, MARKER_LOOKS, { label: 'Looks like', fallback: 'none' });
-    if (look === 'none') return html + '<div class="dr-hint">No marker: each card that waits here says how near, and who.</div>';
+    const look = MARKER_LOOKS.some(([v]) => v === m.look) ? m.look : null;
+    let html = groupHead('Marker') + segField(t, 'look', m.look, MARKER_LOOKS, { label: 'Looks like' });
+    // (A spot saved before every new spot was a circle: none lit, and it works as it did until a look is picked.)
+    if (!look) return html + '<div class="dr-hint">No marker yet: each card that waits here says how near, and who. Pick a look to give it one.</div>';
     // A circle's or a square's symbol in its middle, as a garage bay has: none unless one is picked.
     const symbol = () => glyphField(ed, t, 'icon', m.icon, { label: 'Symbol', noneText: 'None', open: ed.glyphOpen === t + '|icon' });
     if (look === 'circle') {
@@ -2101,22 +2131,50 @@ function markerGroup(ed, w) {
                 fallback: typeof m.w === 'number' ? m.w : 4, unit: ' m' })
             + symbol();
     } else {
-        html += '<div class="dr-hint">The garages\' own bay, turned with the spot. A car must stand square to it, either way round.</div>'
+        html += '<div class="dr-hint">The garages\' own bay, turned with the spot. A vehicle must stand square to it, either way round.</div>'
             // The symbol in its middle: the garage unless another is picked (client/director_spots.lua draws it).
             + glyphField(ed, t, 'icon', m.icon, { label: 'Symbol', fallback: 'garage', open: ed.glyphOpen === t + '|icon' });
     }
     const fallback = look === 'garage' ? 'vehicle' : 'one';
     const act = MARKER_ACTIVATE.some(([v]) => v === m.activate) ? m.activate : fallback;
-    html += switchField(t, 'shown', m.shown, { label: 'Shown to the scenario\'s players', fallback: true, hint: 'While a card waits here. Off: it works unseen' })
+    // Drawn in the world builder while you build (app.js builderExtras), and seen by the run's players: each its own.
+    html += switchField(t, 'editor', m.editor, { label: 'Shown in the world builder', fallback: true, hint: 'Off: hidden while you build. It still works' })
+        + switchField(t, 'shown', m.shown, { label: 'Shown to the scenario\'s players', fallback: true, hint: 'While a card waits here. Off: it works unseen' })
         + segField(t, 'activate', m.activate, MARKER_ACTIVATE, { label: 'Set off by', fallback });
     if (act === 'thing') {
         const things = worldOptions(ed).filter(([id]) => { const o = findWorld(ed.doc, id); return o && (o.kind === 'npc' || o.kind === 'vehicle'); });
-        html += selectField(t, 'thing', m.thing, things, { label: 'Which', none: '— an NPC or a car —' });
+        html += selectField(t, 'thing', m.thing, things, { label: 'Which', none: '— an NPC or a vehicle —' });
     }
     if (act === 'vehicle' || act === 'thing') {
-        html += switchField(t, 'still', m.still, { label: 'Stopped in it', fallback: true, hint: 'A car must stand still: parked' });
+        html += switchField(t, 'still', m.still, { label: 'Stopped in it', fallback: true, hint: 'A vehicle must stand still: parked' });
     }
-    return html + `<div class="dr-hint">${e(MARKER_SAYS[act])} Deliver the Car, Car Delivered and Bring Item To take only its shape.</div>`;
+    return html + `<div class="dr-hint">${e(MARKER_SAYS[act])} Deliver the Vehicle, Vehicle Delivered and Bring Item To take only its shape.</div>`;
+}
+
+/** AN INTERACTION POINT'S PROMPT (Wait for Press puts it up: server/director/nodes_heist.lua promptSpec), under its name
+ *  in General Setup: how it looks when it is the one E acts on, its Interaction Text and icon. Then its look and range: its size,
+ *  how far it is seen and pressed from, facing the player or locked as placed (leaning back), gone once pressed. Its
+ *  defaults are a prompt's own (Config.InteractVisibleRange, InteractActiveRange). */
+function promptGroup(ed, w) {
+    const p = w.def;
+    const t = 'def:' + w.id;
+    const all = glyphTable();
+    const disc = typeof p.icon === 'string' && all[p.icon] ? all[p.icon] : '<b>E</b>';
+    const text = typeof p.text === 'string' && p.text.trim() ? p.text : 'Use';
+    const flat = p.billboard === false;
+    return '<div class="dr-preview dr-preview-prompt">'
+        + `<span class="dr-pr-disc">${disc}</span><span class="dr-pr-label" data-preview="${e(t)}|text" data-empty="Use">${e(text)}</span></div>`
+        + textField(t, 'text', p.text, { label: 'Interaction Text', max: 40, placeholder: 'Use' })
+        + glyphField(ed, t, 'icon', p.icon, { label: 'Icon', noneText: 'E', open: ed.glyphOpen === t + '|icon' })
+        + groupHead('Look and Range')
+        + sliderField(t, 'size', p.size, { label: 'Size', min: 0.25, max: 4, step: 0.25, fallback: 1, unit: '×' })
+        + sliderField(t, 'see', p.see, { label: 'Seen from', min: 1, max: 100, step: 1, fallback: 5, unit: ' m' })
+        + sliderField(t, 'reach', p.reach, { label: 'Pressed from', min: 0.5, max: 10, step: 0.5, fallback: 2, unit: ' m' })
+        + switchField(t, 'billboard', p.billboard, { label: 'Faces the player', fallback: true,
+            hint: 'If enabled, the interaction prompt will always attempt to face the player. If disabled, the prompt stays locked in position, giving a 3D effect. It is recommended to leave it disabled if placed on an object or vehicle.' })
+        + (flat ? sliderField(t, 'tilt', p.tilt, { label: 'Leans back', hint: '90: lying face up', min: -90, max: 90, step: 5, fallback: 0, unit: '°' }) : '')
+        + switchField(t, 'once', p.once, { label: 'Gone once pressed', fallback: false,
+            hint: 'Once activated, the prompt is removed from the world until the next scenario run.' });
 }
 
 // (What Spawn Logic's Always present calls a thing of each kind: its spawn, things-data.js.)
@@ -2188,7 +2246,8 @@ function generalFields(ed, w, i) {
     let html = '';
     // (Its name only: its id is the Director's own, which cards keep it by. No head over it but an NPC's Who: a Name
     // head over a Name field says it twice.)
-    html += (w.kind === 'npc' ? groupHead('Who') : '')
+    // (An interaction point's name heads its General Setup: its prompt's look and words follow, promptGroup.)
+    html += (w.kind === 'npc' ? groupHead('Who') : w.kind === 'prompt' ? groupHead('General Setup') : '')
         + textField(t, 'label', w.label, { label: 'Name', max: 60 })
         // A spot is only a place (for a blip, a waypoint, a drop-off): nothing exists there to make.
         // A car, a door and a container are always the run's (see worldInfo).
@@ -2197,6 +2256,7 @@ function generalFields(ed, w, i) {
             + (w.layer === 'standing'
                 ? `<div class="dr-hint">This ${thingIs(w.kind, 'spawn') || 'thing'} will exist at all times, regardless of active players.</div>` : ''));
     if (w.kind === 'spot') html += markerGroup(ed, w);
+    if (w.kind === 'prompt') html += promptGroup(ed, w);
     if (w.kind === 'npc') {
         // (Who it is, a lore character, and its ped are picked in the world builder's NPCs: said in the page's head. Its
         // Group, as a prop's: a guard's Eye sight alerts its group, server/director/guards.lua.)
@@ -2233,29 +2293,30 @@ function generalFields(ed, w, i) {
                 // (Each player's own game, while they stand on it: client/director_standon.lua; an NPC on it, its owner's:
                 // client/npcs.lua ride.)
                 + switchField(d, 'standOn', w.def.standOn, { label: 'Players and NPCs can stand on it while it moves',
-                    hint: 'Most cars throw you off once they move (trucks and trailers do not). A very sharp turn can still slide a player off' })
+                    hint: 'Most vehicles throw you off once they move (trucks and trailers do not). A very sharp turn can still slide a player off' })
                 + carKeyGroup(ed, w);
         } else if (w.kind === 'groundItem' && typeof w.def.keyOf === 'string') {
             // A car's key spot (its Key settings, Placed in the world): the key of that car, made there with it.
             const car = findWorld(ed.doc, w.def.keyOf);
-            html += `<div class="dr-hint">The key of <b>${e(car ? car.label || car.id : w.def.keyOf)}</b>: Spawn Car puts it here when it makes the car.</div>`;
+            html += `<div class="dr-hint">The key of <b>${e(car ? car.label || car.id : w.def.keyOf)}</b>: Spawn Vehicle puts it here when it makes the vehicle.</div>`;
         } else if (w.kind === 'door') {
             // Picked off the door itself (the world builder's More > Door, then a click on it). Any door
             // works, saved in the Door Editor or not.
             html += picked('Door', typeof w.def.model === 'number' ? 'model ' + w.def.model : null, 'Not picked yet');
         } else if (w.kind === 'prop' && w.def.weapon) {
-            // A Fixed Weapon: a prop that is a gun (the builder's More, Weapons), fired by Fire Weapon. Its gun, and what it
-            // is on: where it sits on it is where it was placed beside it in the world builder.
+            // A Remote Control Firearm: a prop that is a gun (the builder's More: a rifle until its Gun is changed here), fired
+            // by Fire Weapon. Its gun (its model follows: writeField), and what it is on: where it sits on it is where it
+            // was placed beside it in the world builder.
             // (`gun`: a firearm with a world model, client/director.lua weapons(): nothing thrown or melee.)
             const guns = (ed.weapons || []).filter((x) => x.gun);
             const onto = (ed.doc.world || []).filter((o) => o.id !== w.id && (o.kind === 'vehicle' || o.kind === 'npc' || o.kind === 'prop'))
-                .map((o) => [o.id, `${o.label || o.id} (${o.kind === 'vehicle' ? 'car' : o.kind === 'npc' ? 'NPC' : 'prop'})`]);
+                .map((o) => [o.id, `${o.label || o.id} (${o.kind === 'vehicle' ? 'vehicle' : o.kind === 'npc' ? 'NPC' : 'prop'})`]);
             const at = w.def.attach && typeof w.def.attach.to === 'string' ? w.def.attach.to : '';
             html += (guns.length
                     ? selectField(d, 'weapon', weaponValue(ed, w.def.weapon), guns.map((x) => [x.name, weaponText(x)]), { label: 'Gun', noEmpty: true })
                     : picked('Gun', w.def.weapon, 'none'))
                 + selectField('attach:' + w.id, 'to', at, onto, { label: 'Attached to', none: 'nothing: it stays where it is placed',
-                    hint: 'a car, an NPC or a prop: it rides on it, sitting where you placed it beside it' })
+                    hint: 'a vehicle, an NPC or a prop: it rides on it, sitting where you placed it beside it' })
                 + '<div class="dr-hint">Selected in the world builder, a red line shows where it fires. Fire Weapon fires it.</div>';
         } else if (w.kind === 'prop') {
             const still = propStillWhy(w);
@@ -2471,7 +2532,8 @@ function propStillWhy(w) {
 /** A thing's picture on its row, as the furnisher's Placed list draws one: a car's or an
  *  NPC's picture (a glyph standing in until there is one), a prop's, or its kind's glyph. A Vehicle pool's: its first
  *  car's (its page shows them all: poolArt, POOL_ART of them, then how many more). */
-const KIND_GLYPH = { prop: 'box', npc: 'person', vehicle: 'car', spot: 'pin', groundItem: 'box', container: 'chest', door: 'door', route: 'pin' };
+const KIND_GLYPH = { prop: 'box', npc: 'person', vehicle: 'car', spot: 'pin', groundItem: 'box', container: 'chest', door: 'door', route: 'pin',
+                     prompt: 'press' };
 const POOL_ART = 4;
 function carArt(model) {
     return `<span class="dr-world-art"><img src="${e(vehicleImageUrl(model))}" alt="" data-fit="vehicle" data-model="${e(model)}"`
@@ -2518,7 +2580,7 @@ function worldTab(ed) {
         + `<button class="dr-sw" role="switch" aria-checked="${auto}" data-act="autosave">`
         + '<span class="dr-sw-name">Auto-save in the world builder<small>Every 5 minutes, while there is something to save</small></span>'
         + `<span class="dr-switch${auto ? ' on' : ''}"></span></button>`
-        + '<div class="dr-hint">Always present things are there whenever the scenario is on (a quest giver, the crates in the warehouse). Things that only activate via card are made by a card while the scenario plays (Spawn NPC, Place Item, Spawn Car, Create Container, Show Prop) and go when it ends; the scenario holds a door with Lock / Unlock Door and gives it back as it was. A spot is just a place: for a blip, a waypoint, a drop-off or an area. A route is points an NPC walks (More, Route).</div>'
+        + '<div class="dr-hint">Always present things are there whenever the scenario is on (a quest giver, the crates in the warehouse). Things that only activate via card are made by a card while the scenario plays (Spawn NPC, Place Item, Spawn Vehicle, Create Container, Show Prop) and go when it ends; the scenario holds a door with Lock / Unlock Door and gives it back as it was. A spot is just a place: for a blip, a waypoint, a drop-off or an area. A route is points an NPC walks (More, Route).</div>'
         + (ed.doc.world.length ? ed.doc.world.map((w) => worldRow(ed, w)).join('') : '<div class="dr-none">Nothing placed yet: Place in the world</div>');
 }
 
@@ -2733,7 +2795,7 @@ function lastTestHtml(ed) {
         const n = findNode(ed.doc, s.node);
         const def = n && ed.cards.get(n.type);
         const title = def ? def.title : (n ? n.type : s.node + ' (gone)');
-        const pins = s.pins.map((p) => pinLabel(n, def, p)).filter(Boolean);
+        const pins = s.pins.map((p) => pinLabel(n, def, p, ed.doc)).filter(Boolean);
         // (An outcome that means it could not do its work, in red: the card is red on the grid too.)
         const bad = s.pins.length > 0 && s.pins.every((p) => couldNot(p));
         const went = pins.length ? (bad ? ` <span class="dr-step-bad">→ ${e(pins.join(', '))}</span>` : ' → ' + e(pins.join(', '))) : '';
@@ -2968,6 +3030,13 @@ export function writeField(ed, el) {
         changed = true;
         // (An Outfit's style changed: its colour starts at that style's first.)
         if (el.dataset.t.startsWith('outfit:') && /^[cp]\d+d$/.test(k)) obj[k.slice(0, -1) + 't'] = 0;
+        // (A Remote Control Firearm's Gun changed: its copy in the world builder is that gun's model, as a run's is,
+        // server/director/main.lua propPiece. Only a prop's: an NPC's weapon is in its hand.)
+        if (k === 'weapon' && typeof v === 'string') {
+            const w = (ed.doc.world || []).find((x) => x.def === obj);
+            const gun = w && w.kind === 'prop' && (ed.weapons || []).find((x) => x.name === v);
+            if (gun && gun.model) obj.model = gun.model;
+        }
     }
     tidy(ed, el.dataset.t);
     return changed;

@@ -8606,12 +8606,12 @@ style = { base = 'subtle', badgeScale = 1.3, tint = '#ffc850', fadeMs = 250 }</c
 <div class="export-body">
 <p>Adds a prompt from the server.</p>
 <table class="param-table"><tr><th>Field</th><th>Type</th><th>Description</th></tr>
-<tr><td>at</td><td>table</td><td><code>{ coords, heading? }</code>; <code>{ netId, offset?, bone? }</code> (while each game has it); <code>{ vehicle = id | { plate }, offset?, bone? }</code> (a WHIP car while it's out); <code>{ ground = groundItemId, offset? }</code> (until picked up); or <code>{ container = containerId, offset? }</code>. On a car, pile or container it sits above their own prompts</td></tr>
+<tr><td>at</td><td>table</td><td><code>{ coords, heading?, tilt? }</code> (a heading stands it like a sign; <code>tilt</code> leans that sign back, in degrees: 90 lies face up on a table); <code>{ netId, offset?, bone? }</code> (while each game has it); <code>{ vehicle = id | { plate }, offset?, bone? }</code> (a WHIP car while it's out); <code>{ ground = groundItemId, offset? }</code> (until picked up); or <code>{ container = containerId, offset? }</code>. On a car, pile or container it sits above their own prompts</td></tr>
 <tr><td>label, icon</td><td>string?</td><td>Text and glyph</td></tr>
 <tr><td>options</td><td>table?</td><td>Up to 6 <code>{ id, label?, icon?, require?, reach?, options? }</code>; none means <code>use.option = 'default'</code>. An option's <code>reach</code> (0.5–25 m) is its own: the prompt reaches as far as the furthest option, and a nearer one shows (and is accepted) only within its own, so on foot at 2.5 m and from the car at 7 m share one point. A menu's <code>reach</code> goes to its options unless they give theirs. Nested <code>options</code> make a menu with a Back: 3 deep, 6 a level, 40 in all. Only a leaf is pressed, named by <code>use.path</code> (<code>'tools/hack/firewall'</code>), and the server checks every <code>require</code> on the path. What a menu requires, its options and Back need too</td></tr>
 <tr><td>require</td><td>table?</td><td><code>AddAction</code>'s words, checked again on the server. An unknown word is refused; a zone must be a saved one</td></tr>
 <tr><td>audience</td><td>table|'everyone'?</td><td><code>{ people = { serverId | { charId = n } } }</code>: only they see and use it. Default <code>'everyone'</code></td></tr>
-<tr><td>reach, seeFrom, focusMode, enabled, style, holdMs</td><td>?</td><td>As <code>AddAction</code>'s; <code>false</code> clears <code>style</code> or <code>holdMs</code>. In a menu only leaves are held. A hold is the player's game asking: <code>onUse</code> is still the check</td></tr>
+<tr><td>reach, seeFrom, focusMode, enabled, style, holdMs, scale</td><td>?</td><td>As <code>AddAction</code>'s (<code>scale</code>: its size, 0.25–4); <code>false</code> clears <code>style</code>, <code>holdMs</code> or <code>scale</code>. In a menu only leaves are held. A hold is the player's game asking: <code>onUse</code> is still the check</td></tr>
 <tr><td>talk</td><td>boolean?</td><td>A Talk on its NPC (icon <code>talk</code>). While the NPC talks to someone else it shows <code>Config.Conversations.speakingText</code>; while disabled, <code>busyText</code>. Pressing it then only says so again</td></tr>
 <tr><td>quietFor</td><td>audience?</td><td>With <code>talk</code>: who sees nothing, not "busy", while it's disabled</td></tr>
 <tr><td>tag</td><td>string?</td><td>Your run tag (<code>ReleaseTag</code>)</td></tr>
@@ -10694,7 +10694,7 @@ Whip.onConfigChanged('Services', buildServices)</code></pre>
 
 <h3>Scenarios, runs and cards</h3>
 <ul>
-<li><strong>Scenario.</strong> A job or story: its placed things (NPCs, cars, props, spots, containers) and its cards, wired together in the editor. Every revision is kept, so the one switched on never changes under its players.</li>
+<li><strong>Scenario.</strong> A job or story: its placed things (NPCs, vehicles, props, spots, containers) and its cards, wired together in the editor. Every revision is kept, so the one switched on never changes under its players.</li>
 <li><strong>Card.</strong> One step: a line of dialogue, a goal, giving an item, waiting for an event. It goes on through one of its outcomes, along a wire to the next card. Resources can add their own: <a href="#director-cards">Cards of your own</a>.</li>
 <li><strong>Run.</strong> One playing of a scenario, for its players. Your code reads it as a <code>DirectorRunView</code> (<a href="#director-runs">Runs from a script</a>).</li>
 <li><strong>Test.</strong> A builder's private run from the editor. It changes nothing that lasts.</li>
@@ -10725,7 +10725,7 @@ Whip.onConfigChanged('Services', buildServices)</code></pre>
 <tr><td>From a script</td><td><code>exports.whip_core:StartScenarioRun(key, source)</code> from another resource (a phone app, a job menu)</td></tr>
 <tr><td>By hand</td><td>Only <strong>Start a run</strong>: admin-run events</td></tr>
 </table>
-<p><strong>When it's switched on</strong>, Scenario Enabled's cards play straight away and what they make (an NPC to talk to, cars, props) is out for everyone. The first player to talk to its NPC (a Dialog Line), press its prompt (Wait for Press, an Interaction Menu) or come near (Player Arrives) joins the run, and that card plays for them. The job starts at <strong>Scenario Started By Player</strong> (before it nothing counts), or as they join when there's no such card.</p>
+<p><strong>When it's switched on</strong>, Scenario Enabled's cards play straight away and what they make (an NPC to talk to, vehicles, props) is out for everyone. The first player to talk to its NPC (a Dialog Line), press its prompt (Wait for Press, an Interaction Menu) or come near (Player Arrives) joins the run, and that card plays for them. The job starts at <strong>Scenario Started By Player</strong> (before it nothing counts), or as they join when there's no such card.</p>
 <p>When that run ends, however it ended, a fresh one starts a couple of seconds later. One that ended before anyone joined (a Succeed with nobody there) waits until the scenario is switched off and on. <strong>Start a run</strong> and <code>StartScenarioRun</code> put the player into the waiting run.</p>
 <p>With the other choices, a run starts for the player who does it, and Scenario Enabled's cards play then. <strong>Test</strong> starts one for you at once whatever it says, and anyone with Director access can press <strong>Start a run</strong> on its page in <code>/whip</code>. Started any other way, a player is never in two runs of the same scenario, and <em>Runs at once</em> and <em>Players this close join</em> apply.</p>
 
@@ -10764,7 +10764,7 @@ Whip.onConfigChanged('Services', buildServices)</code></pre>
     end
 end)</code></pre>
 <ul>
-<li><strong>Tag what you make.</strong> Anything you make for a run with <code>tag = payload.run.tag</code> (a blip, a point, an NPC, a skill check, a car) goes when the run ends. Anything made with it after that is refused.</li>
+<li><strong>Tag what you make.</strong> Anything you make for a run with <code>tag = payload.run.tag</code> (a blip, a point, an NPC, a skill check, a vehicle) goes when the run ends. Anything made with it after that is refused.</li>
 <li><strong>Check the sender.</strong> Any server resource can fire these events. Before paying anything out, check <code>GetInvokingResource() == 'whip_core'</code> (for <code>run:started</code> you can also ask <code>GetScenarioRun</code>; an ended run is gone).</li>
 <li><strong>Wait for a player.</strong> An <code>enabled</code> run starts empty. Wait for <code>run:playerJoined</code> before treating it as a job going on (a heist being reported).</li>
 <li><strong>Never mid-run.</strong> Events are sent just after the Director's scheduler has done its work, so your handler never runs in the middle of a run's cards.</li>
@@ -10803,7 +10803,8 @@ whip_director_scenario 'scenarios/drug_run.json'</code></pre>
 <li><strong>Keys.</strong> In the world, <kbd>R</kbd> switches between moving and turning, <kbd>G</kbd> steps snapping, <kbd>Ctrl</kbd>+click selects several. On the grid, right-click adds a card, a drag from a pin draws a wire, <kbd>C</kbd> makes a comment box, and the usual <kbd>Ctrl</kbd> keys copy, paste, undo and save.</li>
 <li><strong>Wires.</strong> An outcome can have several: every card they lead to starts at the same moment, the first-drawn first.</li>
 <li><strong>Only once.</strong> A switch on every card that does something and goes on: it works the first time a run reaches it, then the run skips it through its first outcome. To stop the run the second time, use <strong>First Time Only</strong>.</li>
-<li><strong>Several things on one card.</strong> Most cards that name placed things take several, or a <strong>group</strong>: every NPC or prop whose page gives that Group name, as it is when the scenario plays. Talking cards, goals and cards about one car name one.</li>
+<li><strong>Several things on one card.</strong> Most cards that name placed things take several, or a <strong>group</strong>: every NPC or prop whose page gives that Group name, as it is when the scenario plays. Talking cards, cards that change one vehicle (Claim Vehicle, Change Plate, Put in Vehicle) and cards about one spot (Survive, Set Waypoint, Skill Check) name one.</li>
+<li><strong>An outcome for each.</strong> When any one of several things can set a card off (Go To, Player Arrives, Wait for Press, NPC Killed, Vehicle Entered and others), its <strong>Outcomes</strong> keys pick <em>One for each</em>: each thing its own outcome, named after it, up to eight (a group counts as one). <em>One for all</em> gives them a single outcome. On Go To they are <strong>Get to</strong>: <em>Individual location</em> or <em>Any location</em>. Goal: Collect's are <em>Individual item</em> (the first kind collected, out of its own) or <em>All items</em>; Player Has Item?, needing any one of several, has <em>A Yes for each</em> or <em>One Yes</em>. Goal: Deliver the Vehicle and Vehicle Delivered have <em>Any vehicle</em>, <em>All vehicles</em> (every one must arrive), <em>One per vehicle</em> or <em>One per drop-off</em>. Take a thing or an item off the card and its wire goes with it.</li>
 <li><strong>Watching.</strong> A scenario's live runs light each card they enter on the grid; after a test, the test plays back the same way. During a test, the test map's <strong>Free camera</strong> (<kbd>H</kbd> for the mouse first) flies round it, and <kbd>G</kbd> hides the test map.</li>
 </ul>
 
@@ -10812,10 +10813,10 @@ whip_director_scenario 'scenarios/drug_run.json'</code></pre>
 <tr><th>Card</th><th>What it does</th></tr>
 <tr><td>Dialog Line</td><td>An NPC's line with answers. Each answer can have rules: offered only if (an item, cash, a player flag, a variable), a cost, once a run or once ever, and a chance rolled on the server (a miss goes out of <em>Answer N failed</em>)</td></tr>
 <tr><td>Sell to NPC · Haggle</td><td>The NPC buys an item at a price. Haggle agrees a price and moves no money: wire <em>Deal</em> to Sell to NPC, Pay or Take Item</td></tr>
-<tr><td>Goal cards</td><td>Show Objective, Show Blip, the wait and Clear Objective in one: Go To, Deliver the Car, Kill Them All, Collect, Bring Item To, Steal the Car, Search, Speak To, Survive</td></tr>
+<tr><td>Goal cards</td><td>Show Objective, Show Blip, the wait and Clear Objective in one: Go To, Deliver the Vehicle, Kill Them All, Collect, Bring Item To, Steal the Vehicle, Search, Speak To, Survive</td></tr>
 <tr><td>Set Player Flag · If Player Flag</td><td>Remember something about the player for good (<a href="#player-flags">Player flags</a>), and branch on it</td></tr>
-<tr><td>Claim Car · Give Car</td><td>The run's car made the player's own (<code>ClaimVehicle</code>), or a new car of their own</td></tr>
-<tr><td>Fire Weapon</td><td>A Fixed Weapon (a firearm placed as a prop) fires real shots that hurt, in a Test too</td></tr>
+<tr><td>Claim Vehicle · Give Vehicle</td><td>The run's vehicle made the player's own (<code>ClaimVehicle</code>), or a new vehicle of their own</td></tr>
+<tr><td>Fire Weapon</td><td>Remote Control Firearms (firearms placed from the world builder's More, a rifle until you change its Gun) fire real shots that hurt, every one picked at once, in a Test too</td></tr>
 <tr><td>Play on Speakers · Stop Speakers</td><td>Props play a song from a Fivemanage link, in step, heard through walls like a voice, until stopped or the run ends (<a href="#voice-speakers">Speakers</a>)</td></tr>
 <tr><td>Send Signal · Wait for Script Event</td><td>Talk to your scripts (<a href="#director-api">For other resources</a>)</td></tr>
 <tr><td>Phone Call · Lore Says</td><td>A lore character phones a player or speaks (<a href="#voice-lore-calls">Lore phone calls</a>, <a href="#voice-lore-lines">Lore characters speak</a>)</td></tr>
@@ -10823,28 +10824,29 @@ whip_director_scenario 'scenarios/drug_run.json'</code></pre>
 <p>Others give items, take money, show objectives and clocks, put up props, open menus and move NPCs. A card that waits on the server gives up out of <em>Took too long</em>.</p>
 
 <h3 id="director-items">What a run hands out</h3>
-<p>In a live run, items are real: what Give Item, Drop Item and Put in Car hand out, a heist's loot and a run car's keys are the player's to keep. A <strong>Test</strong> marks everything it hands out and takes it back when it ends, from its players and the ground (<a href="#mission-items">a test's items</a>).</p>
+<p>In a live run, items are real: what Give Item, Drop Item and Put in Vehicle hand out, a heist's loot and a run vehicle's keys are the player's to keep. A <strong>Test</strong> marks everything it hands out and takes it back when it ends, from its players and the ground (<a href="#mission-items">a test's items</a>).</p>
 <ul>
 <li><strong>Run tags.</strong> An item one of a live run's cards looks for (Item Picked Up, Take Item, Collect, Bring Item To) carries a plain tag naming the run, so the run can tell its own package from anyone else's. Nothing else reads it, and it stays on the item.</li>
-<li><strong>A Test changes nothing that lasts.</strong> Costs, sales, Charge Player, Claim Car and Give Car are only said; flags it sets live on the test run alone; Send Signal sends nothing.</li>
+<li><strong>A Test changes nothing that lasts.</strong> Costs, sales, Charge Player, Claim Vehicle and Give Vehicle are only said; flags it sets live on the test run alone; Send Signal sends nothing.</li>
 </ul>
 
-<h3>NPCs, cars and props<span class="owner-tag">Server owners</span></h3>
+<h3>NPCs, vehicles and props<span class="owner-tag">Server owners</span></h3>
 <p>Configure opens a thing's page, with these tabs among others:</p>
 <ul>
 <li><strong>Outfit.</strong> What an NPC wears, part by part. A freemode NPC (<code>mp_m_freemode_01</code>, <code>mp_f_freemode_01</code>) can open the players' <strong>character editor</strong> instead.</li>
-<li><strong>Tasks.</strong> What an NPC, car or prop does, top to bottom: go somewhere, take cover, shoot, drive, sound a siren, slide. Spawn cards start them (<em>Start its tasks</em>, on by default), or <strong>Start Tasks</strong> later. <strong>Play Tasks</strong> previews them on your screen only. A task's time (<em>For</em>, <em>Gives up after</em>) is hours, minutes and seconds, to a tenth. 0 is no end: the task goes on until its list is stopped or the run ends, and a new Shoot At, Aim At, Look At, Wander, Follow, Run Away From, fight, Play Emote, Cruise Around, Follow in a Car or Writhe starts there. A task that does one thing (Throw, Turn To Face, Sound the Horn, Flash the Lights, Brake, Speed Up To, and a prop's Slide To, Turn To and Fade) lasts its time, and its 0 is at once. A task that waits to be done gives up after its time; 0 is never.</li>
+<li><strong>Tasks.</strong> What an NPC, vehicle or prop does, top to bottom: go somewhere, take cover, shoot, drive, sound a siren, slide. <strong>Start Tasks</strong> starts them when it is reached; a spawn card can start them as it makes them instead (its <em>Start their tasks</em>, off by default). <strong>Play Tasks</strong> previews them on your screen only. A task's time (<em>For</em>, <em>Gives up after</em>) is hours, minutes and seconds, to a tenth. 0 is no end: the task goes on until its list is stopped or the run ends, and a new Shoot At, Aim At, Look At, Wander, Follow, Run Away From, fight, Play Emote, Cruise Around, Follow in a Vehicle or Writhe starts there. A task that does one thing (Throw, Turn To Face, Sound the Horn, Flash the Lights, Brake, Speed Up To, and a prop's Slide To, Turn To and Fade) lasts its time, and its 0 is at once. A task that waits to be done gives up after its time; 0 is never.</li>
 <li><strong>Takes.</strong> Drives you record, up to three minutes, played back exactly by <strong>Play Scripted Driving Event</strong>, trailers included. <strong>Ride along</strong> puts the player at the wheel.</li>
 <li><strong>Eye sight.</strong> A guard notices the run's players in its cone, with nothing in between, as a meter fills (by default 2 s up close, 8 s at its full distance; sneaking halves the distance). Then <strong>Guard Spots You</strong> goes on. The server works out the cone and meter.</li>
 </ul>
-<p>Routes (More, Route) are points an NPC walks with its <strong>Walk a Route</strong> task. Props have Physics on unless switched to static; a static one is made by each player's game (<code>ShowPropSet</code>). <code>Config.ExperimentalDriveSync</code> (off by default) has every game play recorded drives itself, smooth on every screen. <code>/npcdebug</code> shows each NPC's and car's task.</p>
+<p><strong>Interaction points</strong> (More, Interaction Point) are what <strong>Wait for Press</strong> puts up for players to press. Each one's page sets its <strong>Interaction Text</strong> and icon, its size, how far it's seen and pressed from, whether it faces the player or stays locked as placed (turned with it, leaning back on a table), and whether it's gone once pressed until the next run. Place and turn it in the world builder like any other thing; while it's selected there it shows as it looks up close. An Interaction Menu on a point takes its place and look, with the menu's own words.</p>
+<p>Routes (More, Route) are points an NPC walks with its <strong>Walk a Route</strong> task. Props have Physics on unless switched to static; a static one is made by each player's game (<code>ShowPropSet</code>). <code>Config.ExperimentalDriveSync</code> (off by default) has every game play recorded drives itself, smooth on every screen. <code>/npcdebug</code> shows each NPC's and vehicle's task.</p>
 
 <h3 id="director-live">Dungeon Mode<span class="owner-tag">Server owners</span></h3>
 <p>The world builder with no scenario: what a <strong>Dungeon Master</strong> (<code>director.live</code>) makes goes into the live world, for everyone, with nothing to save. Open it from <code>/whip</code> → Director → <strong>Dungeon Mode</strong> → <strong>Start Dungeon Mode</strong>, or the <strong>Dungeon Mode</strong> row under Panels in <code>/w</code> (full admins).</p>
 <ul>
-<li><strong>Put down</strong> props, NPCs, cars or a Fixed Weapon (a gun as a prop). Click one of yours to move it, open its <strong>Options</strong> (an NPC attacks, follows or guards; a Fixed Weapon fires) or <strong>Remove</strong> it.</li>
-<li><strong>Click a player</strong> for <strong>Spawn a car for them</strong> (its key in their pocket) and <strong>Send NPCs after them</strong>, or anything else for <a href="#ov-options">the Object Viewer's options</a>.</li>
-<li><strong>Cars</strong> are made unlocked with no key; their <strong>Dungeon car</strong> options set where the key is, <strong>Locked</strong> and <strong>Only its key opens it</strong>.</li>
+<li><strong>Put down</strong> props, NPCs, vehicles or a Remote Control Firearm (a gun as a prop). Click one of yours to move it, open its <strong>Options</strong> (an NPC attacks, follows or guards; a Remote Control Firearm fires) or <strong>Remove</strong> it.</li>
+<li><strong>Click a player</strong> for <strong>Spawn a vehicle for them</strong> (its key in their pocket) and <strong>Send NPCs after them</strong>, or anything else for <a href="#ov-options">the Object Viewer's options</a>.</li>
+<li><strong>Vehicles</strong> are made unlocked with no key; their <strong>Dungeon vehicle</strong> options set where the key is, <strong>Locked</strong> and <strong>Only its key opens it</strong>.</li>
 <li><strong>The map's own props</strong>, once changed, are hidden on every game until a restart, with <strong>Put back</strong> on the Dungeon Mode page.</li>
 </ul>
 <p>What you make stays until a restart or until you remove it. It's yours by account, so it stays when you log off; only you or a full admin removes it. One account may have 150 things and 20 effects up at once; everyone together, 600 and 80. Everything is logged on the activity log as <code>dungeon_mode</code>.</p>
@@ -10869,7 +10871,7 @@ if not runId then exports.whip_core:NotifyPlayer(source, why, 'error') end</code
   <table class="param-table"><tr><th>Field</th><th>Type</th><th>Description</th></tr>
   <tr><td>with</td><td>table?</td><td>More players, as crew; 16 at most. One who is down, in the character screen or already in a run of it is left out</td></tr>
   <tr><td>vars</td><td>table?</td><td>Its variables, of the types the scenario declares</td></tr>
-  <tr><td>places</td><td>table?</td><td>By placed thing, where this run's NPCs, car, items, containers and spots are: <code>{ x, y, z, heading }</code> or a <code>vector3</code> / <code>vector4</code>. Add <code>interior = true</code> inside an MLO. Refused for a Standing thing, a door or a prop</td></tr></table>
+  <tr><td>places</td><td>table?</td><td>By placed thing, where this run's NPCs, vehicles, items, containers and spots are: <code>{ x, y, z, heading }</code> or a <code>vector3</code> / <code>vector4</code>. Add <code>interior = true</code> inside an MLO. Refused for a Standing thing, a door or a prop</td></tr></table>
   <div class="return-info"><strong>Returns: </strong>the run's id, or <code>false, reason</code> (a variable of the wrong type or one it doesn't have, a place it can't take, ...)</div>
 <pre><code class="lang-lua">local runId, why = exports.whip_core:StartScenarioRun('turf_war', source, {
     with = { partner },
@@ -10919,7 +10921,7 @@ end</code></pre>
 <div class="export-card" data-search="getscenariorunof director run of car npc tag tracker getaway">
 <div class="export-header"><span class="export-name">GetScenarioRunOf(ref, opts?)</span><span class="export-side side-server">SERVER</span></div>
 <div class="export-body">
-  <p>Which run a car, an NPC or a tag belongs to: <code>{ netId }</code>, <code>{ vehicleId }</code>, <code>{ npcId }</code> or <code>{ tag }</code>. Is this car a heist's getaway car?</p>
+  <p>Which run a vehicle, an NPC or a tag belongs to: <code>{ netId }</code>, <code>{ vehicleId }</code>, <code>{ npcId }</code> or <code>{ tag }</code>. Is this car a heist's getaway car?</p>
   <div class="return-info"><strong>Returns: </strong>the run's DirectorRunView, or <code>false, reason</code> (not part of a run going now)</div>
 </div></div>
 
@@ -11020,7 +11022,7 @@ end)</code></pre>
   <tr><td>category, categoryTitle, color, icon</td><td>string?</td><td>Its palette group (default: your namespace) and the group's name; a colour (<code>blue</code>, <code>teal</code>, <code>green</code>, <code>amber</code>, <code>red</code>, <code>violet</code>, <code>slate</code>); an icon</td></tr>
   <tr><td>outputs</td><td>string[]</td><td>Its outcomes, one pin each. <code>labels = { sent = 'Sent' }</code> names them; <code>bad</code> lists the ones drawn as going wrong</td></tr>
   <tr><td>props</td><td>table[]?</td><td>Its fields, up to 40: <code>{ key, kind, label, default?, required?, hint?, unit?, group?, showIf? }</code>. <code>group</code> (30 characters) heads this field and those after it; <code>showIf</code> names a <code>bool</code> field that must be on</td></tr>
-  <tr><td>props[n].kind</td><td>string</td><td><code>text</code> (<code>maxLength</code>, <code>lines</code> 1–6), <code>number</code> or <code>duration</code> (<code>min</code>, <code>max</code>), <code>bool</code>, <code>select</code> (up to 200 <code>options</code>: text, or <code>{ value, label }</code>), <code>world</code> (a placed thing; <code>worldKind</code>: <code>'spot'</code>, <code>'npc'</code>…), <code>item</code>, <code>var</code>, <code>job</code>, <code>players</code>, <code>lore</code>, <code>entries</code></td></tr>
+  <tr><td>props[n].kind</td><td>string</td><td><code>text</code> (<code>maxLength</code>, <code>lines</code> 1–6), <code>number</code> or <code>duration</code> (<code>min</code>, <code>max</code>), <code>bool</code>, <code>select</code> (up to 200 <code>options</code>: text, or <code>{ value, label }</code>), <code>world</code> (a placed thing; <code>worldKind</code>: <code>'spot'</code>, <code>'npc'</code>…), <code>worlds</code> (several placed things and groups of them; <code>worldKind</code>, <code>max</code> 1–50), <code>item</code>, <code>var</code>, <code>job</code>, <code>players</code>, <code>lore</code>, <code>entries</code></td></tr>
   <tr><td>props[n] of kind entries: button, add, max</td><td>string, string, number</td><td>A list one of your <a href="#director-tasks-buttons">Director buttons</a> fills: <code>button</code> its id (kind <code>'card'</code>), <code>add</code> the words to add one, <code>max</code> 1–12. Each entry is plain data, its <code>text</code> shown on its row</td></tr>
   <tr><td>run</td><td>function(card)?</td><td>Its code; it may wait. Return an outcome, or nothing and answer later with <code>Whip.answerCard</code></td></tr>
   <tr><td>instant</td><td>boolean?</td><td>It returns at once and never waits</td></tr>
@@ -11061,7 +11063,7 @@ end)</code></pre>
   <tr><td>callId, runId, cardId</td><td>This call, its run, the card. <code>Whip.answerCard</code> takes <code>callId</code> to settle it later: never send it to a player's game</td></tr>
   <tr><td>scenario, name, rev, tag, test</td><td>The scenario's key, name and revision; the run's tag; <code>true</code> in a Test</td></tr>
   <tr><td>player, starter, players, trigger</td><td>Who the run acts for now, who started it, its players (server ids), what started it</td></tr>
-  <tr><td>props</td><td>The fields as the builder set them. A <code>world</code> field is the placed thing, <code>{ id, kind, label, coords = { x, y, z }, heading }</code> (<code>nil</code> when not placed); a <code>players</code> field a list of server ids</td></tr>
+  <tr><td>props</td><td>The fields as the builder set them. A <code>world</code> field is the placed thing, <code>{ id, kind, label, coords = { x, y, z }, heading }</code> (<code>nil</code> when not placed); a <code>worlds</code> field a list of them, a group as each thing in it; a <code>players</code> field a list of server ids</td></tr>
   <tr><td>card:var(name) · card:setVar(name, value)</td><td>The run's variables</td></tr>
   <tr><td>card:state() · card:setState(t)</td><td>This card's own state, kept between its calls</td></tr>
   <tr><td>card:place(id) · card:made(id)</td><td>A placed thing's place, and what the run made for it</td></tr>
@@ -11099,7 +11101,7 @@ end)</code></pre>
   <p>Runs one of your cards once for a player, until it has an outcome, with <code>card.test</code> true.</p>
   <table class="param-table"><tr><th>Param</th><th>Type</th><th>Description</th></tr>
   <tr><td>type</td><td>string</td><td>One of your own cards</td></tr>
-  <tr><td>props</td><td>table?</td><td>Its fields; a place field takes <code>{ x, y, z, heading? }</code></td></tr>
+  <tr><td>props</td><td>table?</td><td>Its fields; a place field takes <code>{ x, y, z, heading? }</code>, a field of several (<code>worlds</code>) a list of them</td></tr>
   <tr><td>opts.player</td><td>number</td><td>Whose test run it is (required)</td></tr>
   <tr><td>opts.seconds</td><td>number?</td><td>How long to wait, 1 to 120 (default: its Give up after, and 5 more)</td></tr>
   <tr><td>opts.event</td><td>table?</td><td>An event card's payload, as <code>SendDirectorEvent</code>'s</td></tr></table>
@@ -11131,14 +11133,14 @@ end)</code></pre>
 end)</code></pre>
 </div></div>
 <h2 id="director-tasks-buttons">Director: tasks and buttons of your own</h2>
-<p class="lede">Besides cards, your resource can add tasks to the Tasks list of NPCs and cars, buttons on placed things, and add-on weapons to every weapon list. They use your cards' namespace, and go away when your resource stops.</p>
-<p>A button can keep data on a thing, saved with the scenario, and a run hands it back when it makes the thing. A tuning resource, say, adds a <em>Customise</em> button that saves paint and parts on a placed car, and applies them when it hears <code>whip_core:run:thingMade</code>.</p>
+<p class="lede">Besides cards, your resource can add tasks to the Tasks list of NPCs and vehicles, buttons on placed things, and add-on weapons to every weapon list. They use your cards' namespace, and go away when your resource stops.</p>
+<p>A button can keep data on a thing, saved with the scenario, and a run hands it back when it makes the thing. A tuning resource, say, adds a <em>Customise</em> button that saves paint and parts on a placed vehicle, and applies them when it hears <code>whip_core:run:thingMade</code>.</p>
 
 <h3>Tasks</h3>
 <div class="export-card" data-search="whip.task director task tasks list npc car step registerdirectortask satellite">
 <div class="export-header"><span class="export-name">Whip.task(type, def)</span><span class="export-side side-server">SERVER</span> <span class="export-side side-client">CLIENT</span></div>
 <div class="export-body">
-  <p>Adds a task, or changes one. Call it once, in a file <strong>both sides load</strong>: every game keeps your <code>run</code>, which plays the step on the game that owns the NPC or car. The world builder's <strong>Play here</strong> runs it on its own copy, with <code>info.preview</code> set.</p>
+  <p>Adds a task, or changes one. Call it once, in a file <strong>both sides load</strong>: every game keeps your <code>run</code>, which plays the step on the game that owns the NPC or vehicle. The world builder's <strong>Play here</strong> runs it on its own copy, with <code>info.preview</code> set.</p>
   <table class="param-table"><tr><th>Field</th><th>Type</th><th>Description</th></tr>
   <tr><td>label</td><td>string</td><td>Its name in the + Task picker (40 letters at most)</td></tr>
   <tr><td>desc</td><td>string?</td><td>One line about what it does</td></tr>
@@ -11217,13 +11219,13 @@ end)</code></pre>
 <div class="export-card" data-search="whip.weapons addweapons add-on weapon addon weapons.meta director npc weapon fixed weapon gunny list satellite">
 <div class="export-header"><span class="export-name">Whip.weapons(list, opts)</span><span class="export-side side-server">SERVER</span> <span class="export-side side-client">CLIENT</span></div>
 <div class="export-body">
-  <p>Offers your add-on weapons (the <code>WEAPON_*</code> names in your weapons.meta) beside GTA's wherever WHIP lists weapons: an NPC's Weapon, the Hold a Weapon task, the world builder (a firearm with a world model can be a Fixed Weapon), Dungeon Mode, the Object Viewer. Each shows your tag: <em>Pump Shotgun (gunny)</em>.</p>
+  <p>Offers your add-on weapons (the <code>WEAPON_*</code> names in your weapons.meta) beside GTA's wherever WHIP lists weapons: an NPC's Weapon, the Hold a Weapon task, the world builder (a firearm with a world model can be a Remote Control Firearm's Gun), Dungeon Mode, the Object Viewer. Each shows your tag: <em>Pump Shotgun (gunny)</em>.</p>
   <p>Call it once, in a file <strong>both sides load</strong>: the server's list decides what Check and a run accept, each game's what its editor offers. Calling it again replaces your list.</p>
   <table class="param-table"><tr><th>Field</th><th>Type</th><th>Description</th></tr>
   <tr><td>list[n].name</td><td>string</td><td><code>WEAPON_</code> and capitals, digits or <code>_</code> (64 at most); never GTA's own</td></tr>
   <tr><td>list[n].label</td><td>string</td><td>Its name in the lists (40 letters at most)</td></tr>
   <tr><td>list[n].group</td><td>string</td><td><code>pistol</code>, <code>smg</code>, <code>rifle</code>, <code>machine gun</code>, <code>shotgun</code>, <code>sniper</code>, <code>heavy</code>, <code>thrown</code>, <code>stun gun</code> or <code>melee</code></td></tr>
-  <tr><td>list[n].model</td><td>string?</td><td>A firearm's world model (its <code>&lt;Model&gt;</code>), so it can be a Fixed Weapon; never GTA's</td></tr>
+  <tr><td>list[n].model</td><td>string?</td><td>A firearm's world model (its <code>&lt;Model&gt;</code>), so it can be a Remote Control Firearm; never GTA's</td></tr>
   <tr><td>opts.tag</td><td>string?</td><td>What shows after each label (16 letters at most). Default: your resource's name</td></tr></table>
   <div class="return-info"><strong>Returns: </strong><code>true</code>, or <code>false</code> when it isn't a list (printed). When whip_core refuses one, its answer is printed and none of the list is added. <code>Whip.removeWeapons()</code> takes yours away on the side it's called on.</div>
 <pre><code class="lang-lua">-- config/weapon_catalog.lua, in shared_scripts
@@ -11954,7 +11956,7 @@ end</code></pre>
 <tr><td>Anything</td><td><strong>Copy details</strong> (name, hash, <code>vector4</code>), <a href="#interactions-offset"><strong>Prompt offset</strong></a> (preview and print a placement). Both leave the original entity unchanged, including a local-only object of another script</td></tr>
 <tr><td>A map prop</td><td><strong>Make it a Dungeon prop</strong>, <strong>Change model</strong>, <strong>Remove for everyone</strong>; until a restart, or <em>Put back</em> in <a href="#director-live">Dungeon Mode</a></td></tr>
 <tr><td>A networked object</td><td><strong>Move</strong>, <strong>Turn invisible</strong>, <strong>Freeze in place</strong>, <strong>Swap for a Dungeon prop</strong>, <strong>Remove</strong> (its resource may make it again)</td></tr>
-<tr><td>A Dungeon prop</td><td><strong>Move</strong>, <strong>Change model</strong>, <strong>Solid</strong>, <strong>Put the map's one back</strong>, <strong>Remove</strong>; in Dungeon Mode also <strong>Duplicate</strong> and a Fixed Weapon's <strong>Fire</strong></td></tr>
+<tr><td>A Dungeon prop</td><td><strong>Move</strong>, <strong>Change model</strong>, <strong>Solid</strong>, <strong>Put the map's one back</strong>, <strong>Remove</strong>; in Dungeon Mode also <strong>Duplicate</strong> and a Remote Control Firearm's <strong>Fire</strong></td></tr>
 <tr><td>A ground item</td><td><strong>Move</strong>, <strong>Change item</strong> (a gun gets a new serial), <strong>Set how many</strong>, <strong>Remove</strong>. Full admins only; logged on the item log</td></tr>
 <tr><td>Any prop or ground item</td><td><strong>Effects</strong>: <strong>Smoke</strong>, <strong>Sparks</strong>, <strong>Flames</strong> (harmless), <strong>Steam</strong>, <strong>Glow</strong> (80 at most, server-wide); <strong>Explode</strong> (real, it hurts)</td></tr>
 <tr><td>A Dungeon car</td><td><strong>Key settings</strong>: where its key is, <strong>Locked</strong>, <strong>Only its key opens it</strong></td></tr>

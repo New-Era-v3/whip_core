@@ -95,7 +95,7 @@ RegisterTestModule({
             local played = false
             for _, x in ipairs(lists) do if x.t == 'take' and x.p and x.p.take == 20 then played = true end end
             assertFalse(played, 'driving event 20 never played')
-            assertTrue(said(run, 'was removed from the car'), 'the run\'s log says it was removed')
+            assertTrue(said(run, 'was removed from the vehicle'), 'the run\'s log says it was removed')
             Director.deactivate('rm_a', 'switched off')
         end },
         { name = 'the car\'s task names its own: played', fn = function()
@@ -113,7 +113,7 @@ RegisterTestModule({
                                           { l('a', 's', 'out', 'p'), l('b', 'p', 'done', 'w'), l('c', 'p', 'failed', 'f') }, { car(nil) }))
             tick(10)
             assertEqual(#lists, 0, 'nothing played')
-            assertTrue(said(run, 'driving event 20 was removed from the car'), 'the run\'s log says it was removed')
+            assertTrue(said(run, 'driving event 20 was removed from the vehicle'), 'the run\'s log says it was removed')
             Director.deactivate('rm_c', 'switched off')
         end },
         { name = 'Switching on refuses a scenario whose task names a removed one', fn = function()
@@ -123,7 +123,7 @@ RegisterTestModule({
         end },
         { name = 'Check: the task naming the removed one is an error; its own, none', fn = function()
             local bad, found = errorsOf(SPAWN(20)), false
-            for _, m in ipairs(bad) do if m:find('was removed from the car', 1, true) then found = true end end
+            for _, m in ipairs(bad) do if m:find('was removed from the vehicle', 1, true) then found = true end end
             assertTrue(found, 'said: ' .. table.concat(bad, ' | '))
             for _, m in ipairs(errorsOf(SPAWN(24))) do assertFalse(m:find('Driving event', 1, true) ~= nil, 'no take error: ' .. m) end
         end },

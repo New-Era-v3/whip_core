@@ -77,35 +77,85 @@ define({
 -- Has Item? / Has Weapon Equipped? / Has Money?
 -- ============================================
 
-define({
-    type = 'player.hasItem', v = 1, category = 'flow', title = 'Player Has Item?',
-    desc = 'Goes Yes when the player carries the item (how many), otherwise No: the keycard, the package.',
+-- Up to HAS_ITEMS items, each with how many: the first is `item` and `count`, the rest `item2`/`count2` on (the editor
+-- shows the ones written and Add another item: the card's `repeats`).
+local HAS_ITEMS = 5
+local NEEDS = { 'all', 'any' }
+
+-- (Any one of several, for this player or anyone: a Yes for each item, unless One Yes. Every one, or everyone in the
+-- run, has no one item to go by: the one Yes.)
+local HAS_SLOTS = {}
+for i = 1, HAS_ITEMS do HAS_SLOTS[i] = i == 1 and 'item' or ('item' .. i) end
+
+define(DirectorNodes.eachOutcome({
+    type = 'player.hasItem', v = 2, category = 'flow', title = 'Player Has Item?',
+    desc = 'Goes Yes when the player carries the item (how many; or several items, every one or any one of them, any one with a Yes of its own), otherwise No: the keycard, the package.',
     outputs = { 'yes', 'no' },
     branch = true,
-    props = {
-        { key = 'item', kind = 'item', label = 'Item', required = true },
-        { key = 'count', kind = 'number', label = 'At least', default = 1, min = 1, max = 1000 },
-        { key = 'who', kind = 'select', label = 'Who', options = WHO_HAS, default = WHO_HAS[1],
-          optionLabels = { [WHO_HAS[2]] = 'anyone in the scenario', [WHO_HAS[3]] = 'everyone in the scenario' } },
-    },
+    props = (function()
+        local list = {
+            { key = 'item', kind = 'item', label = 'Item', required = true },
+            { key = 'count', kind = 'number', label = 'At least', default = 1, min = 1, max = 1000 },
+        }
+        for i = 2, HAS_ITEMS do
+            list[#list + 1] = { key = 'item' .. i, kind = 'item', label = 'Item ' .. i }
+            list[#list + 1] = { key = 'count' .. i, kind = 'number', label = 'At least', default = 1, min = 1, max = 1000 }
+        end
+        -- With more than one: the keycard AND the drill, or a keycard OR a lockpick.
+        list[#list + 1] = { key = 'needs', kind = 'select', label = 'Needs', options = NEEDS, default = NEEDS[1],
+                            optionLabels = { all = 'Every one of them', any = 'Any one of them' }, when = { key = 'item2', set = true } }
+        list[#list + 1] = { key = 'who', kind = 'select', label = 'Who', options = WHO_HAS, default = WHO_HAS[1],
+                            optionLabels = { [WHO_HAS[2]] = 'anyone in the scenario', [WHO_HAS[3]] = 'everyone in the scenario' } }
+        return list
+    end)(),
+    repeats = { { keys = { 'item%d', 'count%d' }, from = 2, to = HAS_ITEMS, min = 0, add = 'Add another item' } },
     run = function(ctx)
-        local item = ctx:prop('item')
-        local count = math.max(1, math.floor(tonumber(ctx:prop('count')) or 1))
+        local wants = {}
+        for i = 1, HAS_ITEMS do
+            local item = ctx:prop(i == 1 and 'item' or ('item' .. i))
+            if type(item) == 'string' and item ~= '' then
+                wants[#wants + 1] = { item = item, count = math.max(1, math.floor(tonumber(ctx:prop(i == 1 and 'count' or ('count' .. i))) or 1)) }
+            end
+        end
+        local any = ctx:prop('needs') == 'any'
+        --- Does this player carry what it asks: every item, or (Needs: any) one of them, each its own number? Answers
+        --- the item it went by too (Needs: any: the first one they carry).
+        local function has(s)
+            for _, w in ipairs(wants) do
+                local ok = Director.carried(s, w.item, ctx.run) >= w.count
+                if ok and any then return true, w.item end
+                if not ok and not any then return false end
+            end
+            return not any and #wants > 0
+        end
+        --- Its Yes: the item's own with a Yes for each, else the one.
+        local function yes(item)
+            return DirectorNodes.outFor(ctx, 'yes', function(v) return v == item end)
+        end
         local who = ctx:prop('who')
         if who == 'this player' then
             local s = Director.playerOf(ctx)
-            return (s and Director.carried(s, item, ctx.run) >= count) and 'yes' or 'no'
+            if not s then return 'no' end
+            local ok, item = has(s)
+            return ok and yes(item) or 'no'
         end
         local list = ctx:players()
-        local first, all = nil, #list > 0
+        local first, firstItem, all = nil, nil, #list > 0
         for _, s in ipairs(list) do
-            if Director.carried(s, item, ctx.run) >= count then first = first or s else all = false end
+            local ok, item = has(s)
+            if ok then
+                if not first then first, firstItem = s, item end
+            else
+                all = false
+            end
         end
         if who == 'everyone in the run' then return all and 'yes' or 'no' end
-        if first then return 'yes', { source = first } end
+        if first then return yes(firstItem), { source = first } end
         return 'no'
     end,
-})
+}, { slots = HAS_SLOTS, pin = 'yes', since = 2, under = 'who', name = function(item) return DirectorKit.itemName(item) end,
+     only = { all = { { key = 'needs', is = 'any' }, { key = 'who', isnt = 'everyone in the run' } } },
+     field = { options = { 'any', 'each' }, optionLabels = { any = 'One Yes', each = 'A Yes for each' } } }))
 
 local function weaponName(value)
     if type(value) ~= 'string' then return nil end
@@ -359,7 +409,7 @@ end
 
 define({
     type = 'world.remove', v = 2, category = 'world', title = 'Remove', giveUp = 15,
-    desc = 'Takes away what the scenario made for the placed things (or groups) picked, there and then: their NPCs, cars, props, items on the ground and containers.',
+    desc = 'Takes away what the scenario made for the placed things (or groups) picked, there and then: their NPCs, vehicles, props, items on the ground and containers.',
     outputs = { 'out', 'timeout' },
     labels = { out = 'Done' },
     latent = true, yields = true,
@@ -373,7 +423,7 @@ define({
                 ctx:log('%s: this run has made nothing for it', tostring(worldId))
             elseif h.claimed then
                 -- A claimed car is the player's own now: never taken away.
-                ctx:log('%s is the player\'s car now: it stays', tostring(worldId))
+                ctx:log('%s is the player\'s vehicle now: it stays', tostring(worldId))
             else
                 made[#made + 1] = { worldId, h }
             end
@@ -398,42 +448,43 @@ define({
 
 -- (The run's car, gone or not, and how damaged it reads: DirectorNodes.runCar and carDamage, nodes.lua.)
 
-define({
-    type = 'vehicle.destroyed', v = 2, category = 'world', title = 'Car Destroyed',
+-- (Several: an outcome for each car or group, unless One for all.)
+define(DirectorNodes.eachOutcome({
+    type = 'vehicle.destroyed', v = 3, category = 'world', title = 'Vehicle Destroyed',
     once = false,   -- (the run waits here for what happens to the car: never Only Once, nodes.lua)
-    desc = 'Waits until one of the cars picked is blown up, sunk, or gone from the world.',
+    desc = 'Waits until one of the vehicles picked is blown up, sunk, or gone from the world (each with its own outcome, or all with one).',
     outputs = { 'destroyed' },
     labels = { destroyed = 'Destroyed or gone' },
     latent = true,
     upgrade = function(props) return DirectorNodes.toList(props, 'car') end,
-    props = { DirectorNodes.thingsField('car', 'vehicle', 'Cars') },
+    props = { DirectorNodes.thingsField('car', 'vehicle', 'Vehicles') },
     run = function(ctx)
-        local looks = {}
-        for _, carW in ipairs(DirectorNodes.things(ctx, 'car')) do looks[#looks + 1] = DirectorNodes.carLook(ctx, carW) end
+        local cars = DirectorNodes.carsOf(ctx, 'car')
         ctx:poll(1000, function()
-            for _, look in ipairs(looks) do
-                local _, lost = look()
+            for _, c in ipairs(cars) do
+                local _, lost = c.look()
                 if lost then
-                    Director.event(ctx.run, ctx.node.id, 'car destroyed')
-                    return 'destroyed'
+                    Director.event(ctx.run, ctx.node.id, 'vehicle destroyed')
+                    return DirectorNodes.outFor(ctx, 'destroyed', function(id) return id == c.id end)
                 end
             end
             return nil
         end)
         return nil
     end,
-})
+}, { key = 'car', pin = 'destroyed', since = 3 }))
 
-define({
-    type = 'vehicle.damaged', v = 2, category = 'world', title = 'Car Damaged',
+-- (Several: an outcome for each car or group, unless One for all.)
+define(DirectorNodes.eachOutcome({
+    type = 'vehicle.damaged', v = 3, category = 'world', title = 'Vehicle Damaged',
     once = false,   -- (the run waits here for what happens to the car: never Only Once, nodes.lua)
-    desc = 'When one of the cars picked takes more damage than set, from when this card starts. Destroyed or gone counts too.',
+    desc = 'When one of the vehicles picked takes more damage than set, from when this card starts (each with its own outcome, or all with one). Destroyed or gone counts too.',
     outputs = { 'damaged' },
     labels = { damaged = 'Damaged' },
     latent = true,
     upgrade = function(props) return DirectorNodes.toList(props, 'car') end,
     props = {
-        DirectorNodes.thingsField('car', 'vehicle', 'Cars'),
+        DirectorNodes.thingsField('car', 'vehicle', 'Vehicles'),
         { key = 'percent', kind = 'number', label = 'More than (% damage)', default = 5, min = 1, max = 100 },
     },
     run = function(ctx)
@@ -447,7 +498,7 @@ define({
                 seen[carW] = seen[carW] or made
                 if not ent then
                     -- (Not made yet: nothing to damage, it waits. Gone once seen: destroyed or gone counts.)
-                    if gone and seen[carW] then return 'damaged' end
+                    if gone and seen[carW] then return DirectorNodes.outFor(ctx, 'damaged', function(id) return id == carW end) end
                 else
                     local d = DirectorNodes.carDamage(ent)
                     if d ~= nil and base[carW] == nil then
@@ -457,8 +508,8 @@ define({
                     elseif d ~= nil then
                         if d - base[carW] > limit then reads[carW] = (reads[carW] or 0) + 1 else reads[carW] = 0 end
                         if reads[carW] >= 2 then
-                            Director.event(ctx.run, ctx.node.id, 'car damaged', nil, ('%d%%'):format(math.floor(d - base[carW])))
-                            return 'damaged'
+                            Director.event(ctx.run, ctx.node.id, 'vehicle damaged', nil, ('%d%%'):format(math.floor(d - base[carW])))
+                            return DirectorNodes.outFor(ctx, 'damaged', function(id) return id == carW end)
                         end
                     end
                 end
@@ -467,4 +518,4 @@ define({
         end)
         return nil
     end,
-})
+}, { key = 'car', pin = 'damaged', since = 3 }))

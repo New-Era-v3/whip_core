@@ -46,7 +46,7 @@ local away = false      -- an option has the screen (Move, the emote menu): the 
 local GROUPS = {
     info      = { title = 'Info',         tint = 'slate',  order = 1 },
     live      = { title = 'Dungeon NPC',  tint = 'amber',  order = 1.5 },   -- (Dungeon Mode's: server/director/live.lua)
-    liveCar   = { title = 'Dungeon car',  tint = 'amber',  order = 1.5 },
+    liveCar   = { title = 'Dungeon vehicle', tint = 'amber', order = 1.5 },
     liveProp  = { title = 'Dungeon prop', tint = 'amber',  order = 1.5 },
     mapProp   = { title = 'Map prop',     tint = 'teal',   order = 1.6 },
     pile      = { title = 'Ground item',  tint = 'violet', order = 1.6 },
@@ -168,8 +168,8 @@ local OPTIONS = {
       hint = 'Drag it and turn it with the furnisher\'s arrows and rings, from where you stand.' },
 
     -- players: what a Dungeon Master makes for them (theirs, until a restart or Remove)
-    { key = 'ply.car', group = 'make', how = 'page', page = 'car', when = aPlayer, label = 'Spawn a car for them',
-      hint = 'A temporary car beside them, unlocked, its key in their pocket. It is yours: it lasts until a restart or until you remove it.' },
+    { key = 'ply.car', group = 'make', how = 'page', page = 'car', when = aPlayer, label = 'Spawn a vehicle for them',
+      hint = 'A temporary vehicle beside them, unlocked, its key in their pocket. It is yours: it lasts until a restart or until you remove it.' },
     { key = 'ply.hunt', group = 'make', how = 'page', page = 'hunt', when = aPlayer, label = 'Send NPCs after them',
       hint = 'Armed NPCs come for them from nearby. They are yours: Remove takes them away, Calm down stops one.' },
 
@@ -229,7 +229,7 @@ local OPTIONS = {
 
     -- a Dungeon Master's car: its maker's (or a full admin's) Key settings
     { key = 'live.key', group = 'liveCar', how = 'page', page = 'carkey', when = liveCar, label = 'Key settings',
-      hint = 'Where its key is, whether it is locked, and whether only its key opens it. Its key goes when the car goes.' },
+      hint = 'Where its key is, whether it is locked, and whether only its key opens it. Its key goes when the vehicle goes.' },
 
     -- a prop made in Dungeon Mode (server/director/live.lua): its maker's, or a full admin's
     { key = 'move', group = 'liveProp', how = 'local', when = liveProp, label = 'Move',
@@ -417,7 +417,7 @@ end
 local function subLine(t, d)
     -- One made in Dungeon Mode says whose it is.
     if type(d.live) == 'table' then
-        local noun = t.kind == 'vehicle' and 'Dungeon car' or t.kind == 'object' and (d.live.weapon and 'Fixed Weapon' or 'Dungeon prop')
+        local noun = t.kind == 'vehicle' and 'Dungeon vehicle' or t.kind == 'object' and (d.live.weapon and 'Remote Control Firearm' or 'Dungeon prop')
             or 'Dungeon NPC'
         return ('%s · made by %s'):format(noun, d.live.mine and 'you' or tostring(d.live.by))
     end

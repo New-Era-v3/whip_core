@@ -41,6 +41,9 @@ local function npcsOf(ctx, worldId) return DirectorNodes.npcIds(Director.handleO
 local whereNow = DirectorNodes.whereNow
 local charsOf = DirectorNodes.peopleOf
 
+-- Each of a car card's cars, with its own look: nodes.lua.
+local carsOf = DirectorNodes.carsOf
+
 -- (The run's car, lost or not: DirectorNodes.carLook, nodes.lua. Arrived, delivered: DirectorSpots, spots.lua, as
 -- Player Arrives and Car Delivered ask them.)
 
@@ -175,7 +178,11 @@ local function goalCard(def)
         props[#props + 1] = { key = 'seconds', kind = 'duration', label = 'Time limit (seconds; empty: none)', min = 5, max = 86400 }
         def.outputs[#def.outputs + 1] = 'timeout'
         def.labels.timeout = 'Out of time'
-        def.pinWhen = NO_LIMIT
+        -- (Beside its own: one outcome for each, eachOutcome.)
+        local pw = {}
+        for k, v in pairs(def.pinWhen or {}) do pw[k] = v end
+        for k, v in pairs(NO_LIMIT) do pw[k] = v end
+        def.pinWhen = pw
     end
     def.props = props
     def.run = function(ctx)
@@ -191,82 +198,127 @@ end
 -- Go To
 -- ============================================
 
-goalCard({
-    type = 'goal.goTo', v = 1, title = 'Goal: Go To', objective = 'Go to the marked spot',
-    desc = 'Tells the players to go somewhere, marks it on their map, and goes on when they get there.',
+-- (With several places, its Get to: Individual location, an outcome for each place; Any location, the one.)
+goalCard(DirectorNodes.eachOutcome({
+    type = 'goal.goTo', v = 3, title = 'Goal: Go To', objective = 'Go to the marked spot',
+    desc = 'Tells the players to go somewhere (one of several places: each with its own outcome, or any of them with one), marks it on their map, and goes on when they get there.',
     outputs = { 'done' },
     labels = { done = 'Arrived' },
+    upgrade = function(props) return DirectorNodes.toList(props, 'at') end,
     props = {
-        { key = 'at', kind = 'world', label = 'Where (a placed thing)', required = true },
+        DirectorNodes.thingsField('at', nil, 'Where (placed things or groups)'),
         -- (A spot with a marker says how near and who: server/director/spots.lua.)
         { key = 'radius', kind = 'number', label = 'Within (metres)', default = 10, min = 1, max = 500, bySpot = 'at' },
         DirectorNodes.anyAllField('Who must get there', nil, { bySpot = 'at' }),
     },
     run = function(ctx, up)
-        local atW = ctx.node.props.at
-        local w = ctx:place(atW)
-        local at = vec(type(w) == 'table' and type(w.def) == 'table' and w.def.coords or nil)
-        if not at then
-            ctx:log('%s has no spot', tostring(atW))
-            return nil
-        end
+        local places = DirectorNodes.placesOf(ctx, 'at')
+        if #places == 0 then return nil end
         local radius = tonumber(ctx:prop('radius')) or 10
         local all = DirectorNodes.wantsAll(ctx)
         local g = up()
-        if ctx:prop('mark') ~= false then g.mark('at', at, { label = w.label, route = true }) end
-        local spot = DirectorSpots.watch(ctx, w)
+        -- Each one marked; the route only to one (one route at a time on a map).
+        if ctx:prop('mark') ~= false then
+            for i, pl in ipairs(places) do g.mark('at' .. i, pl.at, { label = pl.w.label, route = #places == 1 }) end
+        end
         ctx:poll(1000, function()
-            local ok, src = DirectorSpots.arrived(ctx, spot, at, radius, all)
+            local ok, src, wid = DirectorSpots.arrivedAny(ctx, places, radius, all)
             if not ok then return nil end
             Director.event(ctx.run, ctx.node.id, 'arrived', src)
-            return 'done', { source = src }
+            return DirectorNodes.outFor(ctx, 'done', function(id) return id == wid end), { source = src }
         end)
         return nil
     end,
-})
+}, { key = 'at', pin = 'done', since = 3,
+     field = { label = 'Get to', options = { 'any', 'each' }, optionLabels = { any = 'Any location', each = 'Individual location' } } }))
 
 -- ============================================
 -- Deliver the Car
 -- ============================================
 
-goalCard({
-    type = 'goal.deliverCar', v = 1, title = 'Goal: Deliver the Car', objective = 'Deliver the car to the marked spot',
-    desc = 'Tells the players to drive the scenario\'s car to a placed thing, and marks it. Car lost: destroyed or gone.',
+-- (Any one vehicle, to one of several drop-offs: one outcome, or one for each vehicle or for each drop-off. All vehicles:
+-- every one to a drop-off, the one outcome.)
+goalCard(DirectorNodes.eachOutcome({
+    type = 'goal.deliverCar', v = 4, title = 'Goal: Deliver the Vehicle', objective = 'Deliver the vehicle to the marked spot',
+    desc = 'Tells the players to drive the scenario\'s vehicle (any one of several, or all of them) to a drop-off (any one of several), and marks it: one outcome, or one for each vehicle or for each drop-off. Vehicle lost: destroyed or gone.',
     outputs = { 'done', 'lost' },
-    labels = { done = 'Delivered', lost = 'Car lost' },
+    labels = { done = 'Delivered', lost = 'Vehicle lost' },
+    upgrade = function(props)
+        DirectorNodes.toList(props, 'car')
+        -- (Its Deliver choice, Each one of them, is All vehicles in its Outcomes now.)
+        if props.which == 'all' then props.outcomes = 'all' end
+        props.which = nil
+        return DirectorNodes.toList(props, 'at')
+    end,
     props = {
-        { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Car', required = true },
-        { key = 'at', kind = 'world', label = 'Drop-off (a placed thing)', required = true },
+        DirectorNodes.thingsField('car', 'vehicle', 'Vehicles (or groups)'),
+        DirectorNodes.thingsField('at', nil, 'Drop-off (placed things or groups: any one of them)'),
         { key = 'radius', kind = 'number', label = 'Within (metres)', default = 8, min = 1, max = 100, bySpot = 'at' },
         { key = 'driven', kind = 'bool', label = 'Only a player in the scenario can complete this goal', default = true },
     },
-    run = function(ctx, up)
-        local carW, atW = ctx.node.props.car, ctx.node.props.at
-        local w = ctx:place(atW)
-        local at = vec(type(w) == 'table' and type(w.def) == 'table' and w.def.coords or nil)
-        if not at then
-            ctx:log('%s has no spot', tostring(atW))
-            return 'lost'
-        end
+    run = function(ctx, up, text)
+        local cars = carsOf(ctx, 'car')
+        -- (A marker's shape only: its cars are this card's. One with no spot is said: placesOf.)
+        local places = DirectorNodes.placesOf(ctx, 'at')
+        if #cars == 0 or #places == 0 then return 'lost' end
         local radius = tonumber(ctx:prop('radius')) or 8
         local driven = ctx:prop('driven') ~= false
-        local g = up()
-        if ctx:prop('mark') ~= false then g.mark('at', at, { label = w.label, route = true }) end
-        -- (A marker's shape only: its car is this card's.)
-        local spot = DirectorSpots.watch(ctx, w)
-        local look = DirectorNodes.carLook(ctx, carW)
+        -- All vehicles: every one to a drop-off (one lost is the goal lost); else the first one there.
+        local every = ctx:prop('outcomes') == 'all' and #cars > 1
+        local g = up(every and ('%s (0/%d)'):format(text, #cars) or nil)
+        if ctx:prop('mark') ~= false then
+            for i, pl in ipairs(places) do g.mark('at' .. i, pl.at, { label = pl.w.label, route = #places == 1 }) end
+        end
+        local done, gone = {}, {}
+        local shown = 0
         ctx:poll(1000, function()
-            local ent, lost = look()
-            if not ent then return lost and 'lost' or nil end
-            local ok, src = DirectorSpots.delivered(ctx, spot, ent, at, radius, driven)
-            if not ok then return nil end
-            if not src then return 'done' end
-            Director.event(ctx.run, ctx.node.id, 'delivered', src)
-            return 'done', { source = src }
+            local delivered, lost, last = 0, 0, nil
+            for i, c in ipairs(cars) do
+                if done[i] then
+                    delivered = delivered + 1
+                elseif gone[i] then
+                    lost = lost + 1
+                else
+                    local ent, isLost = c.look()
+                    if isLost then
+                        gone[i] = true
+                        lost = lost + 1
+                    elseif ent then
+                        for _, pl in ipairs(places) do
+                            local ok, src = DirectorSpots.delivered(ctx, pl.spot, ent, pl.at, radius, driven)
+                            if ok then
+                                if src then Director.event(ctx.run, ctx.node.id, 'delivered', src, type(c.w) == 'table' and c.w.label or nil) end
+                                if not every then
+                                    -- (Its outcome: the drop-off's, or the car's: whichever its Outcomes follows.)
+                                    local at, carW = pl.id, c.id
+                                    local out = DirectorNodes.outFor(ctx, 'done', {
+                                        at = function(id) return id == at end, car = function(id) return id == carW end })
+                                    return out, src and { source = src } or nil
+                                end
+                                done[i], delivered, last = true, delivered + 1, src or last
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+            if not every then
+                -- Lost when not one is left to bring.
+                return lost == #cars and 'lost' or nil
+            end
+            -- Each of them: one lost can never be brought.
+            if lost > 0 then return 'lost' end
+            if delivered ~= shown then
+                shown = delivered
+                g.say(('%s (%d/%d)'):format(text, delivered, #cars))
+            end
+            if delivered < #cars then return nil end
+            return 'done', last and { source = last } or nil
         end)
         return nil
     end,
-})
+}, { key = 'at', pin = 'done', since = 3, under = 'at', also = { key = 'car', value = 'car' }, more = { 'all' },
+     field = DirectorNodes.VEHICLE_OUTCOMES }))
 
 -- ============================================
 -- Kill Them All
@@ -327,96 +379,195 @@ goalCard({
 -- Collect
 -- ============================================
 
-goalCard({
-    type = 'goal.collect', v = 1, title = 'Goal: Collect', objective = '',
-    objectiveOf = function(ctx) return ('Collect %s'):format(itemName(ctx:prop('item'))) end,
-    desc = 'Tells the players to collect a number of one of the scenario\'s items, counted across the whole team.',
+-- Up to COLLECT_ITEMS items, each with how many: the first is `item` and `count`, the rest `item2`/`count2` on (the
+-- editor shows the ones written and Add another item: the card's `repeats`).
+local COLLECT_ITEMS = 5
+
+--- The items a Collect counts, each with how many, in order: { { item, want } }. An item named twice is one, its
+--- numbers added.
+local function collectList(ctx)
+    local out, row = {}, {}
+    for i = 1, COLLECT_ITEMS do
+        local item = ctx:prop(i == 1 and 'item' or ('item' .. i))
+        if type(item) == 'string' and item ~= '' then
+            local want = math.max(1, math.floor(tonumber(ctx:prop(i == 1 and 'count' or ('count' .. i))) or (i == 1 and 5 or 1)))
+            if row[item] then
+                out[row[item]].want = out[row[item]].want + want
+            else
+                out[#out + 1] = { item = item, want = want }
+                row[item] = #out
+            end
+        end
+    end
+    return out
+end
+
+--- Names in a sentence: "a", "a and b", "a, b and c".
+local function inWords(names)
+    if #names <= 1 then return names[1] or '' end
+    return table.concat(names, ', ', 1, #names - 1) .. ' and ' .. names[#names]
+end
+
+-- (Several kinds: All items, every one to its number and the one outcome; or Individual item, the first kind to reach its
+-- number, out of its own.)
+local COLLECT_SLOTS = {}
+for i = 1, COLLECT_ITEMS do COLLECT_SLOTS[i] = i == 1 and 'item' or ('item' .. i) end
+
+goalCard(DirectorNodes.eachOutcome({
+    type = 'goal.collect', v = 3, title = 'Goal: Collect', objective = '',
+    objectiveOf = function(ctx)
+        local names = {}
+        for _, e in ipairs(collectList(ctx)) do names[#names + 1] = itemName(e.item) end
+        if DirectorNodes.eachOn(ctx) and #names > 1 then
+            return ('Collect %s or %s'):format(table.concat(names, ', ', 1, #names - 1), names[#names])
+        end
+        return ('Collect %s'):format(inWords(names))
+    end,
+    desc = 'Tells the players to collect a number of the scenario\'s items (one or several kinds, each its own number: all of them, or any one with its own outcome), counted across the whole team, from wherever they were placed.',
     outputs = { 'done' },
     labels = { done = 'Collected' },
-    props = {
+    upgrade = function(props) return DirectorNodes.toList(props, 'at') end,
+    props = (function()
         -- (One the scenario places or gives: only those stacks count, never the player's own of it.)
-        { key = 'item', kind = 'runItem', label = 'Item (one the scenario places or gives)', required = true },
-        { key = 'count', kind = 'number', label = 'How many', default = 5, min = 1, max = 1000 },
-        { key = 'at', kind = 'world', label = 'Where to look (optional, marked as an area)' },
-        { key = 'radius', kind = 'number', label = 'Area size (metres)', default = 50, min = 5, max = 2000 },
-    },
+        local list = {
+            { key = 'item', kind = 'runItem', label = 'Item (one the scenario places or gives)', required = true },
+            { key = 'count', kind = 'number', label = 'How many', default = 5, min = 1, max = 1000 },
+        }
+        for i = 2, COLLECT_ITEMS do
+            list[#list + 1] = { key = 'item' .. i, kind = 'runItem', label = 'Item ' .. i }
+            list[#list + 1] = { key = 'count' .. i, kind = 'number', label = 'How many', default = 1, min = 1, max = 1000 }
+        end
+        list[#list + 1] = DirectorNodes.thingsField('at', nil, 'Where to look (optional: each marked as an area)', { required = false })
+        list[#list + 1] = { key = 'radius', kind = 'number', label = 'Area size (metres)', default = 50, min = 5, max = 2000 }
+        return list
+    end)(),
+    repeats = { { keys = { 'item%d', 'count%d' }, from = 2, to = COLLECT_ITEMS, min = 0, add = 'Add another item' } },
     run = function(ctx, up, text)
-        local item = ctx:prop('item')
-        local want = math.max(1, math.floor(tonumber(ctx:prop('count')) or 5))
+        local list = collectList(ctx)
+        if #list == 0 then
+            ctx:log('no item to collect')
+            return nil
+        end
+        local total = 0
+        for _, e in ipairs(list) do total = total + e.want end
         -- What each already carried does not count: only what they pick up from now.
         local base = {}
-        for _, s in ipairs(ctx:players()) do base[s] = Director.carried(s, item, ctx.run, true) end
-        local g = up(want > 1 and ('%s (0/%d)'):format(text, want) or text)
-        if ctx:prop('mark') ~= false and ctx.node.props.at then
-            local at = whereNow(ctx, ctx.node.props.at)
-            g.mark('area', at, { label = text, radius = tonumber(ctx:prop('radius')) or 50, route = false })
+        for _, s in ipairs(ctx:players()) do
+            base[s] = {}
+            for _, e in ipairs(list) do base[s][e.item] = Director.carried(s, e.item, ctx.run, true) end
+        end
+        -- Individual item: the first kind to reach its own number, no count of them all. (Its outcomes are its slots':
+        -- one item in two slots is still that one's, never the hidden one outcome.)
+        local each = DirectorNodes.eachOn(ctx)
+        local counted = total > 1 and not each
+        local g = up(counted and ('%s (0/%d)'):format(text, total) or text)
+        if ctx:prop('mark') ~= false then
+            local radius = tonumber(ctx:prop('radius')) or 50
+            for i, id in ipairs(DirectorNodes.things(ctx, 'at')) do
+                g.mark('area' .. i, whereNow(ctx, id), { label = text, radius = radius, route = false })
+            end
         end
         local shown = 0
         ctx:poll(1000, function()
-            local got = 0
-            for _, s in ipairs(ctx:players()) do
-                got = got + math.max(0, Director.carried(s, item, ctx.run, true) - (base[s] or 0))
+            -- Each item up to its own number: more of one never makes up for another.
+            local got, short = 0, false
+            for _, e in ipairs(list) do
+                local n = 0
+                for _, s in ipairs(ctx:players()) do
+                    n = n + math.max(0, Director.carried(s, e.item, ctx.run, true) - (base[s] and base[s][e.item] or 0))
+                end
+                if each and n >= e.want then
+                    Director.event(ctx.run, ctx.node.id, 'collected', nil, ('%s x%d'):format(e.item, e.want))
+                    local item = e.item
+                    return DirectorNodes.outFor(ctx, 'done', function(v) return v == item end)
+                end
+                if n < e.want then short = true end
+                got = got + math.min(n, e.want)
             end
-            got = math.min(got, want)
-            if got ~= shown and want > 1 then g.say(('%s (%d/%d)'):format(text, got, want)) end
+            if counted and got ~= shown then g.say(('%s (%d/%d)'):format(text, got, total)) end
             shown = got
-            if got < want then return nil end
-            Director.event(ctx.run, ctx.node.id, 'collected', nil, ('%s x%d'):format(item, want))
+            if short then return nil end
+            local said = {}
+            for _, e in ipairs(list) do said[#said + 1] = ('%s x%d'):format(e.item, e.want) end
+            Director.event(ctx.run, ctx.node.id, 'collected', nil, table.concat(said, ', '))
             return 'done'
         end)
         return nil
     end,
-})
+}, { slots = COLLECT_SLOTS, pin = 'done', since = 3, under = 'count' .. COLLECT_ITEMS, name = itemName,
+     field = { label = 'Collect', options = { 'any', 'each' }, optionLabels = { any = 'All items', each = 'Individual item' } } }))
 
 -- ============================================
 -- Bring Item To
 -- ============================================
 
-goalCard({
-    type = 'goal.bring', v = 1, title = 'Goal: Bring Item To', objective = 'Bring it to the marked spot',
-    desc = 'Tells the players to bring one of the scenario\'s items to a placed thing or an NPC. Done when a player gets there with it.',
+-- (Several to bring it to: an outcome for each, unless One for all.)
+goalCard(DirectorNodes.eachOutcome({
+    type = 'goal.bring', v = 3, title = 'Goal: Bring Item To', objective = 'Bring it to the marked spot',
+    desc = 'Tells the players to bring one of the scenario\'s items to a placed thing or an NPC (any one of several, each with its own outcome or all with one). Done when a player gets there with it.',
     outputs = { 'done' },
     labels = { done = 'Brought' },
+    upgrade = function(props) return DirectorNodes.toList(props, 'at') end,
     props = {
         -- (One the scenario places or gives: only those stacks count and are taken, never the player's own of it.)
         { key = 'item', kind = 'runItem', label = 'Item (one the scenario places or gives)', required = true },
         { key = 'count', kind = 'number', label = 'How many', default = 1, min = 1, max = 1000 },
-        { key = 'at', kind = 'world', label = 'To (a placed thing, or an NPC)', required = true },
+        -- Any one of them takes it (a fence in each town): the first one they get there to.
+        DirectorNodes.thingsField('at', nil, 'To (placed things, NPCs or groups)'),
         { key = 'radius', kind = 'number', label = 'Within (metres)', default = 3, min = 1, max = 50, bySpot = 'at' },
         { key = 'take', kind = 'bool', label = 'Take it off the player there', default = true },
     },
     run = function(ctx, up)
-        local run, atW = ctx.run, ctx.node.props.at
+        local run = ctx.run
         local item = ctx:prop('item')
         local want = math.max(1, math.floor(tonumber(ctx:prop('count')) or 1))
         local radius = tonumber(ctx:prop('radius')) or 3
         local take = ctx:prop('take') ~= false
-        local w = ctx:place(atW)
         local g = up()
         local mark = ctx:prop('mark') ~= false
-        -- (A marker's shape only: who carries the item is this card's. An NPC has none.)
-        local spot = DirectorSpots.watch(ctx, w)
+        -- Each place: what it is, and its marker's shape (only that: who carries the item is this card's. An NPC has none).
+        local places = {}
+        for _, id in ipairs(DirectorNodes.things(ctx, 'at')) do
+            local w = ctx:place(id)
+            places[#places + 1] = { id = id, w = w, spot = DirectorSpots.watch(ctx, w) }
+        end
+        if #places == 0 then return nil end
         -- Looked for a second at a time. Taking it off them can wait (their pockets are saved), so only the
         -- take is a call of its own, one at a time; one it misses (they dropped it that moment) answers
         -- nothing, and the looking goes on.
         local taking = false
         ctx:poll(1000, function()
             if taking then return nil end
-            local at = whereNow(ctx, atW)
-            if not at then return nil end
-            if mark then g.mark('at', at, { label = type(w) == 'table' and w.label or nil, route = true }) end
+            -- Where each is now (an NPC walks): marked there, the route only to one.
+            local now = {}
+            for i, pl in ipairs(places) do
+                now[i] = whereNow(ctx, pl.id)
+                if mark and now[i] then
+                    g.mark('at' .. i, now[i], { label = type(pl.w) == 'table' and pl.w.label or nil, route = #places == 1 })
+                end
+            end
+            --- The place they are at (its id), or nil.
+            local function there(p)
+                for i, pl in ipairs(places) do
+                    if now[i] and DirectorSpots.near(pl.spot, p, now[i], radius) then return pl.id end
+                end
+                return nil
+            end
             for _, s in ipairs(ctx:players()) do
                 local p = playerPos(s)
-                if p and DirectorSpots.near(spot, p, at, radius) and Director.carried(s, item, run, true) >= want then
+                local at = p and there(p)
+                if at and Director.carried(s, item, run, true) >= want then
+                    -- (Its outcome: the place's own, with one for each.)
+                    local out = DirectorNodes.outFor(ctx, 'done', function(id) return id == at end)
                     if not take then
                         Director.event(run, ctx.node.id, 'brought', s, item)
-                        return 'done', { source = s }
+                        return out, { source = s }
                     end
                     -- A test takes nothing (as Sell to NPC and an answer's cost): it says what it would take.
                     if run.test then
                         NotifyPlayer(s, ('Test: this would take %d× %s'):format(want, itemName(item)), 'info')
                         Director.event(run, ctx.node.id, 'brought (test)', s, item)
-                        return 'done', { source = s }
+                        return out, { source = s }
                     end
                     taking = true
                     ctx:call(function()
@@ -425,7 +576,7 @@ goalCard({
                         taking = false
                         if not ok then return nil end
                         Director.event(run, ctx.node.id, 'handed over', s, ('%s x%d'):format(item, want))
-                        return 'done', { source = s }
+                        return out, { source = s }
                     end)
                     return nil
                 end
@@ -434,78 +585,129 @@ goalCard({
         end)
         return nil
     end,
-})
+}, { key = 'at', pin = 'done', since = 3 }))
 
 -- ============================================
 -- Steal the Car
 -- ============================================
 
-goalCard({
-    type = 'goal.stealCar', v = 1, title = 'Goal: Steal the Car', objective = 'Steal the car',
-    desc = 'Tells the players to steal the scenario\'s car, and marks it. Done when one of them is in the driver\'s seat. Car lost: destroyed or gone.',
+-- (Several to steal: an outcome for each car, unless One for all.)
+goalCard(DirectorNodes.eachOutcome({
+    type = 'goal.stealCar', v = 3, title = 'Goal: Steal the Vehicle', objective = 'Steal the vehicle',
+    desc = 'Tells the players to steal one of the scenario\'s vehicles (any of those picked, each with its own outcome or all with one), and marks them. Done when one of them is in a driver\'s seat. Vehicle lost: every one destroyed or gone.',
     outputs = { 'done', 'lost' },
-    labels = { done = 'In the car', lost = 'Car lost' },
+    labels = { done = 'In the vehicle', lost = 'Vehicle lost' },
+    upgrade = function(props) return DirectorNodes.toList(props, 'car') end,
     props = {
-        { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Car', required = true },
+        DirectorNodes.thingsField('car', 'vehicle', 'Vehicles (any one of them; or groups)'),
         { key = 'driver', kind = 'bool', label = 'Only the driver\'s seat', default = true },
     },
     run = function(ctx, up)
-        local carW = ctx.node.props.car
         local driverOnly = ctx:prop('driver') ~= false
         local mark = ctx:prop('mark') ~= false
         local g = up()
-        local w = ctx:place(carW)
-        local look = DirectorNodes.carLook(ctx, carW)
+        local cars = carsOf(ctx, 'car')
+        if #cars == 0 then return nil end
+        local gone = {}   -- [i] = true once that car is lost
         ctx:poll(1000, function()
-            local ent, lost = look()
-            if not ent then return lost and 'lost' or nil end
-            if mark then g.mark('car', GetEntityCoords(ent), { label = type(w) == 'table' and w.label or 'Car', color = 3 }) end
-            local driver = GetPedInVehicleSeat(ent, -1)
-            for _, s in ipairs(ctx:players()) do
-                local ped = GetPlayerPed(s)
-                if ped and ped ~= 0 and (driver == ped or (not driverOnly and GetVehiclePedIsIn(ped, false) == ent)) then
-                    Director.event(ctx.run, ctx.node.id, 'got in', s)
-                    return 'done', { source = s }
+            local left = 0
+            for i, c in ipairs(cars) do
+                if not gone[i] then
+                    local ent, lost = c.look()
+                    if lost then
+                        gone[i] = true
+                        g.unmark('car' .. i)
+                    else
+                        left = left + 1
+                        if ent then
+                            if mark then g.mark('car' .. i, GetEntityCoords(ent), { label = type(c.w) == 'table' and c.w.label or 'Vehicle', color = 3 }) end
+                            local driver = GetPedInVehicleSeat(ent, -1)
+                            for _, s in ipairs(ctx:players()) do
+                                local ped = GetPlayerPed(s)
+                                if ped and ped ~= 0 and (driver == ped or (not driverOnly and GetVehiclePedIsIn(ped, false) == ent)) then
+                                    Director.event(ctx.run, ctx.node.id, 'got in', s)
+                                    local carW = c.id
+                                    return DirectorNodes.outFor(ctx, 'done', function(id) return id == carW end), { source = s }
+                                end
+                            end
+                        end
+                    end
                 end
             end
+            -- Lost when not one is left to steal.
+            if left == 0 then return 'lost' end
             return nil
         end)
         return nil
     end,
-})
+}, { key = 'car', pin = 'done', since = 3 }))
 
 -- ============================================
 -- Search
 -- ============================================
 
-goalCard({
-    type = 'goal.search', v = 1, title = 'Goal: Search', objective = 'Search the marked spot',
-    desc = 'Tells the players to search the scenario\'s container (Create Container first), marks it, and goes on when one of them opens it.',
+-- (One of several: an outcome for each container, unless One for all. Each one: the one.)
+goalCard(DirectorNodes.eachOutcome({
+    type = 'goal.search', v = 3, title = 'Goal: Search', objective = 'Search the marked spot',
+    desc = 'Tells the players to search the scenario\'s containers (Create Container first), marks them, and goes on when one of them is opened (each with its own outcome, or all with one), or once every one has been.',
     outputs = { 'done' },
     labels = { done = 'Opened' },
+    upgrade = function(props) return DirectorNodes.toList(props, 'container') end,
     props = {
-        { key = 'container', kind = 'world', worldKind = 'container', label = 'Container', required = true },
+        DirectorNodes.thingsField('container', 'container', 'Containers (or groups)'),
+        DirectorNodes.whichField('container', 'Done when', { optionLabels = { any = 'One of them is opened', all = 'Each one has been opened' } }),
     },
-    run = function(ctx, up)
-        local cW = ctx.node.props.container
-        local w = ctx:place(cW)
-        local g = up()
-        if ctx:prop('mark') ~= false then
-            g.mark('at', vec(type(w) == 'table' and type(w.def) == 'table' and w.def.coords or nil),
-                { label = type(w) == 'table' and w.label or nil, route = true })
+    run = function(ctx, up, text)
+        local list = DirectorNodes.things(ctx, 'container')
+        if #list == 0 then return nil end
+        local every = DirectorNodes.wantsEvery(ctx) and #list > 1
+        local mark = ctx:prop('mark') ~= false
+        local g = up(every and ('%s (0/%d)'):format(text, #list) or nil)
+        local left = {}   -- [i] = true while it is still to be opened
+        for i in ipairs(list) do left[i] = true end
+        -- Each one still to search marked; the route only while one is left.
+        local function marks()
+            if not mark then return end
+            local n = 0
+            for _ in pairs(left) do n = n + 1 end
+            for i, cW in ipairs(list) do
+                g.unmark('at' .. i)
+                local w = ctx:place(cW)
+                if left[i] then
+                    g.mark('at' .. i, vec(type(w) == 'table' and type(w.def) == 'table' and w.def.coords or nil),
+                        { label = type(w) == 'table' and w.label or nil, route = n == 1 })
+                end
+            end
         end
+        marks()
         ctx:on('container.opened', function(p)
             if type(p) ~= 'table' or not ctx:isPlayer(p.source) then return nil end
-            local h = ctx:handle(cW)
-            if type(h) ~= 'table' or h.containerId ~= p.containerId then return nil end
+            local which
+            for i, cW in ipairs(list) do
+                local h = ctx:handle(cW)
+                if type(h) == 'table' and h.containerId == p.containerId then which = i break end
+            end
+            if not which or not left[which] then return nil end
             -- The server's own word that they have it open now (any resource could fire the event).
             if not Stores.isViewer(p.source, 'container:' .. tostring(p.containerId)) then return nil end
             Director.event(ctx.run, ctx.node.id, 'searched', p.source)
+            if not every then
+                local cW = list[which]
+                return DirectorNodes.outFor(ctx, 'done', function(id) return id == cW end), { source = p.source }
+            end
+            left[which] = nil
+            local n = 0
+            for _ in pairs(left) do n = n + 1 end
+            if n > 0 then
+                g.say(('%s (%d/%d)'):format(text, #list - n, #list))
+                marks()
+                return nil
+            end
             return 'done', { source = p.source }
         end)
         return nil
     end,
-})
+}, { key = 'container', pin = 'done', only = { key = 'which', isnt = 'all' }, since = 3 }))
 
 -- ============================================
 -- Speak To

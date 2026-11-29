@@ -147,8 +147,8 @@ function carHtml(list) {
     const shown = q ? all.filter((v) => (v.model + ' ' + (v.name || '')).toLowerCase().includes(q)) : all;
     const tiles = shown.slice(0, 240).map((v) => `<button class="ov-tile" data-act="car" data-model="${e(v.model)}" title="${e(v.model)}" type="button">`
         + `<img src="${e(vehicleImageUrl(v.model))}" alt="" loading="lazy"><span>${e(v.name || v.model)}</span></button>`).join('');
-    return `<div class="dr-search-box">${ICON.search}<input class="dr-field ov-pick-search" type="text" placeholder="Search ${all.length} cars" value="${e(st.pick.query || '')}" spellcheck="false" aria-label="Search cars"></div>`
-        + `<div class="ov-tiles">${tiles || '<div class="dr-none">No car matches that</div>'}</div>`;
+    return `<div class="dr-search-box">${ICON.search}<input class="dr-field ov-pick-search" type="text" placeholder="Search ${all.length} vehicles" value="${e(st.pick.query || '')}" spellcheck="false" aria-label="Search vehicles"></div>`
+        + `<div class="ov-tiles">${tiles || '<div class="dr-none">No vehicle matches that</div>'}</div>`;
 }
 
 // Change model, Swap for a Dungeon prop: GTA's props whip has pictures of (js/picture-bounds.js), found by name, and

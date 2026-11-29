@@ -15,6 +15,7 @@
 // ========================================
 
 import { renameRef, cardUses, cardUsesAll, eachRef } from './refs.js';
+import { holds } from './when.js';
 
 export const FORMAT = 2;   // (server/director/doc.lua DirectorDoc.FORMAT: the server says which it reads, catalogue.format)
 const UNDO_LIMIT = 120;
@@ -410,6 +411,76 @@ export function breakPin(doc, nodeId, pin, side) {
 }
 
 export function removeLink(doc, id) { doc.links = doc.links.filter((l) => l.id !== id); }
+
+/** The list a card's outcomes for each follow (its type's `each`): its own key, or a second list's (`also`: Deliver the
+ *  Car's cars) while its Outcomes is that one's value. */
+export function eachKey(def, props) {
+    const e = def && def.each;
+    if (!e) return null;
+    return e.also && props && props.outcomes === e.also.value ? e.also.key : e.key;
+}
+
+/** A card with one outcome for each entry of a list (its type's `each`: server/director/nodes.lua eachOutcome) whose
+ *  list was just written: its wires follow their entries. One whose entry moved along the list moves with it; one whose
+ *  entry went goes too; down to one entry, its wire is on the card's one outcome, and from one to several, on that
+ *  entry's own. `before`: the card's props as they were (its old list in them). */
+export function followEach(doc, node, def, before) {
+    const e = def && def.each;
+    if (!e || !e.on || !node || !before) return;
+    // (A card with a second list, `also`: the one its Outcomes follows. A list it does not follow leaves the wires.)
+    const key = eachKey(def, node.props);
+    if (!Array.isArray(e.slots) && JSON.stringify(before[key]) === JSON.stringify(node.props[key])) return;
+    const was = holds(e.on, before, def.props), is = holds(e.on, node.props, def.props);
+    if (!was && !is) return;
+    // A card's numbered slots (Collect's item, item2..): each slot keeps its number, so only a slot emptied takes its
+    // wire, and going between one and several moves the first one's between the one outcome and its own.
+    if (Array.isArray(e.slots)) {
+        const set = (props, i) => { const v = props[e.slots[i - 1]]; return v !== undefined && v !== null && v !== ''; };
+        const first = (props) => { for (let i = 1; i <= e.slots.length; i++) if (set(props, i)) return i; return 0; };
+        doc.links = doc.links.filter((l) => {
+            if (l.from.node !== node.id) return true;
+            let i = 0;
+            if (was) {
+                const n = Number(String(l.from.pin).slice(e.pin.length));
+                if (l.from.pin === e.pin || !String(l.from.pin).startsWith(e.pin) || !Number.isInteger(n)) return true;
+                i = n;
+            } else {
+                if (l.from.pin !== e.pin) return true;
+                i = first(before);
+            }
+            if (!i) return true;
+            if (!set(node.props, i)) return false;
+            l.from.pin = is ? e.pin + i : e.pin;
+            return true;
+        });
+        return;
+    }
+    const asList = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : []);
+    const oldList = asList(before[key]), newList = asList(node.props[key]);
+    /** The entry an outcome of this card was for, or undefined (another outcome, or none). */
+    const entryOf = (pin) => {
+        if (!was) return pin === e.pin ? oldList[0] : undefined;
+        if (typeof pin !== 'string' || pin === e.pin || !pin.startsWith(e.pin)) return undefined;
+        const i = Number(pin.slice(e.pin.length));
+        return Number.isInteger(i) && i >= 1 ? oldList[i - 1] : undefined;
+    };
+    /** The outcome an entry's wire goes out of now: its own, the one, or null (it went). */
+    const pinNow = (entry) => {
+        const j = newList.indexOf(entry);
+        if (j < 0) return null;
+        if (!is) return e.pin;
+        return j < e.max ? e.pin + (j + 1) : null;
+    };
+    doc.links = doc.links.filter((l) => {
+        if (l.from.node !== node.id) return true;
+        const entry = entryOf(l.from.pin);
+        if (entry === undefined) return true;
+        const pin = pinNow(entry);
+        if (!pin) return false;
+        l.from.pin = pin;
+        return true;
+    });
+}
 
 /** Is anything wired to this pin? */
 export function isWired(doc, nodeId, pin, side) {

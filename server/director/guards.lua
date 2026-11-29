@@ -173,9 +173,10 @@ end
 
 -- The card
 
-define({
-    type = 'npc.spotted', v = 2, category = 'events', title = 'Guard Spots You',
-    desc = 'When a guard (an NPC whose page has Sees players on) spots one of the scenario\'s players. The player spotted is who set it off.',
+-- (Several guards: an outcome for each guard or group, unless One for all.)
+define(DirectorNodes.eachOutcome({
+    type = 'npc.spotted', v = 3, category = 'events', title = 'Guard Spots You',
+    desc = 'When a guard (an NPC whose page has Sees players on) spots one of the scenario\'s players (each guard picked with its own outcome, or all with one). The player spotted is who set it off.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'npc') end,
     props = { DirectorNodes.thingsField('npc', 'npc', 'Guards (or groups)', {
@@ -195,12 +196,15 @@ define({
         name = 'npc.spotted', once = true,
         filter = function(ctx, p)
             if type(p) ~= 'table' or not p.source or p.runId ~= ctx.run.id then return nil end
+            --- Is the guard who spotted them one made for this placed NPC?
+            local function spotter(wid)
+                for _, id in ipairs(npcsOf(ctx.run, wid)) do if id == p.npcId then return true end end
+                return false
+            end
             for _, wid in ipairs(DirectorNodes.things(ctx, 'npc')) do
-                for _, id in ipairs(npcsOf(ctx.run, wid)) do
-                    if id == p.npcId then return 'out', { source = p.source } end
-                end
+                if spotter(wid) then return DirectorNodes.outFor(ctx, 'out', spotter), { source = p.source } end
             end
             return nil
         end,
     },
-})
+}, { key = 'npc', pin = 'out', since = 3 }))

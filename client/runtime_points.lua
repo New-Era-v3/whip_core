@@ -141,7 +141,7 @@ function mount(pointId, p, ent, spot)
     else
         local c = vec(p)
         if not c then return false end
-        at = { coords = c, heading = tonumber(p.heading) }
+        at = { coords = c, heading = tonumber(p.heading), tilt = tonumber(p.tilt) }
     end
     local opts = {}
     -- (At the top the path is empty: nothing inherited.)
@@ -205,6 +205,7 @@ function mount(pointId, p, ent, spot)
         icon      = p.icon,
         reach     = p.reach,
         seeFrom   = p.seeFrom,
+        scale     = p.scale,
         focusMode = p.focusMode,
         style     = p.style,
         require   = p.requires,

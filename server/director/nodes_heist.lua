@@ -28,75 +28,141 @@ end
 
 local playerPos = DirectorKit.playerPos
 
+--- AN INTERACTION POINT'S PROMPT (a placed thing of kind 'prompt': its page's words, look and ranges), as RuntimePoints
+--- takes it: { at, label, icon, reach, seeFrom, scale } and `once` (gone once pressed, for the rest of the run). Facing
+--- the player unless set flat, when it stands as placed: its heading, leaning back by its tilt. nil when it is not one,
+--- or has no spot.
+---@return table|nil
+local function promptSpec(w)
+    if type(w) ~= 'table' or w.kind ~= 'prompt' or type(w.def) ~= 'table' then return nil end
+    local d = w.def
+    local c = vec(d.coords)
+    if not c then return nil end
+    local num = DirectorKit.num
+    local at = { coords = c }
+    if d.billboard == false then
+        at.heading = num(type(d.coords) == 'table' and d.coords.heading or nil, 0.0, -360.0, 360.0) % 360.0
+        local tilt = num(d.tilt, 0.0, -90.0, 90.0)
+        if tilt ~= 0.0 then at.tilt = tilt end
+    end
+    local text = type(d.text) == 'string' and d.text ~= '' and DirectorKit.cut(d.text, 40) or 'Use'
+    local icon = type(d.icon) == 'string' and d.icon:match('^[%w_]+$') and #d.icon <= 32 and d.icon or nil
+    return { at = at, label = text, icon = icon, reach = num(d.reach, 2.0, 0.5, 10.0),
+             seeFrom = d.see ~= nil and num(d.see, 10.0, 1.0, 100.0) or nil,
+             scale = d.size ~= nil and num(d.size, 1.0, 0.25, 4.0) or nil, once = d.once == true }
+end
+
 -- ============================================
 -- Wait for Press
 -- ============================================
 
-define({
-    type = 'point.press', v = 1, category = 'world', title = 'Wait for Press',
-    ui = { page = 'pressPreview' },   -- (its page shows the prompt as it looks: panels.js cardTry)
-    prompt = { at = 'at' },           -- (its prompt: at the spot `at` names, whatever it is: spotOf)
-    once = false,   -- (the run waits here for a player: never Only Once, nodes.lua)
-    desc = 'Puts a prompt at a placed thing (a keypad, a safe) for the scenario\'s players, and goes on when one of them presses it.',
-    outputs = { 'used', 'timeout' },
-    labels = { used = 'Pressed', timeout = 'Too late' },
-    latent = true,
-    pinWhen = DirectorFields.TIMES_OUT,
-    props = {
-        { key = 'at', kind = 'world', label = 'Where (a placed thing)', required = true },
-        { key = 'label', kind = 'text', label = 'Prompt', default = 'Use', maxLength = 40 },
-        -- The prompt's disc: one of whip's glyphs (html/js/glyphs.js); none picked, the key (E).
-        { key = 'icon', kind = 'glyph', label = 'Icon' },
-        { key = 'reach', kind = 'number', label = 'From (metres)', default = 2, min = 1, max = 5 },
-        { key = 'seconds', kind = 'duration', label = 'Gives up after (seconds; empty: never)', min = 5, max = 86400 },
-    },
-    run = function(ctx)
-        local run, node = ctx.run, ctx.node
-        local at = spotOf(ctx, node.props.at)
-        if not at then
-            ctx:log('%s has no spot for the prompt', tostring(node.props.at))
-            return nil
-        end
-        ctx:on('point.used', function(p)
-            if p.runId == run.id and p.nodeId == node.id and ctx:isPlayer(p.source) then
-                Director.event(run, node.id, 'pressed', p.source, ctx:prop('label'))
-                return 'used', { source = p.source, useId = p.useId, from = { source = p.source, useId = p.useId, world = node.props.at } }
-            end
-        end)
-        local icon = ctx:prop('icon')
-        -- (Nobody in the run yet, switched on When it's switched on: anyone may press it, and the first to joins:
-        -- main.lua Director.claim. The crew's from then, below.)
-        local audience = nil
-        if not run.open then audience = { people = ctx:players() } end
-        local pointId, why = RuntimePoints.add(CORE, {
-            at = { coords = at }, label = ctx:prop('label') or 'Use', reach = tonumber(ctx:prop('reach')) or 2,
-            icon = type(icon) == 'string' and icon ~= '' and icon or nil,
-            tag = ctx:tag(), audience = audience,
-            onUse = function(source, use)
+--- A CARD'S PROMPTS, one on each of its places (Wait for Press, Interaction Menu): put up for the run's players (anyone
+--- before there is a crew, the first to press joins: main.lua Director.claim), each the crew's as it changes, and all
+--- taken down when the card ends. `spec(i)` is place i's RuntimePoints spec (at, label, reach...: its tag, audience
+--- and onUse are added here); a press emits point.used with `place` = i. Answers drop(i), which takes one down.
+local function putPrompts(ctx, count, spec, what)
+    local run, node = ctx.run, ctx.node
+    local ids = {}
+    local function drop(i)
+        local id = ids[i]
+        if not id then return end
+        ids[i] = nil
+        Director.followCrew(run, 'point:' .. tostring(id), nil)
+        RuntimePoints.remove(CORE, id)
+    end
+    for i = 1, count do
+        local s = spec(i)
+        if s then
+            s.tag = ctx:tag()
+            if not run.open then s.audience = { people = ctx:players() } end
+            s.onUse = function(source, use)
                 if run.open then
                     local ok, cwhy = Director.claim(run, source)
                     if not ok then return false, cwhy end
                 end
-                DirectorRuntime.emit('point.used', { runId = run.id, nodeId = node.id, source = source, useId = use.useId })
-            end,
-        })
-        if not pointId then ctx:log('could not put the prompt there: %s', tostring(why)) end
-        -- The prompt is the crew's: one put in later sees it, one taken out does not.
-        local crewKey = 'point:' .. tostring(pointId)
-        if pointId then
-            Director.followCrew(run, crewKey, function(players)
-                return (RuntimePoints.update(CORE, pointId, { audience = { people = players } }))
-            end)
+                DirectorRuntime.emit('point.used', { runId = run.id, nodeId = node.id, source = source, useId = use.useId,
+                                                     path = use.path, place = i })
+            end
+            local pointId, why = RuntimePoints.add(CORE, s)
+            if pointId then
+                ids[i] = pointId
+                -- The prompt is the crew's: one put in later sees it, one taken out does not.
+                Director.followCrew(run, 'point:' .. tostring(pointId), function(players)
+                    return (RuntimePoints.update(CORE, pointId, { audience = { people = players } }))
+                end)
+            else
+                ctx:log('could not put the %s there: %s', what, tostring(why))
+            end
         end
-        ctx:onEnd(function()
-            Director.followCrew(run, crewKey, nil)
-            if pointId then RuntimePoints.remove(CORE, pointId) pointId = false end
+    end
+    ctx:onEnd(function() for i = 1, count do drop(i) end end)
+    return drop
+end
+
+-- (One of several pressed: an outcome for each, unless One for all. Each one pressed: the one.) Version 4: it presses
+-- interaction points, each with its own words, look and ranges; one saved before named spots and things, with its words
+-- on the card: doc.lua turned those into points (pressToPoints), and the words go from here.
+define(DirectorNodes.eachOutcome({
+    type = 'point.press', v = 4, category = 'world', title = 'Wait for Press',
+    once = false,   -- (the run waits here for a player: never Only Once, nodes.lua)
+    desc = 'Puts up the interaction points picked (a keypad, a safe: their words, look and ranges are on their own pages) for the scenario\'s players, and goes on when one of them presses one (each with its own outcome, or all with one), or once every one has been pressed.',
+    outputs = { 'used', 'timeout' },
+    labels = { used = 'Pressed', timeout = 'Too late' },
+    latent = true,
+    pinWhen = DirectorFields.TIMES_OUT,
+    upgrade = function(props, from)
+        DirectorNodes.toList(props, 'at')
+        if from < 4 then props.label, props.icon, props.reach = nil, nil, nil end
+        return props
+    end,
+    props = {
+        DirectorNodes.thingsField('at', 'prompt', 'Interaction points', { groups = false }),
+        -- All of them: each prompt goes as it is pressed (three switches to flip); the last press goes on.
+        DirectorNodes.whichField('at', 'Goes on when', { optionLabels = { any = 'One of them is pressed', all = 'Each one has been pressed' } }),
+        { key = 'seconds', kind = 'duration', label = 'Gives up after (seconds; empty: never)', min = 5, max = 86400 },
+    },
+    run = function(ctx)
+        local run, node = ctx.run, ctx.node
+        -- (A point set Gone once pressed stays gone for the rest of the run, whichever card puts it up next.)
+        run.promptsPressed = run.promptsPressed or {}
+        local places = {}
+        for _, id in ipairs(DirectorNodes.things(ctx, 'at')) do
+            local s = promptSpec(ctx:place(id))
+            if not s then
+                ctx:log('%s is no interaction point with a spot', tostring(id))
+            elseif s.once and run.promptsPressed[id] then
+                ctx:log('%s was pressed already, and is gone once pressed', tostring(id))
+            else
+                places[#places + 1] = { id = id, spec = s }
+            end
+        end
+        if #places == 0 then return nil end
+        local every = DirectorNodes.wantsEvery(ctx) and #places > 1
+        local pressed, left = {}, #places
+        local drop
+        ctx:on('point.used', function(p)
+            if p.runId ~= run.id or p.nodeId ~= node.id or not ctx:isPlayer(p.source) then return nil end
+            local pl = places[p.place]
+            if not pl or pressed[p.place] then return nil end
+            Director.event(run, node.id, 'pressed', p.source, pl.spec.label)
+            if pl.spec.once then run.promptsPressed[pl.id] = true end
+            -- What follows hears which one was pressed.
+            local out = { source = p.source, useId = p.useId, from = { source = p.source, useId = p.useId, world = pl.id } }
+            if not every then return DirectorNodes.outFor(ctx, 'used', function(id) return id == pl.id end), out end
+            pressed[p.place], left = true, left - 1
+            drop(p.place)
+            if left > 0 then return nil end
+            return 'used', out
         end)
+        drop = putPrompts(ctx, #places, function(i)
+            local s = places[i].spec
+            return { at = s.at, label = s.label, icon = s.icon, reach = s.reach, seeFrom = s.seeFrom, scale = s.scale }
+        end, 'prompt')
         local seconds = tonumber(ctx:prop('seconds'))
         if seconds then ctx:after(seconds * 1000, 'timeout') end
         return nil
     end,
-})
+}, { key = 'at', pin = 'used', only = { key = 'which', isnt = 'all' }, since = 3 }))
 
 -- ============================================
 -- Interaction Menu
@@ -169,9 +235,13 @@ end
 local MENU_LIFT = { npc = 0.6, vehicle = RuntimePoints.LIFT.vehicle, groundItem = RuntimePoints.LIFT.ground,
                     container = RuntimePoints.LIFT.container }
 
---- Where a menu goes, as RuntimePoints reads `at`: on what the run made, else the placed spot.
+--- Where a menu goes, as RuntimePoints reads `at`: on what the run made, else the placed spot. On an interaction point:
+--- its spot and how it stands, and its look as a second answer (its size and how far it is seen; the menu's own words
+--- and choices stay the card's).
 local function menuAt(ctx, worldId)
     local w = ctx:place(worldId)
+    local s = promptSpec(w)
+    if s then return s.at, s end
     local h = Director.handleOf(ctx.run, worldId)
     local kind = type(w) == 'table' and w.kind or nil
     if type(h) == 'table' then
@@ -189,9 +259,10 @@ local function menuAt(ctx, worldId)
 end
 
 define({
-    type = 'point.menu', v = 1, category = 'world', title = 'Interaction Menu',
+    type = 'point.menu', v = 2, category = 'world', title = 'Interaction Menu',
     once = false,   -- (the run waits here for a player: never Only Once, nodes.lua)
-    desc = 'A prompt with a menu on a placed thing, an NPC, a car or a container. Each choice is an output; choices can nest three deep.',
+    desc = 'A prompt with a menu on each placed thing, NPC, vehicle or container picked (the same menu on all of them). Each choice is an output; choices can nest three deep.',
+    upgrade = function(props) return DirectorNodes.toList(props, 'at') end,
     outputs = { 'item1', 'item2', 'item3', 'item4', 'item5', 'item6', 'item7', 'item8', 'timeout' },
     labels = { item1 = 'Choice 1', item2 = 'Choice 2', item3 = 'Choice 3', item4 = 'Choice 4', item5 = 'Choice 5',
                item6 = 'Choice 6', item7 = 'Choice 7', item8 = 'Choice 8', timeout = 'Too late' },
@@ -220,7 +291,7 @@ define({
     props = (function()
         -- `group`: the editor's head over that field and the ones after it.
         local list = {
-            { key = 'at', kind = 'world', label = 'On what', required = true, group = 'The prompt' },
+            DirectorNodes.thingsField('at', nil, 'On what (placed things or groups)', { group = 'The prompt' }),
             { key = 'label', kind = 'text', label = 'Prompt', default = 'Use', maxLength = 40 },
         }
         for i = 1, MENU_ITEMS do
@@ -235,11 +306,12 @@ define({
     end)(),
     run = function(ctx)
         local run, node = ctx.run, ctx.node
-        local at = menuAt(ctx, node.props.at)
-        if not at then
-            ctx:log('%s has no spot for the menu', tostring(node.props.at))
-            return nil
+        local places = {}
+        for _, id in ipairs(DirectorNodes.things(ctx, 'at')) do
+            local at, look = menuAt(ctx, id)
+            if at then places[#places + 1] = { id = id, at = at, look = look } else ctx:log('%s has no spot for the menu', tostring(id)) end
         end
+        if #places == 0 then return nil end
         -- The menu, built from the choices: ids c1..c8, so a press names its path ('c2/c5').
         local up = parentsOf(node.props)
         local labels, byId = {}, {}
@@ -268,37 +340,19 @@ define({
         ctx:on('point.used', function(p)
             if p.runId == run.id and p.nodeId == node.id and ctx:isPlayer(p.source) then
                 local i = byId[type(p.path) == 'string' and p.path:match('([^/]+)$') or '']
-                if not i then return nil end
+                local pl = places[p.place]
+                if not i or not pl then return nil end
                 Director.event(run, node.id, 'chose', p.source, labels[i])
-                return 'item' .. i, { source = p.source, useId = p.useId, from = { source = p.source, useId = p.useId, world = node.props.at } }
+                -- What follows hears which one it was chosen on (a talk on that NPC: talk.lua).
+                return 'item' .. i, { source = p.source, useId = p.useId, from = { source = p.source, useId = p.useId, world = pl.id } }
             end
         end)
-        -- (Nobody in the run yet: anyone's, the first to choose joins, as Wait for Press.)
-        local audience = nil
-        if not run.open then audience = { people = ctx:players() } end
-        local pointId, why = RuntimePoints.add(CORE, {
-            at = at, label = ctx:prop('label') or 'Use', reach = tonumber(ctx:prop('reach')) or 2,
-            tag = ctx:tag(), audience = audience, options = options,
-            onUse = function(source, use)
-                if run.open then
-                    local ok, cwhy = Director.claim(run, source)
-                    if not ok then return false, cwhy end
-                end
-                DirectorRuntime.emit('point.used', { runId = run.id, nodeId = node.id, source = source, useId = use.useId, path = use.path })
-            end,
-        })
-        if not pointId then ctx:log('could not put the menu there: %s', tostring(why)) end
-        -- The menu is the crew's (Wait for Press's rule).
-        local crewKey = 'point:' .. tostring(pointId)
-        if pointId then
-            Director.followCrew(run, crewKey, function(players)
-                return (RuntimePoints.update(CORE, pointId, { audience = { people = players } }))
-            end)
-        end
-        ctx:onEnd(function()
-            Director.followCrew(run, crewKey, nil)
-            if pointId then RuntimePoints.remove(CORE, pointId) pointId = false end
-        end)
+        -- The same menu on each of them (anyone's while there is no crew, the first to choose joins: putPrompts).
+        putPrompts(ctx, #places, function(i)
+            local look = places[i].look
+            return { at = places[i].at, label = ctx:prop('label') or 'Use', reach = tonumber(ctx:prop('reach')) or 2, options = options,
+                     scale = look and look.scale or nil, seeFrom = look and look.seeFrom or nil }
+        end, 'menu')
         local seconds = tonumber(ctx:prop('seconds'))
         if seconds then ctx:after(seconds * 1000, 'timeout') end
         return nil
@@ -605,79 +659,91 @@ local function rollLoot(loot, slots, log)
 end
 
 define({
-    type = 'container.create', v = 1, category = 'world', title = 'Create Container', givesItems = true, giveUp = 15,
+    type = 'container.create', v = 2, category = 'world', title = 'Create Container', givesItems = true, giveUp = 15,
     ui = { page = 'loot' },   -- (its page is its slots, each with their chances: panels.js lootEditor)
-    desc = 'Makes the container from the World tab with what it holds. Gone when the scenario ends; what players take is theirs.',
+    desc = 'Makes the containers picked from the World tab with what they hold, each rolled on its own. Gone when the scenario ends; what players take is theirs.',
     outputs = { 'made', 'failed', 'timeout' },
     latent = true, yields = true, heavy = true,
+    upgrade = function(props) return DirectorNodes.toList(props, 'container') end,
     props = {
-        { key = 'container', kind = 'world', worldKind = 'container', label = 'Container', required = true },
-        -- What its slots may hold, each with its chance, laid out on the card's page (panels.js lootEditor).
-        { key = 'loot', kind = 'loot', label = 'What it holds' },
+        DirectorNodes.thingsField('container', 'container', 'Containers (or groups)'),
+        -- What its slots may hold, each with its chance, laid out on the card's page (panels.js lootEditor); each container
+        -- rolls them for itself, a slot past its own last one left out.
+        { key = 'loot', kind = 'loot', label = 'What they hold' },
     },
     run = function(ctx)
-        local run, worldId = ctx.run, ctx.node.props.container
-        if ctx:handle(worldId) then
-            ctx:log('%s: this run already made it', tostring(worldId))
-            return 'failed'
-        end
-        local w = ctx:place(worldId)
-        local def = type(w) == 'table' and type(w.def) == 'table' and w.def or {}
-        local at = vec(def.coords)
-        if not at then
-            ctx:log('%s is not placed', tostring(worldId))
-            return 'failed'
-        end
-        local slotCount = math.max(1, math.min(100, math.floor(tonumber(def.slots) or 10)))
+        local run = ctx.run
         local loot = ctx.node.props.loot
-        local items
-        if type(loot) == 'table' and #loot > 0 then
-            -- Its slots, rolled: each as a real run's (theirs once taken, tagged only when the run's own cards look for
-            -- it), or a test's (stamped, so its end takes it back from whoever has it). A marked one with the item's own
-            -- data, as Drop Item gives it (effects.lua).
-            items = {}
-            for _, got in ipairs(rollLoot(loot, slotCount, function(t) ctx:log('%s', t) end)) do
-                local md = nil
-                if DirectorEffects.markField(run, got.item) then
-                    md = DirectorEffects.stamper(run, got.item, { dworld = worldId })(DirectorEffects.fresh(got.item))
+        -- Each one to make: placed, and not made by this run already. What it holds rolled now, for it alone: as a real
+        -- run's (theirs once taken, tagged only when the run's own cards look for it), or a test's (stamped, so its end
+        -- takes it back from whoever has it). A marked one with the item's own data, as Drop Item gives it (effects.lua).
+        local todo = {}
+        for _, worldId in ipairs(DirectorNodes.things(ctx, 'container')) do
+            local w = ctx:place(worldId)
+            local def = type(w) == 'table' and type(w.def) == 'table' and w.def or {}
+            local at = vec(def.coords)
+            if ctx:handle(worldId) then
+                ctx:log('%s: this run already made it', tostring(worldId))
+            elseif not at then
+                ctx:log('%s is not placed', tostring(worldId))
+            else
+                local slots = math.max(1, math.min(100, math.floor(tonumber(def.slots) or 10)))
+                local items
+                if type(loot) == 'table' and #loot > 0 then
+                    items = {}
+                    for _, got in ipairs(rollLoot(loot, slots, function(t) ctx:log('%s', t) end)) do
+                        local md = nil
+                        if DirectorEffects.markField(run, got.item) then
+                            md = DirectorEffects.stamper(run, got.item, { dworld = worldId })(DirectorEffects.fresh(got.item))
+                        end
+                        items[#items + 1] = { item = got.item, amount = got.amount, slot = got.slot, metadata = md }
+                    end
                 end
-                items[#items + 1] = { item = got.item, amount = got.amount, slot = got.slot, metadata = md }
+                todo[#todo + 1] = { worldId = worldId, w = w, def = def, at = at, slots = slots, items = items }
             end
         end
-        local made
+        if #todo == 0 then return 'failed' end
+        local made = {}
         ctx:call(function()
-            local c, why = Containers.create({
-                persist = false, tag = ctx:tag(), name = (type(w.label) == 'string' and w.label ~= '') and w.label or 'Container',
-                x = at.x, y = at.y, z = at.z, heading = tonumber(def.coords.heading) or 0.0,
-                slots = math.max(1, math.min(100, math.floor(tonumber(def.slots) or 10))),
-                maxWeight = math.max(1, tonumber(def.maxWeight) or 100.0),
-                prop = (type(def.prop) == 'string' and def.prop ~= '') and def.prop or false,
-                interior = def.interior == true,   -- placed inside an MLO: its prop waits for it
-                items = items, requirements = { charIds = Director.charIdsOf(run) },
-                reason = Director.reason(run),
-            }, CORE)
-            if not c then
-                ctx:log('%s could not be made: %s', tostring(worldId), tostring(why))
-                return 'failed'
+            for _, t in ipairs(todo) do
+                -- The run ended meanwhile (its end has swept): no more.
+                if run.status ~= 'running' then break end
+                local def, w = t.def, t.w
+                local c, why = Containers.create({
+                    persist = false, tag = ctx:tag(), name = (type(w.label) == 'string' and w.label ~= '') and w.label or 'Container',
+                    x = t.at.x, y = t.at.y, z = t.at.z, heading = tonumber(def.coords.heading) or 0.0,
+                    slots = t.slots, maxWeight = math.max(1, tonumber(def.maxWeight) or 100.0),
+                    prop = (type(def.prop) == 'string' and def.prop ~= '') and def.prop or false,
+                    interior = def.interior == true,   -- placed inside an MLO: its prop waits for it
+                    items = t.items, requirements = { charIds = Director.charIdsOf(run) },
+                    reason = Director.reason(run),
+                }, CORE)
+                if c then
+                    made[#made + 1] = c.containerId
+                    ctx:remember(t.worldId, { containerId = c.containerId })
+                    -- For the crew as it is: one put in later opens it, one taken out cannot (the vault's cash).
+                    local cid = c.containerId
+                    Director.followCrew(run, 'container:' .. tostring(cid), function(_, charIds)
+                        return (Containers.update(cid, { requirements = { charIds = charIds } }))
+                    end)
+                    Director.event(run, ctx.node.id, 'made', nil, w.label)
+                else
+                    ctx:log('%s could not be made: %s', tostring(t.worldId), tostring(why))
+                end
             end
-            made = c.containerId
-            ctx:remember(worldId, { containerId = c.containerId })
-            -- For the crew as it is: one put in later opens it, one taken out cannot (the vault's cash).
-            local cid = c.containerId
-            Director.followCrew(run, 'container:' .. tostring(cid), function(_, charIds)
-                return (Containers.update(cid, { requirements = { charIds = charIds } }))
-            end)
-            Director.event(run, ctx.node.id, 'made', nil, w.label)
-            return 'made'
+            -- Made, every one; Didn't Work when one was not (those made stay, for the run's end to take).
+            return #made == #todo and 'made' or 'failed'
         end, {
-            late = function() if made then Containers.delete(made) end end,
-        })        return nil
+            late = function() for _, cid in ipairs(made) do Containers.delete(cid) end end,
+        })
+        return nil
     end,
 })
 
-define({
-    type = 'container.opened', v = 2, category = 'events', title = 'Container Opened',
-    desc = 'When a player in the scenario opens one of the containers picked.',
+-- (Several: an outcome for each container, unless One for all.)
+define(DirectorNodes.eachOutcome({
+    type = 'container.opened', v = 3, category = 'events', title = 'Container Opened',
+    desc = 'When a player in the scenario opens one of the containers picked (each with its own outcome, or all with one).',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'container') end,
     props = {
@@ -687,111 +753,119 @@ define({
         name = 'container.opened', once = true,
         filter = function(ctx, p)
             if type(p) ~= 'table' or not ctx:isPlayer(p.source) then return nil end
+            --- Is this placed container the one opened?
+            local function opened(wid)
+                local h = ctx:handle(wid)
+                return type(h) == 'table' and h.containerId == p.containerId
+            end
             local mine = false
             for _, wid in ipairs(DirectorNodes.things(ctx, 'container')) do
-                local h = ctx:handle(wid)
-                if type(h) == 'table' and h.containerId == p.containerId then mine = true break end
+                if opened(wid) then mine = true break end
             end
             if not mine then return nil end
             -- The server's own word that they have it open now (any resource could fire the event).
             if not Stores.isViewer(p.source, 'container:' .. tostring(p.containerId)) then return nil end
             Director.event(ctx.run, ctx.node.id, 'opened', p.source)
-            return 'out', { source = p.source }
+            return DirectorNodes.outFor(ctx, 'out', opened), { source = p.source }
         end,
     },
-})
+}, { key = 'container', pin = 'out', since = 3 }))
 
 -- ============================================
 -- Areas
 -- ============================================
 
-define({
-    type = 'area.entered', v = 1, category = 'world', title = 'Player Arrives',
+-- (Several places: an outcome for each, unless One for all.)
+define(DirectorNodes.eachOutcome({
+    type = 'area.entered', v = 3, category = 'world', title = 'Player Arrives',
     once = false,   -- (the run waits here for a player: never Only Once, nodes.lua)
-    desc = 'Waits until a player in the scenario (or every player in it) gets within a distance of a placed thing.',
+    desc = 'Waits until a player in the scenario (or every player in it) gets within a distance of one of the placed things picked (each with its own outcome, or all with one).',
     outputs = { 'entered', 'timeout' },
     labels = { timeout = 'Too late' },
     latent = true,
     pinWhen = DirectorFields.TIMES_OUT,
+    upgrade = function(props) return DirectorNodes.toList(props, 'at') end,
     props = {
-        { key = 'at', kind = 'world', label = 'Around (a placed thing)', required = true },
+        DirectorNodes.thingsField('at', nil, 'Around (placed things or groups)'),
         { key = 'radius', kind = 'number', label = 'Within (metres)', default = 15, min = 1, max = 500, bySpot = 'at' },
         DirectorNodes.anyAllField('Who', nil, { bySpot = 'at' }),
         { key = 'seconds', kind = 'duration', label = 'Gives up after (seconds; empty: never)', min = 5, max = 86400 },
     },
     run = function(ctx)
-        local at = spotOf(ctx, ctx.node.props.at)
-        if not at then
-            ctx:log('%s has no spot', tostring(ctx.node.props.at))
-            return nil
-        end
+        -- (Each with a marker says how near and who: server/director/spots.lua. One with no spot is said, and left out.)
+        local places = DirectorNodes.placesOf(ctx, 'at')
+        if #places == 0 then return nil end
         local radius = tonumber(ctx:prop('radius')) or 15
         local all = DirectorNodes.wantsAll(ctx)
-        -- (A spot with a marker says how near and who: server/director/spots.lua.)
-        local spot = DirectorSpots.watch(ctx, ctx:place(ctx.node.props.at))
         local told = {}   -- (one who may not join is told why once)
         ctx:poll(1000, function()
-            -- Nobody in the run yet (switched on, When it's switched on): the first player to come near joins it
-            -- (main.lua Director.claim), nearest first; with a marker, its shape and its car rule (Before a run there is no
-            -- crew: All of them is One of them, as an area start reads it).
+            -- Nobody in the run yet (switched on, When it's switched on): the first player to come near any of them joins
+            -- it (main.lua Director.claim), nearest first; with a marker, its shape and its car rule (Before a run there is
+            -- no crew: All of them is One of them, as an area start reads it).
             if ctx.run.open then
                 local everyone = Director.eligibleNow()
-                local list = spot and DirectorSpots.startersIn(spot, everyone) or Director.playersNear(at, radius, everyone)
-                for _, e in ipairs(list) do
-                    local ok, why = Director.claim(ctx.run, e.src)
-                    if ok then
-                        Director.event(ctx.run, ctx.node.id, 'arrived', e.src)
-                        return 'entered', { source = e.src }
-                    end
-                    if not told[e.src] then
-                        told[e.src] = true
-                        NotifyPlayer(e.src, why or 'You cannot do this now', 'info')
+                for _, pl in ipairs(places) do
+                    local list = pl.spot and DirectorSpots.startersIn(pl.spot, everyone) or Director.playersNear(pl.at, radius, everyone)
+                    for _, e in ipairs(list) do
+                        local ok, why = Director.claim(ctx.run, e.src)
+                        if ok then
+                            Director.event(ctx.run, ctx.node.id, 'arrived', e.src, pl.w.label)
+                            return DirectorNodes.outFor(ctx, 'entered', function(id) return id == pl.id end), { source = e.src }
+                        end
+                        if not told[e.src] then
+                            told[e.src] = true
+                            NotifyPlayer(e.src, why or 'You cannot do this now', 'info')
+                        end
                     end
                 end
                 return nil
             end
-            local ok, src = DirectorSpots.arrived(ctx, spot, at, radius, all)
+            local ok, src, wid = DirectorSpots.arrivedAny(ctx, places, radius, all)
             if not ok then return nil end
             Director.event(ctx.run, ctx.node.id, 'arrived', src)
-            return 'entered', { source = src }
+            return DirectorNodes.outFor(ctx, 'entered', function(id) return id == wid end), { source = src }
         end)
         local seconds = tonumber(ctx:prop('seconds'))
         if seconds then ctx:after(seconds * 1000, 'timeout') end
         return nil
     end,
-})
+}, { key = 'at', pin = 'entered', since = 3 }))
 
 define({
-    type = 'area.left', v = 1, category = 'world', title = 'Player Leaves',
+    type = 'area.left', v = 2, category = 'world', title = 'Player Leaves',
     once = false,   -- (the run waits here for a player: never Only Once, nodes.lua)
-    desc = 'When a player who was near a placed thing goes further than the distance (or every player has).',
+    desc = 'When a player who was near the placed things picked goes further than the distance from all of them (or every player has).',
     outputs = { 'left', 'timeout' },
     labels = { timeout = 'Too late' },
     latent = true,
     pinWhen = DirectorFields.TIMES_OUT,
+    upgrade = function(props) return DirectorNodes.toList(props, 'at') end,
     props = {
-        { key = 'at', kind = 'world', label = 'Around (a placed thing)', required = true },
+        DirectorNodes.thingsField('at', nil, 'Around (placed things or groups)'),
         { key = 'radius', kind = 'number', label = 'Within (metres)', default = 25, min = 1, max = 500, bySpot = 'at' },
         DirectorNodes.anyAllField('Who'),
         { key = 'seconds', kind = 'duration', label = 'Gives up after (seconds; empty: never)', min = 5, max = 86400 },
     },
     run = function(ctx)
-        local at = spotOf(ctx, ctx.node.props.at)
-        if not at then
-            ctx:log('%s has no spot', tostring(ctx.node.props.at))
-            return nil
-        end
+        -- (A marker's shape: out of it is gone. Who is still this card's.)
+        local places = DirectorNodes.placesOf(ctx, 'at')
+        if #places == 0 then return nil end
         local radius = tonumber(ctx:prop('radius')) or 25
         local all = DirectorNodes.wantsAll(ctx)
-        -- (A marker's shape: out of it is gone. Who is still this card's.)
-        local spot = DirectorSpots.watch(ctx, ctx:place(ctx.node.props.at))
+        -- Near one of them is in; gone from all of them (a compound of several areas) is out.
+        local function inside(p)
+            for _, pl in ipairs(places) do
+                if DirectorSpots.near(pl.spot, p, pl.at, radius) then return true end
+            end
+            return false
+        end
         local wasIn = {}
         local function look()
             local outside, last, seen = 0, nil, 0
             for _, s in ipairs(ctx:players()) do
                 local p = playerPos(s)
                 if p then
-                    if DirectorSpots.near(spot, p, at, radius) then
+                    if inside(p) then
                         wasIn[s] = true
                     elseif wasIn[s] then
                         outside = outside + 1

@@ -82,7 +82,7 @@ local PACE   = { key = 'pace', kind = 'select', look = 'seg', label = 'Pace', op
 S.SEAT_N = { ['driver'] = -1, ['front passenger'] = 0, ['back left'] = 1, ['back right'] = 2, ['any free seat'] = -2 }
 local SEAT   = { key = 'seat', kind = 'select', label = 'Seat', options = { 'driver', 'front passenger', 'back left', 'back right', 'any free seat' },
                  default = 'driver' }
-local CAR    = { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Car', required = true }
+local CAR    = { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Vehicle', required = true }
 
 -- GTA driving-style flags: normal stops for cars and lights, careful also slows round people, rushed swerves through
 -- traffic and runs the lights.
@@ -116,7 +116,7 @@ S.GROUPS = {
     { key = 'look',  title = 'Look and aim' },
     { key = 'fight', title = 'Fight' },
     { key = 'act',   title = 'Act' },
-    { key = 'car',   title = 'Car' },
+    { key = 'car',   title = 'Vehicle' },
     { key = 'body',  title = 'Body' },
     { key = 'wait',  title = 'Wait' },
 }
@@ -242,19 +242,19 @@ T('speech', { label = 'GTA Speech', group = 'act', kinds = NPC, timing = 'instan
 
 -- ---- Car (an NPC's) ----
 T('getIn', { label = 'Get In', group = 'car', kinds = NPC, timing = 'until', giveUp = 20, moves = true, endsRide = true,
-    seatsIn = 'car', standingSkip = 'getting in a car needs a car a run makes',
+    seatsIn = 'car', standingSkip = 'getting in a vehicle needs a vehicle a run makes',
     fields = { CAR, SEAT } })
 T('getOut', { label = 'Get Out', group = 'car', kinds = NPC, timing = 'until', giveUp = 10, moves = true, endsRide = true,
     fields = {} })
 T('warpIn', { label = 'Sit In (at once)', group = 'car', kinds = NPC, timing = 'instant', moves = true, endsRide = true,
-    seatsIn = 'car', standingSkip = 'sitting in a car needs a car a run makes',
+    seatsIn = 'car', standingSkip = 'sitting in a vehicle needs a vehicle a run makes',
     fields = { CAR, SEAT } })
 T('driveTo', { label = 'Drive To', group = 'car', kinds = NPC, timing = 'either', next = 'done', sec = 30, giveUp = 120, moves = true,
     doneText = 'When it gets there',
     fields = { point('To'), kmh(60), STYLE } })
 T('cruise', { label = 'Cruise Around', group = 'car', kinds = NPC, timing = 'timed', sec = 30, startSec = 0, lasting = true, moves = true,
     fields = { kmh(50), STYLE } })
-T('followCar', { label = 'Follow in a Car', group = 'car', kinds = NPC, timing = 'timed', sec = 30, startSec = 0, lasting = true, moves = true,
+T('followCar', { label = 'Follow in a Vehicle', group = 'car', kinds = NPC, timing = 'timed', sec = 30, startSec = 0, lasting = true, moves = true,
     fields = { WHO, kmh(80) } })
 
 -- ---- Car (the car's own) ----

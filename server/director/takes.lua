@@ -304,7 +304,7 @@ SecureEvent('whip_core:server:takeSave', {
         return answer(done.id, done.ms, nil)
     end
     if not DirectorStore.get(key) then return answer(nil, nil, 'that scenario is not saved yet: Save it first') end
-    if not tostring(model):match('^[%w_]+$') then return answer(nil, nil, 'that is not a car model') end
+    if not tostring(model):match('^[%w_]+$') then return answer(nil, nil, 'that is not a vehicle model') end
     local samples = TakeTrack.unpack(packed)
     local ok, why = TakeTrack.check(samples, MAX_KEYS)
     if not ok then return answer(nil, nil, 'the driving event is broken: ' .. tostring(why)) end

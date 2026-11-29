@@ -73,7 +73,8 @@
 --                                        -- it there): `lift` above it by kind, riding the kinds in `rides`, else at
 --                                        -- the spot; `menu`, its choices are a menu (the Interaction Menu's rules)
 --     haggle   = { key, toPlayer, unit }, -- a Haggle can agree its `key` (money, or a count): nodes_talk.lua
---     pinName  = fn(props, pin) -> text, -- how Check names an outcome in a message (an answer's text)
+--     pinName  = fn(props, pin, world) -> text, -- how Check names an outcome in a message (an answer's text; world:
+--                                        -- the placed things by id, for a name)
 --     together = true,                   -- all its outcomes go at once (Do in Order): Check's dead ends
 --     goesOn   = 'out',                  -- this outcome goes at once while it still waits (Start Tasks'
 --                                        -- ctx:emit): Check's dead ends
@@ -258,6 +259,266 @@ function DirectorNodes.toList(props, key)
     return props
 end
 
+--- A card's "any of them or all of them" for its field `of` of several placed things (Go To's places, Search's
+--- containers, Wait for Press's prompts): its `which` field, never a card's own `who` (the players). Shown only while
+--- the field names more than one (a group counts); with one, any and all are the same.
+function DirectorNodes.whichField(of, label, extra)
+    local f = { key = 'which', kind = 'select', label = label or 'With more than one', options = DirectorNodes.ANY_ALL,
+                default = 'any', optionLabels = { any = 'Any one of them', all = 'All of them' }, when = { key = of, many = true } }
+    for k, v in pairs(extra or {}) do f[k] = v end
+    return f
+end
+function DirectorNodes.wantsEvery(ctx) return ctx:prop('which') == 'all' end
+
+-- ---- one outcome for each of them ----
+--
+-- A card of several placed things that goes on because of ONE of them (Go To's place reached, NPC Killed's NPC, Car
+-- Entered's car) can go on by an outcome of that one's own: multiple choice, "spot 2 leads here, spot 3 there". Its
+-- outcome `pin` becomes pin1..pinN, one for each entry of its field (a placed thing, or a group as one: any of the
+-- group), while its Outcomes field says One for each (the default) and the field has two entries or more; One for
+-- all, or one entry, it is the one `pin` as before (so a card saved with one thing keeps its wires). The editor names
+-- each by its entry (html/js/director/canvas.js), Check too (pinName); a run goes out of the one the thing that did it
+-- is in (DirectorNodes.outFor).
+
+DirectorNodes.EACH_MAX = 8   -- outcomes one card has for its entries: more goes in a group, or One for all
+
+--- The opposite of a when (eachOutcome's: its `only`, and "there is a choice").
+local function notWhen(c)
+    local function each(list)
+        local out = {}
+        for i, x in ipairs(list) do out[i] = notWhen(x) end
+        return out
+    end
+    if c.all then return { any = each(c.all) } end
+    if c.any then return { all = each(c.any) } end
+    if c.is ~= nil then return { key = c.key, isnt = c.is } end
+    if c.isnt ~= nil then return { key = c.key, is = c.isnt } end
+    if c.set ~= nil then return { key = c.key, set = not c.set } end
+    if c.atLeast ~= nil then return { key = c.key, under = c.atLeast } end
+    if c.under ~= nil then return { key = c.key, atLeast = c.under } end
+    error('eachOutcome: a when it cannot turn round')
+end
+
+--- Give a card (its definition, before define) one outcome for each of its entries in place of `o.pin`. The entries:
+--- `o.key`, a list field's (placed things or groups, up to EACH_MAX; their order is their outcomes'), or `o.slots`, a
+--- card's numbered fields (Collect's item, item2..: each slot its own outcome, set or not). `o.only`: a when without
+--- which it is always the one pin (Search's All of them, where the last one opened is no choice). `o.since`: the card's
+--- v that brought it, so one saved before keeps One for all (its wires are on the one pin), its own upgrade first.
+--- `o.field`: the card's own words for its Outcomes field (label, options' order, optionLabels: Go To's Get to).
+--- `o.under`: the field it sits under (else `only`'s, else the list's). `o.name(entry)`: an entry as Check names it (a
+--- slot's item). `o.also`: { key, value }, a second list the outcomes may follow instead, picked as the Outcomes field's
+--- third value (Deliver the Vehicle: one per drop-off, or one per vehicle); the numbered outcomes are then that list's
+--- entries. `o.more`: further values of the Outcomes field, each of them the one outcome, for the card to read itself
+--- (Deliver the Vehicle's All vehicles); their words go in `o.field`. Answers the definition.
+function DirectorNodes.eachOutcome(def, o)
+    local key, slots, pin, only, since, also = o.key, o.slots, o.pin, o.only, o.since, o.also
+    local more = o.more or {}
+    assert((key == nil) ~= (slots == nil), def.type .. ': eachOutcome takes a key or slots')
+    assert(not also or (key and type(also.key) == 'string' and type(also.value) == 'string' and also.value ~= 'each'
+        and also.value ~= 'any'), def.type .. ': eachOutcome also is { key, value } beside a list key')
+    for _, v in ipairs(more) do
+        assert(type(v) == 'string' and v ~= 'each' and v ~= 'any' and not (also and v == also.value),
+            def.type .. ': eachOutcome more is values of its own')
+    end
+    local max = slots and #slots or DirectorNodes.EACH_MAX
+    assert(math.type(since) == 'integer' and math.type(def.v) == 'integer' and since <= def.v,
+        def.type .. ': eachOutcome needs since, a version the card has reached')
+    local ownUp = def.upgrade
+    def.upgrade = function(props, from)
+        if ownUp then props = ownUp(props, from) or props end
+        if from < since and props.outcomes == nil then props.outcomes = 'any' end
+        return props
+    end
+    -- There is a choice (two entries or more), and entry i is there.
+    local many, has
+    if slots then
+        local pairsSet = {}
+        for i = 1, #slots - 1 do
+            for j = i + 1, #slots do
+                pairsSet[#pairsSet + 1] = { all = { { key = slots[i], set = true }, { key = slots[j], set = true } } }
+            end
+        end
+        many = { any = pairsSet }
+        has = function(i) return { key = slots[i], set = true } end
+    else
+        many = { key = key, atLeast = 2 }
+        has = function(i) return { key = key, atLeast = i } end
+    end
+    local on, off, onEach, onAlso
+    local pw = {}
+    for k, v in pairs(def.pinWhen or {}) do pw[k] = v end   -- (a copy: a card's own may be a table others share)
+    if also then
+        -- Two lists: the numbered outcomes are the list the Outcomes field picks ('each': `key`'s, also.value: the other's).
+        local function axis(value, list, i)
+            local c = { all = { { key = 'outcomes', is = value }, { key = list, atLeast = 2 } } }
+            if i then c.all[#c.all + 1] = { key = list, atLeast = i } end
+            if only then c.all[#c.all + 1] = only end
+            return c
+        end
+        onEach, onAlso = axis('each', key), axis(also.value, also.key)
+        on = { any = { onEach, onAlso } }
+        off = { all = { notWhen(onEach), notWhen(onAlso) } }
+        for i = 1, max do pw[pin .. i] = { any = { axis('each', key, i), axis(also.value, also.key, i) } } end
+    else
+        -- ('each' (or left at its default): one for each; any other value, One for all's or one of `more`, the one.)
+        on = { all = { { key = 'outcomes', is = 'each' }, many } }
+        off = { any = { { key = 'outcomes', isnt = 'each' }, notWhen(many) } }
+        if only then
+            on.all[#on.all + 1] = only
+            off.any[#off.any + 1] = notWhen(only)
+        end
+        for i = 1, max do
+            local c = { all = { { key = 'outcomes', is = 'each' }, many, has(i) } }
+            if only then c.all[#c.all + 1] = only end
+            pw[pin .. i] = c
+        end
+    end
+    pw[pin] = off
+    def.pinWhen = pw
+    def.each = { key = key, slots = slots, pin = pin, max = max, on = on,
+                 also = also and { key = also.key, value = also.value, on = onAlso } or nil }
+    -- Its outcomes: `pin`, then one for each.
+    local outs = {}
+    for _, out in ipairs(def.outputs) do
+        outs[#outs + 1] = out
+        if out == pin then for i = 1, max do outs[#outs + 1] = pin .. i end end
+    end
+    def.outputs = outs
+    -- Its Outcomes field, two keys (more with `also` and `more`): under the field it is for (or under `only`'s, which
+    -- hides it: a choice below never takes away one above), asked only while there is a choice to make.
+    local shown = many
+    if also then shown = { any = { { key = key, atLeast = 2 }, { key = also.key, atLeast = 2 } } } end
+    local field = { key = 'outcomes', kind = 'select', label = 'Outcomes', options = { 'any', 'each' }, default = 'each',
+                    optionLabels = { any = 'One for all', each = 'One for each' }, look = 'seg',
+                    when = only and { all = { shown, only } } or shown }
+    if also then field.options[#field.options + 1] = also.value end
+    for _, v in ipairs(more) do field.options[#field.options + 1] = v end
+    -- (Its own words only: its key, values and when stay, so outFor and the wires read every card alike.)
+    local words = type(o.field) == 'table' and o.field or {}
+    if type(words.label) == 'string' then field.label = words.label end
+    if type(words.options) == 'table' then
+        local set, own = {}, {}
+        for _, v in ipairs(words.options) do set[v] = true end
+        for _, v in ipairs(field.options) do own[v] = true end
+        local same = #words.options == #field.options
+        for v in pairs(own) do same = same and set[v] == true end
+        assert(same, def.type .. ': its Outcomes options are its own values, in any order')
+        field.options = words.options
+    end
+    if type(words.optionLabels) == 'table' then field.optionLabels = words.optionLabels end
+    local under = o.under or key or slots[#slots]
+    if not o.under and only and only.key then
+        for _, f in ipairs(def.props or {}) do if f.key == only.key then under = only.key end end
+    end
+    local props, placed = {}, false
+    for _, f in ipairs(def.props or {}) do
+        props[#props + 1] = f
+        if f.key == under then props[#props + 1] = field; placed = true end
+    end
+    assert(placed, def.type .. ': eachOutcome has no field ' .. tostring(under) .. ' to go under')
+    def.props = props
+    -- Check: one for each of a list, a handful at most; each named by its entry. (With `also`, of the list picked.)
+    local function listKey(p)
+        if also and p.outcomes == also.value then return also.key end
+        return key
+    end
+    local ownCheck, ownName = def.check, def.pinName
+    def.check = function(p, doc, ...)
+        local list = key and p[listKey(p)]
+        if type(list) == 'table' and #list > max and DirectorFields.holds(on, p, def.props) then
+            return ('One for each takes %d at most: put some in a group, or pick One for all'):format(max)
+        end
+        if ownCheck then return ownCheck(p, doc, ...) end
+        return nil
+    end
+    def.pinName = function(p, out, world)
+        local num = type(out) == 'string' and out:sub(1, #pin) == pin and tonumber(out:sub(#pin + 1)) or nil
+        local i = num and math.tointeger(num)
+        if i then
+            local entry
+            local lk = not slots and listKey(p) or nil
+            if slots then entry = slots[i] and p[slots[i]] else entry = type(p[lk]) == 'table' and p[lk][i] or nil end
+            local g = not slots and DirectorNodes.groupName(entry)
+            if g then return ('the outcome for the group "%s"'):format(g) end
+            local label = entry
+            if slots and o.name and entry ~= nil then
+                label = o.name(entry)
+            elseif not slots then
+                local w = type(world) == 'table' and entry and world[entry]
+                label = type(w) == 'table' and type(w.label) == 'string' and w.label ~= '' and w.label or entry
+            end
+            return ('the outcome for "%s"'):format(tostring(label or ('number ' .. i)))
+        end
+        if ownName then return ownName(p, out, world) end
+        return nil
+    end
+    return def
+end
+
+--- The vehicle cards' Outcomes (Deliver the Vehicle, Vehicle Delivered: eachOutcome with also = their vehicles and
+--- more = { 'all' }), in this order.
+DirectorNodes.VEHICLE_OUTCOMES = {
+    options = { 'any', 'all', 'car', 'each' },
+    optionLabels = { any = 'Any vehicle', all = 'All vehicles', car = 'One per vehicle', each = 'One per drop-off' },
+}
+
+--- Is a card of one outcome for each (eachOutcome) set to One for each now, with a choice to make?
+function DirectorNodes.eachOn(ctx)
+    local def = ctx.node.def
+    local e = def and def.each
+    return e ~= nil and DirectorFields.holds(e.on, ctx.node.props, def.props)
+end
+
+--- The outcome a card of one outcome for each (eachOutcome) goes out of, for what did it: `pin` and the number of its
+--- entry, else `pin` alone (One for all, one entry, none matched). `test(x)`: is this the one; x is a placed thing's
+--- id (a list's entry, or a member of its group), or a slot's value (Collect's item). A card with a second list
+--- (`also`) gives a test for each, by its field's key ({ at = fn, car = fn }): the list its Outcomes picked is asked.
+function DirectorNodes.outFor(ctx, pin, test)
+    local def = ctx.node.def
+    local e = def and def.each
+    if not e or e.pin ~= pin or not DirectorFields.holds(e.on, ctx.node.props, def.props) then return pin end
+    if e.slots then
+        for i, k in ipairs(e.slots) do
+            local v = ctx.node.props[k]
+            if v ~= nil and v ~= '' and test(v) then return pin .. i end
+        end
+        return pin
+    end
+    local key = e.key
+    if e.also and DirectorFields.holds(e.also.on, ctx.node.props, def.props) then key = e.also.key end
+    if type(test) == 'table' then test = test[key] end
+    if type(test) ~= 'function' then return pin end
+    local list = ctx.node.props[key]
+    if type(list) ~= 'table' then return pin end
+    local world = ctx.run and ctx.run.graph and ctx.run.graph.world or {}
+    local f = def._fields and def._fields[key]
+    for i, entry in ipairs(list) do
+        if i > e.max then break end
+        for _, id in ipairs(DirectorNodes.expandThings(world, { entry }, f and f.worldKind or nil)) do
+            if test(id) then return pin .. i end
+        end
+    end
+    return pin
+end
+
+--- THE PLACES A CARD WAITS AT: the placed things its field `key` names (groups as their members), each with where it
+--- was placed and its spot's marker rules (DirectorSpots.watch: drawn while the card waits, when shown). One with no
+--- spot is left out, and said. A card that puts its spot's rules to use asks here, once, as it starts.
+---@return table[] { { id, w, at, spot } }
+function DirectorNodes.placesOf(ctx, key)
+    local out = {}
+    for _, id in ipairs(DirectorNodes.things(ctx, key)) do
+        local w = ctx:place(id)
+        local at = DirectorKit.vec3(type(w) == 'table' and type(w.def) == 'table' and w.def.coords or nil)
+        if at then
+            out[#out + 1] = { id = id, w = w, at = at, spot = DirectorSpots.watch(ctx, w) }
+        else
+            ctx:log('%s has no spot', tostring(id))
+        end
+    end
+    return out
+end
+
 --- THE NPCs A HANDLE HOLDS (what a card made for a placed thing, or the standing one): every one of its group, or the
 --- one; {} for none. Every card asks here, never h.group or h.npcId by hand. (The list itself: read it, never change it.)
 ---@return integer[]
@@ -384,6 +645,16 @@ function DirectorNodes.carLook(ctx, worldId)
         wreckedFor = 0
         return ent, false
     end
+end
+
+--- Each of a car card's cars (its field `key`, groups as their members), with its own look (carLook, above: it counts
+--- that car's wrecked looks) and what it is: { { id, w, look } }. One per card activation, as carLook.
+function DirectorNodes.carsOf(ctx, key)
+    local out = {}
+    for _, id in ipairs(DirectorNodes.things(ctx, key)) do
+        out[#out + 1] = { id = id, w = ctx:place(id), look = DirectorNodes.carLook(ctx, id) }
+    end
+    return out
 end
 
 --- How damaged a car reads, 0 (new) to 100 (wrecked): the worse of its body and its engine. nil while no player's game
@@ -677,7 +948,8 @@ function DirectorNodes.wire()
                          hint = f.hint, unit = f.unit, lines = f.lines, group = f.group, of = f.of, bySpot = f.bySpot,
                          -- (Shown only while its `when` holds: html/js/director/when.js. A list another resource's
                          -- button fills: cards_api.lua. Its own widget on the page: its ui, panels.js FIELD_UI.)
-                         when = f.when, button = f.button, add = f.add, ui = f.ui }
+                         when = f.when, button = f.button, add = f.add, ui = f.ui,
+                         look = f.look == 'seg' and 'seg' or nil }   -- (a choice drawn as keys: panels.js fieldHtml)
         end
         local owner = Cards:ownerOf(t) or CORE
         out[#out + 1] = { type = t, v = d.v, category = d.category, title = d.title, desc = d.desc, labels = d.labels,
@@ -687,6 +959,10 @@ function DirectorNodes.wire()
                           -- (A Fail Condition: wired to nothing, it watches the whole run: nodes_conditions.lua.)
                           condition = d.condition == true or nil,
                           pinWhen = d.pinWhen, repeats = d.repeats, talks = d.talks == true or nil,
+                          -- (One outcome for each of a field's entries: eachOutcome. Its outcomes are named by them, and
+                          -- `on` says when they are there, so the editor's wires follow their entries: doc.js followEach.)
+                          each = d.each and { key = d.each.key, slots = d.each.slots, pin = d.each.pin, max = d.each.max,
+                                              on = d.each.on, also = d.each.also } or nil,
                           givesItems = d.givesItems == true or nil,
                           -- (How the editor draws it: its face, width and page extras; outcomes called by a field;
                           -- the prompt it puts up, for the world builder; what a Haggle can agree of it.)

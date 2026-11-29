@@ -172,7 +172,14 @@ local function readAt(at)
             if not finite(at.heading) then return false, 'at.heading must be a number' end
             h = at.heading % 360.0
         end
-        return { x = x, y = y, z = z, heading = h }
+        -- A sign's lean back (degrees, -90 to 90: 90 lies face up on a table); only a sign has one.
+        local tilt
+        if at.tilt ~= nil and at.tilt ~= false then
+            if not finite(at.tilt) then return false, 'at.tilt must be a number (degrees)' end
+            if h == nil then return false, 'at.tilt leans a sign back: give at.heading too' end
+            tilt = math.max(-90.0, math.min(90.0, at.tilt + 0.0))
+        end
+        return { x = x, y = y, z = z, heading = h, tilt = tilt }
     end
     return false, AT_HELP
 end
@@ -350,11 +357,14 @@ local function readDef(def, warn)
     -- checked as any other — a hold is a way of asking, not a check). false clears it.
     local holdMs = nil
     if def.holdMs ~= nil and def.holdMs ~= false then holdMs = InteractSpec.number(def.holdMs, 'holdMs', 0, 10000, warn) end
+    -- Its size (AddAction's `scale`: 1 is a prompt's own). false clears it (UpdatePoint).
+    local scale = nil
+    if def.scale ~= nil and def.scale ~= false then scale = InteractSpec.number(def.scale, 'scale', 0.25, 4, warn) end
     local out = {
         label = Sanitize.string(def.label or '', 80, ''), icon = icon, reach = reach, seeFrom = seeFrom,
         focusMode = def.focusMode or nil, requires = requires, options = options,
         audience = audience or 'everyone', enabled = def.enabled ~= false, onUse = def.onUse,
-        talk = def.talk == true, quietFor = quietFor, style = style, holdMs = holdMs,
+        talk = def.talk == true, quietFor = quietFor, style = style, holdMs = holdMs, scale = scale,
     }
     -- An option that reaches further than the point (or the default) widens the prompt to it; each nearer option
     -- is then held to its own on the player's game (client/runtime_points.lua) and here (useRuntimePoint).
@@ -424,10 +434,11 @@ end
 --- Where a point is, as a game is sent it: its spot, the entity it rides, or the pile or container it
 --- is over (each game finds those itself, by their prompts).
 local function wirePlace(rec, w)
-    w.x, w.y, w.z, w.heading = rec.x, rec.y, rec.z, rec.heading
+    w.x, w.y, w.z, w.heading, w.tilt = rec.x, rec.y, rec.z, rec.heading, rec.tilt
     w.netId = rec.netId or (rec.vehicleId and vehicleNetId(rec.vehicleId)) or nil
     w.vehicle, w.ground, w.container = rec.vehicleId, rec.groundId, rec.containerId
     w.offset, w.bone = rec.offset, rec.bone
+    w.scale = rec.scale
     return w
 end
 

@@ -883,6 +883,16 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
 .fz-cluster-pic.fz-noimg .fz-cluster-img { display: none; }
 .fz-cluster-pic.fz-noimg .fz-cluster-fallback { display: block; }
 
+/* A group shown by one of its own's face (its `face`: the NPCs' People and Story Mode Characters): a square, the head
+   and shoulders as the selection's picture shows one (fitPicture's head). */
+.fz-cluster-face {
+    width: 44px;
+    max-width: 100%;
+    height: 44px;
+    border-radius: 6px;
+}
+.fz-cluster-face .fz-cluster-fallback { width: 16px; height: 16px; color: rgba(255, 255, 255, 0.75); }
+
 /* Two lines at most ("Story Mode Characters", "Lore characters" beside it on the NPCs' four). */
 .fz-cluster-label {
     font-size: 10.7px;

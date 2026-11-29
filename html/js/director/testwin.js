@@ -325,7 +325,7 @@ function shutOff() {
 const cardOf = (id) => win.view.doc.nodes.find((n) => n.id === id) || null;
 const defOf = (n) => (n ? win.view.cards.get(n.type) : null);
 const titleOf = (id) => { const n = cardOf(id); const d = defOf(n); return d ? d.title : (n ? n.type : id); };
-const outName = (id, pin) => { const n = cardOf(id); return pinLabel(n, defOf(n), pin) || 'Out'; };
+const outName = (id, pin) => { const n = cardOf(id); return pinLabel(n, defOf(n), pin, win.view.doc) || 'Out'; };
 const over = () => !!win.ended || (!!win.status && win.status !== 'running');
 
 /** The cards the run has played (the steps that stand), each with the outcomes it took. */

@@ -160,10 +160,10 @@ local function current(run) return R ~= nil and R.run == run end
 --- `driver`: a rider may have the driver's seat (another car's, beside a recording); else it is the player's.
 local function makeCopy(model, x, y, z, heading, riders, driver)
     local hash = GetHashKey(model)
-    if not IsModelInCdimage(hash) or not LoadModel(hash) then return nil, 'that car will not load here' end
+    if not IsModelInCdimage(hash) or not LoadModel(hash) then return nil, 'that vehicle will not load here' end
     local veh = CreateVehicle(hash, x, y, z, heading, false, false)
     SetModelAsNoLongerNeeded(hash)
-    if not veh or veh == 0 then return nil, 'the car could not be made' end
+    if not veh or veh == 0 then return nil, 'the vehicle could not be made' end
     SetEntityAsMissionEntity(veh, true, true)
     SetVehRadioStation(veh, 'OFF')
     local peds = {}
@@ -272,7 +272,7 @@ local function makeOthers(list)
     while left > 0 do
         if sayAt and GetGameTimer() >= sayAt then
             sayAt = nil
-            UI.Notify('Getting the other cars\' driving events...', 'info')
+            UI.Notify('Getting the other vehicles\' driving events...', 'info')
         end
         Wait(50)
     end
@@ -505,7 +505,7 @@ local function attempt()
     -- it away: F11 starts a new attempt of its own), so the loop ends rather than wake every frame for nothing.
     while current(run) and R.phase == 'rec' do
         if not DoesEntityExist(veh) then
-            hold('the car is gone')
+            hold('the vehicle is gone')
         else
             local t = GetGameTimer() - R.t0
             TakeTrack.push(R.buf, sample(veh, t, R.buf))
@@ -591,7 +591,7 @@ end
 
 local function retry()
     if not R or R.phase == 'saving' then return end
-    if not DoesEntityExist(R.veh) then UI.Notify('The car is gone: Discard, then record again', 'warning') return end
+    if not DoesEntityExist(R.veh) then UI.Notify('The vehicle is gone: Discard, then record again', 'warning') return end
     newAttempt()
 end
 

@@ -16,9 +16,9 @@ end
 
 --- Check: a car model whip's vehicle catalog has never seen (a typo). Only when the catalog knows any.
 local function modelCheck(v)
-    if type(v) ~= 'string' or v == '' then return 'which car (a model name)' end
+    if type(v) ~= 'string' or v == '' then return 'which vehicle (a model name)' end
     if DirectorFields.isCarModel(v) == false then
-        return ('"%s" is not a car in the vehicle catalog: check the spelling'):format(v)
+        return ('"%s" is not in the vehicle catalog: check the spelling'):format(v)
     end
     return nil
 end
@@ -30,21 +30,21 @@ local KEEP = { 'where it is', 'in their garage' }
 local function fixedPlate(props)
     local p = props.plate
     if type(p) == 'string' and p ~= '' then
-        return ('the plate %s is one car for good: once a player keeps the scenario\'s car, the next time it is refused (leave Plate empty for a new one each time)')
+        return ('the plate %s is one vehicle for good: once a player keeps the scenario\'s vehicle, the next time it is refused (leave Plate empty for a new one each time)')
             :format(p), 'warning'
     end
     return nil
 end
 
 define({
-    type = 'vehicle.claim', v = 1, category = 'world', title = 'Claim Car',
-    desc = 'Makes the scenario\'s car the player\'s own, saved like any other: a new plate (or the one given), what is in it kept.',
+    type = 'vehicle.claim', v = 1, category = 'world', title = 'Claim Vehicle',
+    desc = 'Makes the scenario\'s vehicle the player\'s own, saved like any other: a new plate (or the one given), what is in it kept.',
     outputs = { 'claimed', 'failed', 'timeout' },
     labels = { claimed = 'Theirs' },
     latent = true, yields = true,
     check = fixedPlate,
     props = {
-        { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Car', required = true },
+        { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Vehicle', required = true },
         { key = 'plate', kind = 'text', label = 'Plate (empty: a new one)', maxLength = 8, check = plateCheck },
         { key = 'keep', kind = 'select', label = 'Leave it', options = KEEP, default = KEEP[1] },
         { key = 'key', kind = 'bool', label = 'Give the player its key', default = true },
@@ -54,12 +54,12 @@ define({
         local id = runCar(ctx, carW)
         local src = Director.playerOf(ctx)
         if not id or not src then
-            ctx:log('%s: no car of this run to claim (Spawn Car first)', tostring(carW))
+            ctx:log('%s: no vehicle of this run to claim (Spawn Vehicle first)', tostring(carW))
             return 'failed'
         end
         local data = { source = src }
         if run.test then
-            NotifyPlayer(src, 'Test: this car would be yours now', 'info')
+            NotifyPlayer(src, 'Test: this vehicle would be yours now', 'info')
             Director.event(run, ctx.node.id, 'claimed (test)', src)
             return 'claimed', data
         end
@@ -70,10 +70,10 @@ define({
                 -- Items the run put in the car stay with the run's car.
                 leave = function(md) return type(md) == 'table' and md.director == run.id end })
             if not newId then
-                ctx:log('claiming the car failed: %s', tostring(why))
+                ctx:log('claiming the vehicle failed: %s', tostring(why))
                 return 'failed', data
             end
-            if why then NotifyPlayer(src, 'Your new car: ' .. why, 'warning') end
+            if why then NotifyPlayer(src, 'Your new vehicle: ' .. why, 'warning') end
             -- Later cards still find it, and the run's end leaves it alone.
             ctx:remember(carW, { vehicleId = newId, claimed = true })
             local def = Vehicles.getDef(newId)
@@ -88,13 +88,13 @@ define({
 local WHERE = { 'their garage', 'at a placed thing' }
 
 define({
-    type = 'vehicle.give', v = 1, category = 'player', title = 'Give Car', handsOut = true,
-    desc = 'Gives the player a new car of their own: in their garage, or standing at a placed thing.',
+    type = 'vehicle.give', v = 1, category = 'player', title = 'Give Vehicle', handsOut = true,
+    desc = 'Gives the player a new vehicle of their own: in their garage, or standing at a placed thing.',
     outputs = { 'given', 'failed', 'timeout' },
     latent = true, yields = true,
     check = fixedPlate,
     props = {
-        { key = 'model', kind = 'text', label = 'Car model', required = true, maxLength = 60, check = modelCheck },
+        { key = 'model', kind = 'text', label = 'Vehicle model', required = true, maxLength = 60, check = modelCheck },
         { key = 'plate', kind = 'text', label = 'Plate (empty: a new one)', maxLength = 8, check = plateCheck },
         { key = 'where', kind = 'select', label = 'Where', options = WHERE, default = WHERE[1] },
         { key = 'at', kind = 'world', label = 'At (a placed thing)' },
@@ -108,7 +108,7 @@ define({
         local data = { source = src }
         if run.test then
             NotifyPlayer(src, ('Test: this would give you a %s'):format(tostring(model)), 'info')
-            Director.event(run, ctx.node.id, 'gave a car (test)', src, model)
+            Director.event(run, ctx.node.id, 'gave a vehicle (test)', src, model)
             return 'given', data
         end
         local spawnAt
@@ -116,7 +116,7 @@ define({
             local w = ctx:place(ctx.node.props.at)
             spawnAt = vec(type(w) == 'table' and type(w.def) == 'table' and w.def.coords or nil)
             if not spawnAt then
-                ctx:log('Give Car: "at" has no spot')
+                ctx:log('Give Vehicle: "at" has no spot')
                 return 'failed', data
             end
         end
@@ -131,16 +131,16 @@ define({
             end
             madeId = id
             local def = Vehicles.getDef(id)
-            Director.event(run, ctx.node.id, 'gave a car', src, ('%s %s'):format(tostring(model), def and def.plate or ''))
+            Director.event(run, ctx.node.id, 'gave a vehicle', src, ('%s %s'):format(tostring(model), def and def.plate or ''))
             return 'given', data
         end, {
             -- The car was made after the card timed out (slow database): it is still theirs, and logged.
             late = function()
                 if not madeId then return end
                 local def = Vehicles.getDef(madeId)
-                print(('[whip_core:director] run %s: Give Car made a %s (%s) for %s after the card had given up: kept')
+                print(('[whip_core:director] run %s: Give Vehicle made a %s (%s) for %s after the card had given up: kept')
                     :format(tostring(run.id), tostring(model), def and def.plate or '?', tostring(src)))
-                Director.event(run, ctx.node.id, 'gave a car (late)', src, ('%s %s'):format(tostring(model), def and def.plate or ''))
+                Director.event(run, ctx.node.id, 'gave a vehicle (late)', src, ('%s %s'):format(tostring(model), def and def.plate or ''))
             end,
         })
         ctx:after(20000, 'timeout')
@@ -151,12 +151,12 @@ define({
 local INTO = { 'trunk', 'glovebox' }
 
 define({
-    type = 'vehicle.putIn', v = 1, category = 'world', title = 'Put in Car', givesItems = true, giveUp = 15,
-    desc = 'Puts an item in the scenario\'s car: its trunk or its glovebox (the package waiting in the getaway car).',
+    type = 'vehicle.putIn', v = 1, category = 'world', title = 'Put in Vehicle', givesItems = true, giveUp = 15,
+    desc = 'Puts an item in the scenario\'s vehicle: its trunk or its glovebox (the package waiting in the getaway car).',
     outputs = { 'placed', 'failed', 'timeout' },
     latent = true, yields = true,
     props = {
-        { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Car', required = true },
+        { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Vehicle', required = true },
         { key = 'item', kind = 'item', label = 'Item', required = true },
         { key = 'amount', kind = 'number', label = 'How many', default = 1, min = 1, max = 100 },
         { key = 'into', kind = 'select', label = 'Into', options = INTO, default = INTO[1] },
@@ -165,7 +165,7 @@ define({
         local run, carW = ctx.run, ctx.node.props.car
         local id = runCar(ctx, carW)
         if not id then
-            ctx:log('%s: no car of this run (Spawn Car first)', tostring(carW))
+            ctx:log('%s: no vehicle of this run (Spawn Vehicle first)', tostring(carW))
             return 'failed'
         end
         local item = ctx:prop('item')
@@ -177,7 +177,7 @@ define({
         local into = ctx:prop('into') or 'trunk'
         ctx:call(function()
             if not Vehicles.loadInventory(id) then
-                ctx:log('the car\'s %s could not be read', into)
+                ctx:log('the vehicle\'s %s could not be read', into)
                 return 'failed'
             end
             -- (The run's way: real in a live run, stamped and taken back from whoever carries it in a test: effects.lua.)
@@ -196,12 +196,12 @@ define({
 
 define({
     type = 'vehicle.plate', v = 1, category = 'world', title = 'Change Plate', giveUp = 15,
-    desc = 'Puts another plate on the scenario\'s car (a scratched VIN, false plates).',
+    desc = 'Puts another plate on the scenario\'s vehicle (a scratched VIN, false plates).',
     outputs = { 'out', 'failed', 'timeout' },
-    -- Waits: once claimed (Claim Car), the car is saved, and its plate with it.
+    -- Waits: once claimed (Claim Vehicle), the vehicle is saved, and its plate with it.
     latent = true, yields = true,
     props = {
-        { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Car', required = true },
+        { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Vehicle', required = true },
         { key = 'plate', kind = 'text', label = 'New plate', required = true, maxLength = 8, check = plateCheck },
     },
     run = function(ctx)

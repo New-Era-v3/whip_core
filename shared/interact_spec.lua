@@ -143,6 +143,7 @@ InteractSpec.ACTION_AT = {
     model       = { place = true },
     list        = { place = true },   -- another prompt's list, by an option in it: 'atm:balance' (client/interact.lua)
     heading     = { with = { 'coords', 'entity', 'netId', 'model', 'aimBox' } },
+    tilt        = { with = { 'coords' } },   -- with a heading: degrees the sign leans back (90: lying face up)
     follow      = { with = { 'coords' } },
     offset      = { with = { 'entity', 'netId', 'model', 'aimBox' } },
     visualOffset = { with = { 'entity', 'netId', 'model', 'aimBox' } },
@@ -157,12 +158,12 @@ InteractSpec.ACTION_AT = {
 InteractSpec.POINT = {
     at = true, label = true, icon = true, options = true, require = true, audience = true,
     talk = true, quietFor = true, tag = true, reach = true, seeFrom = true, focusMode = true,
-    enabled = true, onUse = true, style = true, holdMs = true,
+    enabled = true, onUse = true, style = true, holdMs = true, scale = true,
 }
 
 --- A point's `at`.
 InteractSpec.POINT_AT = {
-    coords = true, heading = true, netId = true, vehicle = true, ground = true, container = true,
+    coords = true, heading = true, tilt = true, netId = true, vehicle = true, ground = true, container = true,
     offset = true, bone = true,
 }
 

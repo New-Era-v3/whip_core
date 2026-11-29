@@ -63,7 +63,7 @@ export const NAMED_IN = [
     {
         "kind": "groundItem",
         "path": "keyOf",
-        "says": "the car it is the key spot of"
+        "says": "the vehicle it is the key spot of"
     },
     {
         "kind": "spot",

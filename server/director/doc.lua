@@ -4,6 +4,7 @@
 --   3. renamed cards get their current names (DirectorNodes.applyRenames)
 --   4. older card versions are brought up by the card's own `upgrade(props, fromVersion)` (nodes.lua)
 --   5. task times saved before 0 was no end are read as they played (oldTaskTimes)
+--   6. a Wait for Press saved before interaction points gets one at each place it named (pressToPoints)
 -- Shape (see graph.lua): { format, name, description, settings, vars, world, nodes, links, comments, variants, taskTimes }.
 
 DirectorDoc = {}
@@ -33,6 +34,56 @@ local function oldTaskTimes(world)
                     if n and n <= 0 then s[key] = 0.1 end
                 end
             end
+        end
+    end
+end
+
+--- WAIT FOR PRESS BEFORE INTERACTION POINTS (its version 4, nodes_heist.lua): it put its prompt, with the card's own
+--- words, icon and reach, at the spot of each thing it named (a spot, a prop, an NPC: where it was placed). Each of those
+--- becomes an interaction point there with those words (one for each thing and words: two cards with the same words on
+--- one spot share it), and the card names the points instead. Its id comes from the thing's ('press_keypad'), so a
+--- thing every variant shares gets the same point in each. Run on one world and its cards, before they are upgraded.
+local function pressToPoints(world, nodes)
+    if type(world) ~= 'table' or type(nodes) ~= 'table' then return end
+    local byId, taken = {}, {}
+    for _, w in ipairs(world) do
+        if type(w) == 'table' and type(w.id) == 'string' then byId[w.id] = w; taken[w.id] = true end
+    end
+    local made = {}   -- [thing id .. words] = the point's id
+    for _, n in ipairs(nodes) do
+        if type(n) == 'table' and n.type == 'point.press' and (math.tointeger(n.v) or 1) < 4 and type(n.props) == 'table' then
+            local p = n.props
+            local text = type(p.label) == 'string' and p.label ~= '' and p.label or 'Use'
+            local icon = type(p.icon) == 'string' and p.icon ~= '' and p.icon or nil
+            local reach = tonumber(p.reach)
+            local list = {}
+            for _, id in ipairs(DirectorNodes.expandThings(byId, p.at)) do
+                local w = byId[id]
+                if type(w) == 'table' and w.kind == 'prompt' then
+                    list[#list + 1] = id
+                elseif type(w) == 'table' and type(w.def) == 'table' and type(w.def.coords) == 'table' then
+                    local key = id .. '\0' .. text .. '\0' .. tostring(icon) .. '\0' .. tostring(reach)
+                    local pid = made[key]
+                    if not pid then
+                        local base = ('press_' .. id):sub(1, 60)
+                        pid = base
+                        local k = 2
+                        while taken[pid] do pid = base .. '_' .. k; k = k + 1 end
+                        taken[pid], made[key] = true, pid
+                        local c = w.def.coords
+                        world[#world + 1] = {
+                            id = pid, kind = 'prompt', layer = 'run', label = text,
+                            def = { coords = { x = c.x, y = c.y, z = c.z, heading = c.heading }, text = text, icon = icon,
+                                    reach = reach, billboard = true },
+                        }
+                    end
+                    list[#list + 1] = pid
+                else
+                    -- (Nothing there, or no spot: left named, so Check says what is wrong with it.)
+                    list[#list + 1] = id
+                end
+            end
+            p.at = #list > 0 and list or nil
         end
     end
 end
@@ -94,11 +145,13 @@ copyOf = function(raw)
     local doc = DirectorKit.plain(raw, { depth = 32 })
     doc = DirectorNodes.applyRenames(doc)
     local problems = {}
+    pressToPoints(doc.world, doc.nodes)
     upgradeNodes(doc.nodes or {}, problems)
     for i, v in ipairs(doc.variants or {}) do
         if type(v) == 'table' and type(v.nodes) == 'table' then
             v = DirectorNodes.applyRenames(v)
             doc.variants[i] = v
+            pressToPoints(v.world, v.nodes)
             upgradeNodes(v.nodes, problems)
         end
     end

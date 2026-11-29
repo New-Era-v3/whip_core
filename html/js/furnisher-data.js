@@ -46,6 +46,8 @@ export const GLYPHS = {
     keyboard: svg('<rect x="2.5" y="6" width="19" height="12" rx="1.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M8.5 14h7"/>'),
     car:     svg('<path d="M4 15v-3l2-5h12l2 5v3"/><path d="M3 15h18v3H3Z"/><circle cx="7.5" cy="18" r="1.5"/><circle cx="16.5" cy="18" r="1.5"/><path d="M6.5 12h11"/>'),
     pin:     svg('<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.5"/>'),
+    // An interaction point: the prompt's disc with its key.
+    press:   svg('<circle cx="12" cy="12" r="8.5"/><path d="M14.5 8h-5v8h5"/><path d="M9.5 12h4"/>'),
     door:    svg('<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M4 21h16"/><path d="M14.5 12.5h.01"/>'),
     chest:   svg('<rect x="3.5" y="9" width="17" height="10" rx="1"/><path d="M3.5 9a8.5 4.5 0 0 1 17 0"/><path d="M3.5 13h17"/><path d="M11 12h2v3h-2Z"/>'),
     // Every prop in the game (28 Oct 2026): the categories and clusters past the furniture ones (config.lua).
@@ -55,6 +57,7 @@ export const GLYPHS = {
     medkit:    svg('<rect x="3.5" y="7" width="17" height="12.5" rx="1.5"/><path d="M9 7V5h6v2"/><path d="M12 10.5V16"/><path d="M9.25 13.25h5.5"/>'),
     bin:       svg('<path d="M5 7h14"/><path d="M10 7V5h4v2"/><path d="M6.5 7l1 13h9l1-13"/><path d="M10 10.5V17"/><path d="M14 10.5V17"/>'),
     gun:       svg('<path d="M3 7.5h17.5v4h-9l-1.2 7.5H6.8l1.3-7.5H3Z"/><path d="M11.5 11.5c0 2 1 2.5 2.5 2.5"/>'),
+    rifle:     svg('<path d="M1.5 9h5l1-1.2h9v1.7h6v2h-6V13h-3.4l.9 4h-2.3l-.9-4H9.1l-.9 3H5.9l.7-3L1.5 14Z"/><path d="M9.8 7.8V6.4h3.4v1.4"/>'),
     pill:      svg('<rect x="2.8" y="8.5" width="18.4" height="7" rx="3.5" transform="rotate(-45 12 12)"/><path d="M9.5 9.5l5 5"/>'),
     dice:      svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01"/>'),
     ball:      svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5a12 12 0 0 1 0 17"/><path d="M12 3.5a12 12 0 0 0 0 17"/>'),

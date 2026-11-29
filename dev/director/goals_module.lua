@@ -77,8 +77,8 @@ RegisterTestModule({
     tests = {
         { name = 'goalCard: every goal\'s fields and Out of time, Survive without a time limit', fn = function()
             local go = DirectorNodes.get('goal.goTo') --[[@as table]]
-            assertEqual(keys(go), 'text,at,radius,who,mark,seconds', 'Go To\'s fields')
-            assertEqual(table.concat(go.outputs, ','), 'done,timeout', 'Go To\'s outcomes')
+            assertEqual(keys(go), 'text,at,outcomes,radius,who,mark,seconds', 'Go To\'s fields')
+            assertEqual(table.concat(go.outputs, ','), 'done,done1,done2,done3,done4,done5,done6,done7,done8,timeout', 'Go To\'s outcomes')
             assertEqual(go.labels.timeout, 'Out of time', 'Out of time')
             assertEqual(go.category, 'goals', 'a goal')
             assertNotNil(go.pinWhen and go.pinWhen.timeout, 'Out of time only with a time limit')
@@ -86,7 +86,7 @@ RegisterTestModule({
             assertEqual(keys(sv), 'text,length,at,radius,mark', 'Survive\'s fields')
             assertEqual(table.concat(sv.outputs, ','), 'done,failed', 'Survive\'s outcomes')
             assertEqual(sv.props[#sv.props].label, 'Mark the area on the map', 'its Mark words')
-            assertEqual(table.concat(DirectorNodes.get('goal.deliverCar').outputs, ','), 'done,lost,timeout', 'Deliver the Car\'s')
+            assertEqual(table.concat(DirectorNodes.get('goal.deliverCar').outputs, ','), 'done,done1,done2,done3,done4,done5,done6,done7,done8,lost,timeout', 'Deliver the Car\'s')
         end },
         { name = 'Goal: Go To: its objective up, Arrived once the player is there', fn = function()
             reset()

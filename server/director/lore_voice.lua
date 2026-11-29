@@ -34,10 +34,10 @@ local LINES = {
     { key = 'positive',  label = 'React positive',  group = 'Generic',   help = 'Said when a Lore Says card or a script asks: something went its way.' },
     { key = 'negative',  label = 'React negative',  group = 'Generic',   help = 'Said when a Lore Says card or a script asks: something did not.' },
     { key = 'bumped',    label = 'Bumped into',     group = 'Reactions', help = 'A player walks or runs into it.' },
-    { key = 'hitByCar',  label = 'Hit by a car',    group = 'Reactions', help = 'A player drives into it.' },
+    { key = 'hitByCar',  label = 'Hit by a vehicle', group = 'Reactions', help = 'A player drives into it.' },
     { key = 'aimedAt',   label = 'Gun aimed at it', group = 'Reactions', help = 'A player points a weapon at it.' },
     { key = 'gunfire',   label = 'Gunfire nearby',  group = 'Reactions', help = 'A player shoots near it.' },
-    { key = 'carStolen', label = 'Its car stolen',  group = 'Reactions', help = 'A player takes the driver\'s seat of the car it was in.' },
+    { key = 'carStolen', label = 'Its vehicle stolen', group = 'Reactions', help = 'A player takes the driver\'s seat of the vehicle it was in.' },
 }
 local BY_KEY, BY_LABEL, LABELS = {}, {}, {}
 for _, l in ipairs(LINES) do BY_KEY[l.key] = l; BY_LABEL[l.label] = l.key; LABELS[#LABELS + 1] = l.label end

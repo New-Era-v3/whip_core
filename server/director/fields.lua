@@ -32,6 +32,14 @@ local F = DirectorFields
 
 local finite, coords = DirectorKit.finite, DirectorKit.place
 
+--- A kind of placed thing as a sentence says one: 'a spot', 'an interaction point' (its noun: shared/director/things.lua).
+local function aKind(kind)
+    local noun = DirectorThings and DirectorThings.is(kind, 'noun') or tostring(kind)
+    -- (Said as letters, a name says its first one: an NPC.)
+    local an = noun:match('^[aeiouAEIOU]') or (noun:match('^%u%u') and noun:match('^[AEFHILMNORSX]'))
+    return (an and 'an ' or 'a ') .. noun
+end
+
 -- ============================================
 -- What the server has
 -- ============================================
@@ -180,7 +188,7 @@ K('world', { card = true, step = true, satCard = true, satStep = true, names = '
     check = function(f, v, cx)
         if type(v) ~= 'string' or not cx.world[v] then return ('%s points at a placed thing that does not exist'):format(f.key) end
         if f.worldKind and cx.world[v].kind ~= f.worldKind then
-            return ('%s must be a %s, not a %s'):format(f.key, f.worldKind, tostring(cx.world[v].kind))
+            return ('%s must be %s, not %s'):format(f.key, aKind(f.worldKind), aKind(cx.world[v].kind))
         end
     end,
     read = function(f, v, cx)
@@ -195,8 +203,9 @@ K('world', { card = true, step = true, satCard = true, satStep = true, names = '
     end })
 
 -- With `groups`, it may hold a named group too ('group:<name>': DirectorNodes.groupName), every placed thing of its kind
--- whose Group that is.
-K('worlds', { card = true, names = 'worlds',
+-- whose Group that is. Another resource's card has one too (server/director/cards_api.lua: always with groups, and its
+-- run is handed each thing the list names).
+K('worlds', { card = true, satCard = true, names = 'worlds',
     check = function(f, v, cx)
         -- (One thing, as a card that held one saved it before its upgrade.)
         if f.groups and type(v) == 'string' then v = { v } end
@@ -215,7 +224,7 @@ K('worlds', { card = true, names = 'worlds',
                 local w = type(id) == 'string' and cx.world[id] or nil
                 if not w then return ('%s names a placed thing that does not exist'):format(name(f)) end
                 if f.worldKind and w.kind ~= f.worldKind then
-                    return ('%s: "%s" is a %s, not a %s'):format(name(f), tostring(w.label or id), tostring(w.kind), f.worldKind)
+                    return ('%s: "%s" is %s, not %s'):format(name(f), tostring(w.label or id), aKind(w.kind), aKind(f.worldKind))
                 end
                 if seen[id] then return ('%s: "%s" is in it twice'):format(name(f), tostring(w.label or id)) end
             end
@@ -238,7 +247,7 @@ K('runItem', { card = true,
     check = function(f, v, cx)
         if type(v) ~= 'string' or v == '' then return name(f) .. ' must name an item' end
         if not DirectorGraph.scenarioItems(cx.doc)[v] then
-            return ('%s: "%s" is not one the scenario places or gives (an item spot, Give Item, Drop Item, Put in Car or Create Container)')
+            return ('%s: "%s" is not one the scenario places or gives (an item spot, Give Item, Drop Item, Put in Vehicle or Create Container)')
                 :format(name(f), v)
         end
     end,
@@ -294,16 +303,16 @@ K('take', { card = true, step = true,
                 if type(t) == 'table' and math.tointeger(tonumber(t.id)) == id then listed = true end
             end
         end
-        if not id or not listed then return ('%s: pick one of the car\'s driving events (record one on its page)'):format(name(f)) end
+        if not id or not listed then return ('%s: pick one of the vehicle\'s driving events (record one on its page)'):format(name(f)) end
     end,
     read = function(f, v, cx)
         local n = math.tointeger(tonumber(v))
         if not n or n < 1 then
-            if f.required then return nil, 'has no driving event picked (record one on the car\'s page)' end
+            if f.required then return nil, 'has no driving event picked (record one on the vehicle\'s page)' end
             return nil
         end
         -- (One its car no longer has, removed from its page, is never played.)
-        if cx.owner and not DirectorTakes.onCar(cx.owner, n) then return nil, 'was removed from the car: pick another' end
+        if cx.owner and not DirectorTakes.onCar(cx.owner, n) then return nil, 'was removed from the vehicle: pick another' end
         return n
     end })
 
@@ -394,6 +403,8 @@ K('speechLine', { step = true, read = readText })
 --   { key = k, is = v }      k's value (its field's default when it has none) is v     isnt = v: it is not
 --   { key = k, set = true }  k has a value saved, not empty                            set = false: it has none
 --   { key = k, above = n }   k's value (or its default) is a number above n
+--   { key = k, many = true } k names more than one placed thing: two or more, or a group   many = false: one or none
+--   { key = k, atLeast = n } k's list has n entries or more (a thing or a group each)     under = n: fewer than n
 --   { all = { ... } }        every one of them holds          { any = { ... } }  one of them does
 --   false                    never: an outcome a card no longer takes, kept so wires already drawn from it still
 --                            show and Check says they can never happen (Skill Check's No answer)
@@ -413,6 +424,23 @@ local function defaultOf(fields, key)
     return nil
 end
 
+--- Does a field's value name more than one placed thing: two or more, or a group (which may hold any number)?
+local function namesMany(v)
+    if type(v) ~= 'table' then return false end
+    local n = 0
+    for _, x in ipairs(v) do
+        if type(x) == 'string' and x:sub(1, #DirectorNodes.GROUP) == DirectorNodes.GROUP then return true end
+        n = n + 1
+    end
+    return n > 1
+end
+
+--- How many entries a field's list has (a placed thing or a group each); one saved as a single thing is one.
+local function entries(v)
+    if type(v) == 'table' then return #v end
+    return (type(v) == 'string' and v ~= '') and 1 or 0
+end
+
 --- Does `c` hold for these values (a card's props, a step)? `fields`: theirs, for defaults. No `c`: it does.
 function F.holds(c, values, fields)
     if c == false then return false end
@@ -427,6 +455,9 @@ function F.holds(c, values, fields)
     end
     local raw = valueAt(type(values) == 'table' and values or {}, c.key)
     if c.set ~= nil then return (raw ~= nil and raw ~= '') == c.set end
+    if c.many ~= nil then return namesMany(raw) == c.many end
+    if c.atLeast ~= nil then return entries(raw) >= c.atLeast end
+    if c.under ~= nil then return entries(raw) < c.under end
     local v = raw
     if v == nil then v = defaultOf(fields, c.key) end
     if c.is ~= nil then return v == c.is end
@@ -442,7 +473,7 @@ F.TIMES_OUT = { timeout = { key = 'seconds', set = true } }
 function F.whenProblem(c, depth)
     depth = depth or 1
     if c == false and depth == 1 then return nil end
-    if type(c) ~= 'table' or depth > 4 then return 'a when is { key, is | isnt | set | above }, { all } / { any } of them, or false' end
+    if type(c) ~= 'table' or depth > 4 then return 'a when is { key, is | isnt | set | above | many | atLeast | under }, { all } / { any } of them, or false' end
     local list = c.all or c.any
     if list ~= nil then
         if type(list) ~= 'table' or #list == 0 then return 'all and any are lists of whens' end
@@ -454,8 +485,13 @@ function F.whenProblem(c, depth)
     end
     if type(c.key) ~= 'string' or not c.key:match('^[%a][%w_.]*$') then return 'a when names the key of a field' end
     local n = (c.is ~= nil and 1 or 0) + (c.isnt ~= nil and 1 or 0) + (c.set ~= nil and 1 or 0) + (c.above ~= nil and 1 or 0)
-    if n ~= 1 then return ('a when on %s says one of is, isnt, set or above'):format(c.key) end
+        + (c.many ~= nil and 1 or 0) + (c.atLeast ~= nil and 1 or 0) + (c.under ~= nil and 1 or 0)
+    if n ~= 1 then return ('a when on %s says one of is, isnt, set, above, many, atLeast or under'):format(c.key) end
     if c.set ~= nil and type(c.set) ~= 'boolean' then return 'set is true or false' end
+    if c.many ~= nil and type(c.many) ~= 'boolean' then return 'many is true or false' end
+    for _, op in ipairs({ 'atLeast', 'under' }) do
+        if c[op] ~= nil and math.type(c[op]) ~= 'integer' then return op .. ' is a whole number' end
+    end
     if c.above ~= nil and not finite(c.above) then return 'above is a number' end
     return nil
 end
@@ -498,7 +534,7 @@ function F.check(f, v, cx)
     if type(v) == 'table' and v.var ~= nil then
         if f.kind == 'var' then return f.key .. ' must name a variable, not read one' end
         if f.kind == 'rule' then return f.key .. ' cannot read a variable' end
-        if f.kind == 'world' and not f.allowVar then return f.key .. ' must point at a placed thing' end
+        if (f.kind == 'world' or f.kind == 'worlds') and not f.allowVar then return f.key .. ' must point at a placed thing' end
         if not cx.vars[v.var] then return ('%s uses a variable that does not exist (%s)'):format(f.key, tostring(v.var)) end
         return nil
     end

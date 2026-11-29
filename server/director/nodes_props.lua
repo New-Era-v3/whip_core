@@ -64,7 +64,7 @@ local physReg = Registry.new('directorPhysicsProp', {
 function DirectorNodes.physicsOff(w, piece)
     local d = type(w) == 'table' and type(w.def) == 'table' and w.def or {}
     if d.physics == false then return 'switched to static' end
-    if piece.weapon then return 'a Fixed Weapon' end
+    if piece.weapon then return 'a Remote Control Firearm' end
     if piece.attachTo then return 'attached to something' end
     if piece.interior then return 'inside an interior' end
     if not piece.collision then return 'not solid' end
@@ -344,19 +344,26 @@ local function runProp(v, doc)
 end
 
 define({
-    type = 'prop.show', v = 2, category = 'world', title = 'Show Prop',
-    desc = 'Puts the props (or groups) picked from the World tab where they were placed. With Physics on, they fall and get knocked about. Gone when the scenario ends.',
+    type = 'prop.show', v = 3, category = 'world', title = 'Show Prop',
+    desc = 'Puts the props (or groups) picked from the World tab where they were placed (and starts their tasks, when switched on). With Physics on, they fall and get knocked about. Gone when the scenario ends.',
     outputs = { 'out' },
     heavy = true,   -- a set sent to every player: the pass checks its time after it
-    upgrade = function(props) return DirectorNodes.toList(props, 'prop') end,
+    -- v2: one prop became a list. v3: Start their tasks, on unless switched off before, is off unless switched on: one
+    -- saved before keeps doing what it did.
+    upgrade = function(props, from)
+        DirectorNodes.toList(props, 'prop')
+        if from < 3 and props.tasks == nil then props.tasks = true end
+        return props
+    end,
     -- What it makes (its props, and with Its group too every prop of each one's group), and that it starts their tasks
     -- itself (Check, Start Tasks: nodes.lua `makes`).
     makes = function(props, doc) return DirectorKit.idSet(DirectorNodes.showPropsOf(doc, props)) end,
-    startsTasks = function(props) return props.tasks ~= false end,
+    startsTasks = function(props) return props.tasks == true end,
     props = {
         DirectorNodes.thingsField('prop', 'prop', 'Props (the scenario\'s, or groups)', { check = runProp }),
         { key = 'withGroup', kind = 'bool', label = 'Their groups too', default = false },
-        { key = 'tasks', kind = 'bool', label = 'Start their tasks', default = true, hint = 'Each with a list on its page' },
+        { key = 'tasks', kind = 'bool', label = 'Start their tasks', default = false,
+          hint = 'On: each with a list on its page starts it as it is shown. Off: a Start Tasks card starts them' },
     },
     run = function(ctx)
         local wids = cardProps(ctx.run.graph.world, ctx.node.props)
@@ -409,7 +416,7 @@ define({
             end
         end
         -- (A physics one never has tasks: physicsOff. Started for the ones shown still.)
-        if ctx:prop('tasks') ~= false then
+        if ctx:prop('tasks') == true then
             for _, wid in ipairs(still) do DirectorTasks.startFor(ctx, wid) end
         end
         return 'out'

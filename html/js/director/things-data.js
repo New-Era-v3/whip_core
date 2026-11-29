@@ -53,6 +53,15 @@ export const THINGS = {
         "tasks": true,
         "title": "NPC"
     },
+    "prompt": {
+        "base": "press",
+        "builder": true,
+        "copy": true,
+        "label": "Interaction point",
+        "noun": "interaction point",
+        "place": true,
+        "title": "Interaction point"
+    },
     "prop": {
         "base": "prop",
         "builder": true,
@@ -91,19 +100,19 @@ export const THINGS = {
         "base": "car",
         "builder": true,
         "copy": true,
-        "group": "Car",
-        "label": "New car",
+        "group": "Vehicle",
+        "label": "New vehicle",
         "needs": {
             "key": "model",
-            "what": "car model"
+            "what": "vehicle model"
         },
-        "notStanding": "\"%s\" is a car: cars are made by a run (Spawn Car), not standing",
-        "noun": "car",
+        "notStanding": "\"%s\" is a vehicle: vehicles are made by a run (Spawn Vehicle), not standing",
+        "noun": "vehicle",
         "remodel": true,
         "runOnly": true,
-        "spawn": "car",
+        "spawn": "vehicle",
         "tasks": true,
-        "title": "Car"
+        "title": "Vehicle"
     }
 };
 

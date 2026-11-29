@@ -198,7 +198,7 @@ function DirectorTasks.compile(kind, tasks, world, owner)
                 and ('"%s" is not on this server now (the resource that adds it may be stopped)'):format(t)
                 or ('"%s" is not a task this server has'):format(t) }
         elseif not d.kinds[kind] then
-            problems[#problems + 1] = { i = i, label = d.label, why = ('a %s cannot do it'):format(kind == 'vehicle' and 'car' or kind) }
+            problems[#problems + 1] = { i = i, label = d.label, why = ('a %s cannot do it'):format(kind) }
         else
             local p, bad = {}, nil
             local cx = { world = world, owner = owner }

@@ -1727,7 +1727,7 @@ end
 -- ============================================
 --
 -- Add-on weapons your resource streams (its own WEAPON_* in its weapons.meta), offered beside GTA's wherever whip lists
--- weapons: the Director's NPC weapons and its Hold a Weapon step, its Fixed Weapons (a firearm with a world model),
+-- weapons: the Director's NPC weapons and its Hold a Weapon step, its Remote Control Firearms (a firearm with a world model),
 -- Dungeon Mode, the Object Viewer's Give a weapon. ONE call, in a file both sides load:
 --
 --     Whip.weapons({
@@ -1737,7 +1737,7 @@ end
 --
 -- name: WEAPON_ and capitals, digits or _ (64), never one of GTA's. label (40). group: pistol, smg, rifle, machine gun,
 -- shotgun, sniper, heavy, thrown, stun gun or melee. model: its world model, a firearm's only; with one it can be a
--- Fixed Weapon. tag (16): shown beside each label, "Pump Shotgun (mine)"; your resource's name unless given.
+-- Remote Control Firearm. tag (16): shown beside each label, "Pump Shotgun (mine)"; your resource's name unless given.
 -- Called again, the new list replaces the old. They go when your resource stops. A refusal is printed here, with why.
 -- An NPC given one carries the gun itself, never your item: your own ammo and reload code is not on it.
 do

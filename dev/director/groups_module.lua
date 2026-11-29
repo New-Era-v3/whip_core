@@ -125,7 +125,7 @@ RegisterTestModule({
                 n('w', 'scenario.succeed', {}, 1) }, { l('a', 'k', 'out', 'w') })) end
             assertTrue(one({ npc = {} }):find('nothing picked', 1, true) ~= nil, 'nothing picked: ' .. one({ npc = {} }))
             assertTrue(one({ npc = { 'group:nobody' } }):find('nothing of its kind is in the group "nobody"', 1, true) ~= nil, 'an empty group')
-            assertTrue(one({ npc = { 'car1' } }):find('is a vehicle, not a npc', 1, true) ~= nil, 'a car')
+            assertTrue(one({ npc = { 'car1' } }):find('is a vehicle, not an NPC', 1, true) ~= nil, 'a vehicle')
             assertEqual(one({ npc = { 'group:yard', 'g3' } }), '', 'a group and an NPC: fine')
             assertEqual(one({ npc = { 'group:gate' } }), '', 'a group of one')
         end },
