@@ -37,11 +37,20 @@
 WorldMarks = {}
 
 -- ---- the atlas, agreed with html/interact3d/marks.html (it lays itself out from setupMessage) ----
-local CELL, TEXT_W, SLOTS = 128, 640, 12
+-- PAINTED FOR THIS SCREEN: a cell is 128px on a 1080p screen and grows with the screen's height (marks.html lays out a
+-- 128px cell and scales it to this one, so the look is the same), and a mark is never drawn much bigger than its cell
+-- (MAX_MAG, drawMark): a texture drawn bigger than it was painted smears.
+local SCREEN_H = (function()
+    local _, h = GetActiveScreenResolution()
+    return math.max(720, tonumber(h) or 1440)
+end)()
+local CELL = math.max(128, math.min(256, math.floor(SCREEN_H / 1440.0 * 160.0 / 16.0 + 0.5) * 16))
+local TEXT_W, SLOTS = CELL * 5, 12
 local ATLAS_W, ATLAS_H = CELL * 2 + TEXT_W, CELL * (SLOTS + 3)
 local DISC_FRAC = 0.78        -- marks.html .disc: the disc's share of its cell
 local RING_FRAC = 0.88        -- marks.html .groundring
-local STEM_PX   = 16          -- marks.html .stem, in the middle of the parts row's third cell
+local STEM_PX   = CELL / 8    -- marks.html .stem (16px of its 128), in the middle of the parts row's third cell
+local MAX_MAG   = 1.5         -- a mark's cell is never drawn more than this many screen pixels to its texture's
 local TXD, TEX  = 'whip_world_marks_txd', 'marks'
 
 --- The kinds' row, in column order: each kind's glyph (a name in html/js/glyphs.js, or marks.html's
@@ -92,7 +101,7 @@ local turn = 0
 local list, count = {}, 0     -- this frame's marks
 local wanting = {}            -- reused: the marks after a slot, nearest first
 
-local sqrt, max, tan, rad = math.sqrt, math.max, math.tan, math.rad
+local sqrt, max, min, tan, rad = math.sqrt, math.max, math.min, math.tan, math.rad
 
 local function setupMessage()
     local kinds = {}
@@ -109,11 +118,13 @@ local function forgetSlots()
     end
 end
 
---- The browser, made the first time a mark is drawn and given back when the builder closes (WorldMarks.stop). Nothing
---- is sent to it until BOOT_MS after it is made; then its layout, and once more RESEND_MS later with every slot
---- painted again, in case it was not listening yet (a missed setup is a blank atlas).
+--- The browser, made the first time a mark is drawn and given back when the builder closes (WorldMarks.stop). Its size
+--- is in its address, read as it loads, so its cells are where the quads sample from the first paint. Nothing is sent to
+--- it until BOOT_MS after it is made; then its layout, and once more RESEND_MS later with every slot painted again, in
+--- case it was not listening yet (a missed setup is a blank atlas).
 local page = DuiPage.new({
-    name = 'worldmarks', url = 'interact3d/marks.html', width = ATLAS_W, height = ATLAS_H, txd = TXD, tex = TEX,
+    name = 'worldmarks', width = ATLAS_W, height = ATLAS_H, txd = TXD, tex = TEX,
+    url = ('interact3d/marks.html?cell=%d&text=%d&slots=%d'):format(CELL, TEXT_W, SLOTS),
     bootMs = BOOT_MS, setup = setupMessage, again = { RESEND_MS }, onAgain = forgetSlots, assets = true,
     without = 'the world builder draws no marks',
 })
@@ -195,12 +206,14 @@ end
 
 local draw = WorldQuad.draw
 
---- One mark: the ring and the stem (a ground mark, named), the disc, and the words beside it.
-local function drawMark(m, now, perM, rx, ry, rz, ux, uy, uz)
+--- One mark: the ring and the stem (a ground mark, named), the disc, and the words beside it. `perM`: the least it is
+--- drawn, `perMax` the most, both in metres per metre away.
+local function drawMark(m, now, perM, perMax, rx, ry, rz, ux, uy, uz)
     local s = m._slot
     local named = s ~= nil and now >= (slots[s].readyAt or math.huge)
     local near = m._near or m.selected
-    local discM = max(DISC_M, m._d * perM)
+    -- Its own size in the world, never too small to see far off, never bigger up close than its texture can be sharp.
+    local discM = min(max(DISC_M, m._d * perM), m._d * perMax)
     if not named and not near then discM = discM * FAR_SCALE end
     local quad = discM / DISC_FRAC
     local alpha = (named or near) and 255 or FAR_ALPHA
@@ -270,7 +283,10 @@ function WorldMarks.finish()
     local camX, camY, camZ = cam.x, cam.y, cam.z
     -- Metres per metre away for MIN_PX on a 1440p screen (client/interact_world.lua's pxToMetres).
     local fov = GetFinalRenderedCamFov()
-    local perM = (MIN_PX / 1440.0) * 2.0 * tan(rad((fov and fov > 0) and fov or 50.0) * 0.5)
+    local span = 2.0 * tan(rad((fov and fov > 0) and fov or 50.0) * 0.5)   -- the screen's height, per metre away
+    local perM = (MIN_PX / 1440.0) * span
+    -- ...and at most its disc's share of the cell, MAX_MAG times its texture's pixels on this screen.
+    local perMax = (CELL * DISC_FRAC * MAX_MAG / SCREEN_H) * span
 
     for i = 1, count do
         local m = list[i]
@@ -286,7 +302,7 @@ function WorldMarks.finish()
     local rx, ry, rz, ux, uy, uz = WorldQuad.billboardBasis()
     for i = 1, count do
         local m = list[i]
-        if m._show then drawMark(m, now, perM, rx, ry, rz, ux, uy, uz) end
+        if m._show then drawMark(m, now, perM, perMax, rx, ry, rz, ux, uy, uz) end
     end
 end
 

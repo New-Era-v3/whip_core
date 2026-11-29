@@ -29,6 +29,12 @@
    ask how wide a string rendered. A fixed-width row with invisible padding costs
    nothing and removes the question entirely; the alternative is guessing at text
    width and stretching the art when the guess is wrong.
+
+   PAINTED ON ONE CANVAS (js/outlined-text.js: why a real stroke and not eight
+   offset shadows), at the texture's own pixels. The rows are as tall as the
+   screen asks (client/interact_world.lua LABEL_SCALE), so every size here is a
+   share of the row: the type 0.56 of it, the left margin 0.3 of the type (Lua
+   reads it as LABEL_PAD), a style's outline a share of the 96px row's 54px type.
    ============================================================================ */
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -36,146 +42,111 @@
 html, body {
     background: transparent;
     overflow: hidden;
-    font-family: 'Barlow', 'Segoe UI', sans-serif;
 }
 
-.row {
-    display: flex;
-    align-items: center;
-    /* A little breathing room at the left edge so a glyph's shadow is not clipped
-       by the texture boundary. */
-    padding: 0 8px;
-    overflow: hidden;
-}
-
-.row span {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    color: #fff;
-
-    /* A HARD BLACK OUTLINE, DRAWN AS EIGHT OFFSET COPIES.
-       All the legibility work has to happen IN the texture: there is no panel
-       behind the text any more and no way to know what the world behind it looks
-       like. A soft glow alone dilutes against a bright wall exactly when it is
-       needed most, so the glyphs get a solid ring first and the soft drop second.
-
-       Eight shadows rather than -webkit-text-stroke, which in Chromium paints the
-       stroke OVER the fill and eats into the letterform — at this weight that
-       visibly thins it. Offset copies sit behind instead, so the glyph keeps its
-       shape and simply gains an edge. The four diagonals alone leave gaps on the
-       verticals, hence all eight.
-
-       3px suits the ~54px type these rows are set at; it is a fraction of the
-       glyph, not a fixed pixel look, because this is a texture that gets scaled. */
-    text-shadow:
-        -3px -3px 0 #000,  0 -3px 0 #000,  3px -3px 0 #000,
-        -3px  0   0 #000,                  3px  0   0 #000,
-        -3px  3px 0 #000,  0  3px 0 #000,  3px  3px 0 #000,
-         0 4px 14px rgba(0, 0, 0, 0.9);
-}
+#atlas { display: block; }
 </style>
 </head>
 <body>
-<div id="atlas"></div>
+<canvas id="atlas"></canvas>
 
+<script src="../js/outlined-text.js"></script>
 <script>
 (function () {
     var atlas = document.getElementById('atlas');
+    var ctx = atlas.getContext('2d');
+    var T = window.WhipOutlinedText;
 
+    // Its size, from its address (client/interact_world.lua puts it there): right from the first paint, whatever messages
+    // arrive before this page listens. The setup message says the same. These numbers only for the page opened by hand.
     var state = { width: 1024, rowH: 96, rows: 8 };
+    (function () {
+        var q = /[?&]width=(\d+)&rowH=(\d+)&rows=(\d+)/.exec(location.search || '');
+        if (!q) return;
+        state.width = Number(q[1]);
+        state.rowH = Number(q[2]);
+        state.rows = Number(q[3]);
+    })();
     var texts = [];
     // Each row's type, from the style of the prompt that holds it (labelWeight and the rest), or
-    // nothing for the look in the stylesheet above.
+    // nothing for the default look.
     var fmts = [];
 
-    /** The outline as eight offset copies (see the stylesheet), `px` wide, and the soft drop. */
-    function shadowFor(px, colour, soft) {
-        var parts = [];
-        if (px > 0) {
-            var o = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
-            for (var i = 0; i < o.length; i++) {
-                parts.push((o[i][0] * px) + 'px ' + (o[i][1] * px) + 'px 0 ' + colour);
-            }
-        }
-        if (soft) parts.push('0 4px 14px rgba(0, 0, 0, 0.9)');
-        return parts.length ? parts.join(', ') : 'none';
-    }
+    // A style's outline is in pixels of the 96px row's ~54px type (Config.Interact3D styles): as a share of the type here,
+    // so it is the same look at any row height. The default edge is 3 of those.
+    var BASE_TYPE = 96 * 0.56;
+    var OUTLINE = 3;
 
-    /** Set a row's type: a style's (weight, outline, outlineColour, case, shadow, colour), or the default.
+    function typeSize() { return Math.round(state.rowH * 0.56); }
+    function pad() { return Math.floor(typeSize() * 0.3 + 0.5); }   // client/interact_world.lua LABEL_PAD
+
+    /** A row's look: a style's (weight, outline, outlineColour, case, shadow, colour), or the default.
      *  `colour` is the words' own: a dark prompt's are black, with a white outline (a tint only multiplies,
      *  so Lua cannot make white words black). */
-    function applyFmt(span, f) {
-        if (!f) {
-            span.style.fontWeight = '';
-            span.style.textShadow = '';
-            span.style.textTransform = '';
-            span.style.letterSpacing = '';
-            span.style.color = '';
-            return;
-        }
-        span.style.color = /^#[0-9a-f]{6}$/i.test(f.colour || '') ? f.colour : '';
-        span.style.fontWeight = f.weight ? String(f.weight) : '';
-        var px = (f.outline !== undefined && f.outline !== null) ? Number(f.outline) : 3;
-        var colour = /^#[0-9a-f]{6}$/i.test(f.outlineColour || '') ? f.outlineColour : '#000';
-        span.style.textShadow = shadowFor(px, colour, f.shadow !== false);
-        span.style.textTransform = f.case === 'upper' ? 'uppercase' : '';
-        span.style.letterSpacing = f.case === 'upper' ? '2px' : '';
+    function lookOf(f) {
+        f = f || {};
+        var hex = function (v, d) { return /^#[0-9a-f]{6}$/i.test(v || '') ? v : d; };
+        var edge = (f.outline !== undefined && f.outline !== null) ? Number(f.outline) : OUTLINE;
+        return {
+            weight: f.weight ? Number(f.weight) : 700,
+            spacing: f.case === 'upper' ? 0.037 : 0,
+            colour: hex(f.colour, '#fff'),
+            outlineColour: hex(f.outlineColour, '#000'),
+            edge: edge > 0 ? edge / BASE_TYPE : 0,   // a share of the type
+            soft: f.shadow !== false,
+            upper: f.case === 'upper',
+        };
     }
 
     function build() {
-        document.documentElement.style.width  = state.width + 'px';
-        document.documentElement.style.height = (state.rowH * state.rows) + 'px';
-        document.body.style.width  = state.width + 'px';
-        document.body.style.height = (state.rowH * state.rows) + 'px';
-
+        var h = state.rowH * state.rows;
+        document.documentElement.style.width = state.width + 'px';
+        document.documentElement.style.height = h + 'px';
+        document.body.style.width = state.width + 'px';
+        document.body.style.height = h + 'px';
+        atlas.width = state.width;
+        atlas.height = h;
         atlas.style.width = state.width + 'px';
-        atlas.style.height = (state.rowH * state.rows) + 'px';
-
-        var html = '';
-        for (var i = 0; i < state.rows; i++) {
-            html += '<div class="row" id="r' + i + '" style="width:' + state.width
-                 +  'px;height:' + state.rowH + 'px;font-size:' + Math.round(state.rowH * 0.56)
-                 +  'px"><span></span></div>';
-        }
-        atlas.innerHTML = html;
-
+        atlas.style.height = h + 'px';
         // Repaint whatever the rows were showing before a resize, or a rebuild
         // would silently blank live labels.
-        for (var j = 0; j < state.rows; j++) {
-            if (texts[j]) setRow(j, texts[j], fmts[j]);
-        }
+        for (var j = 0; j < state.rows; j++) paintRow(j);
     }
 
     // A label too long for its row is set smaller rather than cut. "Someone is speaking
     // with this person." (a Talk point that is busy) runs a few pixels past the row at the
     // full size and would read "...perso…". Labels that fit are untouched, and the type
-    // never goes below 70%: past that the ellipsis is the honest answer.
-    var MIN_SCALE = 0.7;
-    function fit(el) {
-        var span = el.firstChild;
-        var size = Math.round(state.rowH * 0.56);
-        var floor = Math.round(size * MIN_SCALE);
-        el.style.fontSize = size + 'px';
-        while (size > floor && span.scrollWidth > span.clientWidth) {
-            size -= 2;
-            el.style.fontSize = size + 'px';
-        }
+    // never goes below 70%: past that the ellipsis is the honest answer (WhipOutlinedText.fit).
+    function paintRow(i) {
+        var top = i * state.rowH;
+        ctx.clearRect(0, top, state.width, state.rowH);
+        var text = texts[i];
+        if (!text) return;
+        var look = lookOf(fmts[i]);
+        T.ready(look.weight, repaintAll);
+        var words = look.upper ? String(text).toUpperCase() : String(text);
+        var size = typeSize();
+        var p = pad();
+        var o = { size: size, weight: look.weight, spacing: look.spacing };
+        var fitted = T.fit(ctx, words, o, state.width - 2 * p);
+        ctx.save();
+        // (Its own band only: nothing it draws can reach a neighbour's.)
+        ctx.beginPath();
+        ctx.rect(0, top, state.width, state.rowH);
+        ctx.clip();
+        T.draw(ctx, fitted.text, p, top + state.rowH / 2, {
+            size: fitted.size, weight: look.weight, spacing: look.spacing, colour: look.colour,
+            outline: look.edge * fitted.size, outlineColour: look.outlineColour, soft: look.soft,
+        });
+        ctx.restore();
     }
 
     function setRow(i, text, fmt) {
-        var el = document.getElementById('r' + i);
-        if (!el) return;
-        texts[i] = text;
+        if (i < 0 || i >= state.rows) return;
+        // Drawn as text on a canvas, never parsed: label strings come from item names and satellite resources.
+        texts[i] = text || '';
         fmts[i] = fmt || null;
-        // textContent, not innerHTML: label strings come from item names and from
-        // satellite resources, and this is a browser.
-        el.firstChild.textContent = text || '';
-        // The type before the fit: a heavier or upper-case label is wider, and fit() measures it.
-        applyFmt(el.firstChild, fmts[i]);
-        fit(el);
+        paintRow(i);
     }
 
     window.addEventListener('message', function (e) {
@@ -194,21 +165,13 @@ html, body {
         if (d.row !== undefined) setRow(d.row, d.text, d.fmt);
     });
 
-    build();
+    // Rows painted before their face arrived were drawn in the fallback face; paint them again once it has. Asked for
+    // outright, a weight as a row first needs it (WhipOutlinedText.ready): the page has no text at load, so fonts.ready
+    // settles before a face is ever fetched.
+    function repaintAll() { for (var k = 0; k < state.rows; k++) if (texts[k]) paintRow(k); }
+    T.ready(700, repaintAll);
 
-    // Rows set before the font arrived were measured in the fallback face; measure again once it
-    // has. Asked for outright: the page has no text at load, so fonts.ready settles before the
-    // face is ever fetched and would re-measure too early.
-    function refitAll() {
-        for (var k = 0; k < state.rows; k++) {
-            var el = document.getElementById('r' + k);
-            if (el && texts[k]) fit(el);
-        }
-    }
-    if (document.fonts) {
-        if (document.fonts.load) document.fonts.load('700 54px "Barlow"').then(refitAll, function () {});
-        if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', refitAll);
-    }
+    build();
 })();
 </script>
 </body>

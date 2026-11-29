@@ -89,43 +89,10 @@ html, body {
 .ring .disc .pic { display: none; }
 .sel.ring .disc { border-color: #fff; background: #fff; color: rgb(10, 12, 18); }
 
-/* THE WORDS: the label atlas's type. A hard black outline drawn as eight offset copies (see
-   label.html for why not -webkit-text-stroke), then a soft drop. Left-aligned, the rest of the cell
-   transparent: Lua cannot ask how wide a string rendered, so the quad is the whole cell. */
-.text {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    padding: 0 10px;
-    gap: 2px;
-    overflow: hidden;
-}
-.text span {
-    max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-weight: 700;
-    color: #fff;
-}
-.text .name {
-    letter-spacing: 0.5px;
-    text-shadow:
-        -3px -3px 0 #000,  0 -3px 0 #000,  3px -3px 0 #000,
-        -3px  0   0 #000,                  3px  0   0 #000,
-        -3px  3px 0 #000,  0  3px 0 #000,  3px  3px 0 #000,
-         0 4px 14px rgba(0, 0, 0, 0.9);
-}
-.text .detail {
-    letter-spacing: 0.4px;
-    color: rgba(255, 255, 255, 0.86);
-    text-shadow:
-        -2px -2px 0 #000,  0 -2px 0 #000,  2px -2px 0 #000,
-        -2px  0   0 #000,                  2px  0   0 #000,
-        -2px  2px 0 #000,  0  2px 0 #000,  2px  2px 0 #000,
-         0 3px 10px rgba(0, 0, 0, 0.9);
-}
-.text .detail:empty { display: none; }
+/* THE WORDS: the label atlas's type, painted on one canvas over the atlas (js/outlined-text.js: a real stroke behind the
+   letters, not eight offset shadows), at the texture's own pixels, never scaled after. Left-aligned, the rest of the
+   cell transparent: Lua cannot ask how wide a string rendered, so the quad is the whole cell. */
+#words { position: absolute; left: 0; top: 0; }
 
 /* THE RING ON THE GROUND, at the exact spot: white with black edges and a faint fill. Selected, it
    is heavier and doubled by a halo. Drawn flat by Lua, so the circle here is a circle on the floor. */
@@ -160,15 +127,21 @@ html, body {
 </head>
 <body>
 <div id="atlas"></div>
+<canvas id="words"></canvas>
 
 <!-- The prompts' icons (whip's shared table), relative to this file: nui://whip_core/html/js/glyphs.js. -->
 <script src="../js/glyphs.js"></script>
+<!-- The words' type: a stroke behind the letters (shared with label.html). -->
+<script src="../js/outlined-text.js"></script>
 <!-- Which media pack holds each picture: the index, then its asking (whipAssetUrl). -->
 <script src="../js/assets-index.js"></script>
 <script src="../js/assets.js"></script>
 <script>
 (function () {
     var atlas = document.getElementById('atlas');
+    var words = document.getElementById('words');
+    var wctx = words.getContext('2d');
+    var T = window.WhipOutlinedText;
     var SHARED = window.WhipGlyphs || { glyphs: {} };
 
     // The kinds' own glyphs where the shared table has none: a container is a chest.
@@ -178,9 +151,21 @@ html, body {
              + '<path d="M3.5 13h17"/><path d="M12 12v3"/></svg>',
     };
 
-    // Lua's numbers (the setup message); these only so the page is not blank opened in a browser.
+    // Lua's numbers: the size from the address (client/world_marks.lua puts it there, so the cells are right from the
+    // first paint), the kinds from the setup message. These only so the page is not blank opened in a browser.
     var state = { cell: 128, text: 640, slots: 12, kinds: [] };
+    (function () {
+        var q = /[?&]cell=(\d+)&text=(\d+)&slots=(\d+)/.exec(location.search || '');
+        if (!q) return;
+        state.cell = Number(q[1]);
+        state.text = Number(q[2]);
+        state.slots = Number(q[3]);
+    })();
     var slots = [];
+    // LAID OUT IN A 128PX CELL, PAINTED AT LUA'S. Every size in this page (the disc's edge, the outline, the stem) is a
+    // 128px cell's; Lua sizes the cell to the screen (client/world_marks.lua CELL), and the atlas is scaled up to it by
+    // one transform, which the browser paints sharp at that size: one look, at any resolution.
+    var BASE = 128;
 
     /** An icon by name, or a key's letter (a prompt with no icon shows its key, as the focused prompt does). */
     function glyphHtml(name) {
@@ -189,7 +174,7 @@ html, body {
         if (g) return '<span class="glyph">' + g + '</span>';
         var text = String(name).replace(/[<&"]/g, '');
         if (text.length > 3) return '';
-        return '<span class="key" style="font-size:' + Math.round(state.cell * (text.length === 1 ? 0.42 : 0.28)) + 'px">'
+        return '<span class="key" style="font-size:' + Math.round(BASE * (text.length === 1 ? 0.42 : 0.28)) + 'px">'
              + text + '</span>';
     }
 
@@ -228,55 +213,92 @@ html, body {
         return el;
     }
 
-    /** A slot's words, smaller when the name is too long for the cell (never under 70%: past that the
-     *  ellipsis is the honest answer). */
-    function fitName(span, size) {
-        var floor = Math.round(size * 0.7);
-        span.style.fontSize = size + 'px';
-        while (size > floor && span.scrollWidth > span.clientWidth) {
-            size -= 2;
-            span.style.fontSize = size + 'px';
-        }
+    // THE WORDS, in a 128px cell's pixels (multiplied up to the texture's): the name and, under it, what it is. Each its
+    // size, its edge and its drop (a share of its size), as the prompts' label type at these sizes.
+    var NAME = { size: 0.4, edge: 3, drop: { y: 0.078, blur: 0.27 }, colour: '#fff' };
+    var DETAIL = { size: 0.27, edge: 2, drop: { y: 0.086, blur: 0.29 }, colour: 'rgba(255, 255, 255, 0.86)' };
+    var LINE = 1.12, GAP = 2, PAD = 16;
+
+    /** A slot's words on the words canvas, in its text cell (cleared first): a name too long for the cell is set smaller,
+     *  never under 70% (past that the ellipsis is the honest answer), as is what it is. Drawn as text, never parsed:
+     *  the words come from a scenario's own names. */
+    function paintWords(i) {
+        var k = state.cell / BASE, s = slots[i];
+        var x0 = state.cell, y0 = i * state.cell, wide = state.text, tall = state.cell;
+        wctx.clearRect(x0, y0, wide, tall);
+        if (!s || !s.on || (!s.name && !s.detail)) return;
+        T.ready(700, paintAll);
+        var pad = Math.round(PAD * k);
+        var lines = [];
+        [[s.name, NAME], [s.detail, DETAIL]].forEach(function (p) {
+            if (!p[0]) return;
+            var look = p[1];
+            var edge = look.edge * k;
+            var f = T.fit(wctx, String(p[0]), { size: Math.round(BASE * look.size * k), weight: 700 }, wide - 2 * pad - 2 * edge);
+            lines.push({ text: f.text, size: f.size, look: look, edge: edge * f.size / Math.round(BASE * look.size * k) });
+        });
+        var gap = GAP * k;
+        var total = 0;
+        lines.forEach(function (l, n) { total += l.size * LINE + (n > 0 ? gap : 0); });
+        var y = y0 + (tall - total) / 2;
+        wctx.save();
+        // (Its own cell only: nothing it draws can reach a neighbour's.)
+        wctx.beginPath();
+        wctx.rect(x0, y0, wide, tall);
+        wctx.clip();
+        lines.forEach(function (l, n) {
+            if (n > 0) y += gap;
+            var h = l.size * LINE;
+            T.draw(wctx, l.text, x0 + pad, y + h / 2, { size: l.size, weight: 700, colour: l.look.colour,
+                outline: l.edge, outlineColour: '#000', soft: true, drop: l.look.drop });
+            y += h;
+        });
+        wctx.restore();
     }
 
+    function paintAll() { for (var i = 0; i < state.slots; i++) paintWords(i); }
+
     function paintSlot(i) {
-        var c = state.cell, s = slots[i];
+        var s = slots[i];
         var row = document.getElementById('slot' + i);
         if (!row || !s) return;
         var ring = s.ring ? ' ring' : '';
         row.children[0].className = 'cell' + ring;
         row.children[0].innerHTML = s.on ? discHtml(s.glyph, s.pic) : '';
-        row.children[2].className = 'cell sel' + ring;
-        row.children[2].innerHTML = s.on ? discHtml(s.glyph, s.pic) : '';
-        var name = row.children[1].children[0], detail = row.children[1].children[1];
-        // textContent: the words come from a scenario's own names.
-        name.textContent = s.on ? (s.name || '') : '';
-        detail.textContent = s.on ? (s.detail || '') : '';
-        detail.style.fontSize = Math.round(c * 0.27) + 'px';
-        fitName(name, Math.round(c * 0.4));
+        row.children[1].className = 'cell sel' + ring;
+        row.children[1].innerHTML = s.on ? discHtml(s.glyph, s.pic) : '';
+        paintWords(i);
     }
 
     function build() {
-        var c = state.cell, t = state.text, n = state.slots;
+        // (The layout in BASE cells; the page, and so the texture, in Lua's.)
+        var scale = state.cell / BASE;
+        var c = BASE, t = Math.round(state.text / scale), n = state.slots;
         var w = c * 2 + t, h = c * (n + 3);
-        document.documentElement.style.width = w + 'px';
-        document.documentElement.style.height = h + 'px';
-        document.body.style.width = w + 'px';
-        document.body.style.height = h + 'px';
+        document.documentElement.style.width = Math.round(w * scale) + 'px';
+        document.documentElement.style.height = Math.round(h * scale) + 'px';
+        document.body.style.width = Math.round(w * scale) + 'px';
+        document.body.style.height = Math.round(h * scale) + 'px';
         atlas.style.width = w + 'px';
         atlas.style.height = h + 'px';
+        atlas.style.transformOrigin = '0 0';
+        atlas.style.transform = scale !== 1 ? 'scale(' + scale + ')' : '';
         atlas.innerHTML = '';
+        // The words' canvas: the texture's own pixels, over the atlas, never scaled.
+        words.width = Math.round(w * scale);
+        words.height = Math.round(h * scale);
+        words.style.width = words.width + 'px';
+        words.style.height = words.height + 'px';
 
         for (var i = 0; i < n; i++) {
             var row = document.createElement('div');
             row.id = 'slot' + i;
             row.style.position = 'absolute';
             place(row, 0, i * c, w, c);
-            row.innerHTML = '<div class="cell"></div><div class="cell text"><span class="name"></span>'
-                + '<span class="detail"></span></div><div class="cell sel"></div>';
+            // The disc, then the disc selected; the words between them are the words canvas's (paintWords).
+            row.innerHTML = '<div class="cell"></div><div class="cell sel"></div>';
             place(row.children[0], 0, 0, c, c);
-            place(row.children[1], c, 0, t, c);
-            place(row.children[2], c + t, 0, c, c);
+            place(row.children[1], c + t, 0, c, c);
             atlas.appendChild(row);
             paintSlot(i);
         }
@@ -321,14 +343,11 @@ html, body {
         }
     });
 
-    build();
+    // Words painted before the face arrived were drawn in the fallback face: painted again once it has (asked for
+    // outright: the page has no text at load).
+    T.ready(700, paintAll);
 
-    // Slots painted before the font arrived were fitted in the fallback face: fitted again once it has.
-    if (document.fonts && document.fonts.load) {
-        document.fonts.load('700 51px "Barlow"').then(function () {
-            for (var i = 0; i < state.slots; i++) paintSlot(i);
-        }, function () {});
-    }
+    build();
 })();
 </script>
 </body>

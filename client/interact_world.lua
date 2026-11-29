@@ -36,8 +36,16 @@ end
 -- height means the disc, so the target is divided back out. pushBadgeSetup sends this to the page.
 local BADGE_DISC_FRAC = 0.78
 
-local LABEL_W    = 1024           -- px, one row's width
-local LABEL_ROW_H = 96            -- px, one row's height
+-- THE WORDS ARE PAINTED FOR THIS SCREEN. A 96px row is the size a label is drawn (labelPx, at its range) on a 1440p
+-- screen; drawn bigger, a texture smears. So the rows grow with the screen's height, a quarter more for leaning in, and
+-- never go below that 96px (a 1080p screen's are as before). label.html sets everything in em, so it scales with them.
+local LABEL_SCALE = (function()
+    local _, h = GetActiveScreenResolution()
+    h = tonumber(h) or 1440
+    return math.max(1.0, math.min(2.0, h / 1440.0 * 1.25))
+end)()
+local LABEL_W     = math.floor(1024 * LABEL_SCALE + 0.5)   -- px, one row's width
+local LABEL_ROW_H = math.floor(96 * LABEL_SCALE + 0.5)     -- px, one row's height
 
 local TXD_BADGE, TEX_BADGE = 'whip_interact_badge_txd', 'badge'
 local TXD_LABEL, TEX_LABEL = 'whip_interact_label_txd', 'label'
@@ -214,8 +222,14 @@ function R.attach()
         return
     end
 
-    labelPage = DuiPage.new({ name = 'interact3d', url = 'interact3d/label.html', width = LABEL_W,
-        height = LABEL_ROW_H * rowCount, txd = TXD_LABEL, tex = TEX_LABEL, setup = labelSetup,
+    -- ITS SIZE IS IN ITS ADDRESS, read as it loads: rows painted at the wrong height are sampled half one label, half the
+    -- next (an option stack showed two). A setup message can arrive before the page listens (it loads a script first), so
+    -- the setup is the address's numbers again, sent once more a moment later; that resend forgets what each row was told,
+    -- so the rows in use are painted again (paintRow), in case those messages went the same way.
+    labelPage = DuiPage.new({ name = 'interact3d', width = LABEL_W, height = LABEL_ROW_H * rowCount,
+        url = ('interact3d/label.html?width=%d&rowH=%d&rows=%d'):format(LABEL_W, LABEL_ROW_H, rowCount),
+        txd = TXD_LABEL, tex = TEX_LABEL, setup = labelSetup, bootMs = 300, again = { 800 },
+        onAgain = function() for i = 1, #rows do rows[i].text = nil end end,
         without = 'prompts show no words' })
     labelPage:ensure()
 
@@ -405,8 +419,8 @@ local quadDraw = WorldQuad.draw
 -- one-way, so whip's own page measures it (html/js/label-measure.js) and answers once per label and look; until then, a guess.
 -- Asked only for those prompts.
 
-local LABEL_PAD  = 8                                     -- label.html: a row's left padding, px
 local LABEL_TYPE = math.floor(LABEL_ROW_H * 0.56 + 0.5)  -- label.html: a row's type size, px
+local LABEL_PAD  = math.floor(LABEL_TYPE * 0.3 + 0.5)    -- label.html: a row's left padding (0.3em), px
 local textPx  = {}   -- [look .. '\1' .. text] = its width in row pixels, or false while asked
 local askedAt = {}   -- [same key] = when it was asked (asked again if no answer in 3 s)
 local textPxN = 0
@@ -424,7 +438,7 @@ local function wordsPx(text, st)
         end
         textPx[key], askedAt[key] = false, now
         local f = st and st.labelFmt
-        SendNUIMessage({ action = 'i3dMeasure', key = key, text = text, px = LABEL_TYPE,
+        SendNUIMessage({ action = 'i3dMeasure', key = key, text = text, px = LABEL_TYPE, max = LABEL_W - 2 * LABEL_PAD,
             weight = f and f.weight or nil, case = f and f.case or nil })
     end
     -- The guess: the bold face runs at about 0.6 of its size a character.
@@ -1215,7 +1229,7 @@ function R.frame(visible, _, _, isScoreFrame, camPos, cfx, cfy, cfz, passNow)
             end
 
             -- The picture above the text: aligned to where the text starts (the quad's left edge), since a row is
-            -- 1024x96 texels with the words left-aligned.
+            -- LABEL_W x LABEL_ROW_H texels with the words left-aligned.
             if e.imageA and e.imageA > 0.004 and e.image then
                 local ia = math.min(255, math.floor(a * e.imageA + 0.5))
                 if ia >= 1 then
