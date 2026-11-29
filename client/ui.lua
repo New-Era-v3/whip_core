@@ -24,29 +24,18 @@ local _activeOwner = nil
 --- [id] = true: a component cancelled before its page had it (a bar loads its anim and prop first).
 local _cancelled = {}
 
--- The drawtext band's state, declared here because UI.Progress uses it too.
-local _textOwner    = nil     -- who put the text up (see UI.ShowText)
-local _textShown    = nil     -- { text, position, progress } of that text
-local _barHoldsBand = false   -- a progress bar is using the band right now
+-- The hint capsule's text (html/js/hint.js), declared here because UI.Progress uses it too.
+local _textOwner  = nil     -- who put the text up (see UI.ShowText)
+local _barRunning = false   -- a progress bar is up beside it
 
 -- ---- Stopped, not cancelled ----
--- When a bar or mode is stopped by something the player did not choose (killed, ragdolled), the hint capsule turns
--- red for INTERRUPT_MS with the why as its title. A bar: UI.Interrupt. A mode: UI.ShowInterrupted.
+-- When a bar or mode is stopped by something the player did not choose (killed, ragdolled), the hint capsule shows
+-- it in red for INTERRUPT_MS with the why as its title. A bar: UI.Interrupt. A mode: UI.ShowInterrupted.
 
 local INTERRUPT_MS = 2600
 
 --- [id] = why: a bar UI.Interrupt ended, for UI.Progress to answer with.
 local _interrupts = {}
-
---- The text ShowText had up before the failure, back once the failure has been seen, if nothing has taken the band since.
-local function _restoreTextAfterFailure(shown)
-    if not shown then return end
-    SetTimeout(INTERRUPT_MS - 100, function()
-        if _textShown ~= shown or _barHoldsBand or _activeBlockingId then return end
-        SendNUIMessage({ action = 'uiShowText', text = shown.text, position = shown.position,
-            progress = shown.progress, icon = shown.icon, tone = shown.tone })
-    end)
-end
 
 --- Is a progress bar or dialog up? (Read by IsAnyUIOpen.)
 ---@return boolean
@@ -471,8 +460,8 @@ function UI.Progress(label, duration, opts, owner)
         _lock.cancel = opts.canCancel == true
         -- The vehicle it began in, for the lock's getting-out check (0: not in one, so it ends at once).
         if opts.cancelOnExit == true then _lock.exitVeh = GetVehiclePedIsIn(PlayerPedId(), false) end
-        -- The bar is drawn on the drawtext band: it holds the band while it runs (see UI.ShowText).
-        _barHoldsBand = true
+        -- The bar is a part of the hint capsule, beside any text that is up.
+        _barRunning = true
         SendNUIMessage({
             action    = 'uiProgressBar',
             id        = id,
@@ -493,17 +482,7 @@ function UI.Progress(label, duration, opts, owner)
     _lock.exitVeh = nil
     if stopAnim then pcall(stopAnim) end
     if dropProp then pcall(dropProp) end
-    if _barHoldsBand then
-        _barHoldsBand = false
-        if interrupted then
-            -- The page turned the bar red (UI.Interrupt); the text it held comes back once seen.
-            _restoreTextAfterFailure(_textShown)
-        elseif _textShown then
-            SendNUIMessage({ action = 'uiShowText', text = _textShown.text,
-                position = _textShown.position, progress = _textShown.progress,
-                icon = _textShown.icon, tone = _textShown.tone })
-        end
-    end
+    _barRunning = false
 
     if not ok then
         print(('[whip_core:ui] progress bar failed: %s'):format(tostring(result)))
@@ -794,9 +773,8 @@ end
 -- ---- DrawText (non-blocking) ----
 
 --- Who put the text up, or nil when none is showing. One slot with an owner: a HideText from someone else leaves it
---- alone, the owner stopping takes it down, and showing takes the slot from whoever had it.
---- A progress bar holds the band while it runs: text shown meanwhile appears when the bar ends, a HideText meanwhile
---- forgets it, and the text from before the bar comes back.
+--- alone, the owner stopping takes it down, and showing takes the slot from whoever had it. It shows beside a progress
+--- bar and the server's text (ShowPlayerText), each a part of the same capsule (html/js/hint.js).
 
 --- Show persistent instruction text: the hint capsule. Controls one part each: '[E] Place Burger  |  [Scroll] Rotate'.
 --- The first part is the title, the rest a row under it; a short [Key] draws as a keycap, {pad:a} as a button picture.
@@ -815,21 +793,14 @@ function UI.ShowText(text, position, progress, owner)
         position, progress, icon, tone = o.position, o.progress, o.icon, o.tone
     end
     _textOwner = owner or RESOURCE
-    _textShown = {
+    SendNUIMessage({
+        action   = 'uiShowText',
+        part     = 'text',
         text     = tostring(text or ''),
         position = position or 'bottom',
         progress = progress,
         icon     = type(icon) == 'string' and icon or nil,
         tone     = tone == 'warn' and 'warn' or nil,
-    }
-    if _barHoldsBand then return end   -- shown when the bar ends
-    SendNUIMessage({
-        action   = 'uiShowText',
-        text     = _textShown.text,
-        position = _textShown.position,
-        progress = _textShown.progress,
-        icon     = _textShown.icon,
-        tone     = _textShown.tone,
     })
 end
 
@@ -840,9 +811,7 @@ function UI.HideText(owner)
     owner = owner or RESOURCE
     if _textOwner and owner ~= _textOwner then return false end
     _textOwner = nil
-    _textShown = nil
-    -- Not while a bar holds the band: forgotten instead, so it does not come back when the bar ends.
-    if not _barHoldsBand then SendNUIMessage({ action = 'uiHideText' }) end
+    SendNUIMessage({ action = 'uiHideText', part = 'text' })
     return true
 end
 
@@ -882,14 +851,13 @@ function UI.InterruptProgress(why, owner)
 end
 
 --- Show that something which is not a bar stopped (give mode, placing) on the hint capsule: red, `why` as title and
---- `what` under it, for a moment. Call it before taking the mode's own text down. Not while a bar holds the band.
+--- `what` under it, for a moment. Not while a bar is up.
 ---@param why string   plain words: 'You went down'
 ---@param what string|nil  what it stopped: 'Giving Burger'
 ---@return boolean shown
 function UI.ShowInterrupted(why, what)
-    if type(why) ~= 'string' or why == '' or _barHoldsBand then return false end
+    if type(why) ~= 'string' or why == '' or _barRunning then return false end
     SendNUIMessage({ action = 'uiInterrupted', why = why, what = type(what) == 'string' and what or nil, ms = INTERRUPT_MS })
-    _restoreTextAfterFailure(_textShown)
     return true
 end
 
@@ -933,11 +901,12 @@ exports('SetOwnHeldPropPose', function(model, tag, pose)
     return UI.setOwnHeldPropPose(heldHash(model), caller() .. ':' .. tostring(tag or 'held'), pose)
 end)
 
--- The band from the server (ShowPlayerText), under an owner of its own, so resource and server hides leave each other alone.
-local SERVER_TEXT = 'server:' .. RESOURCE
+-- The server's text (ShowPlayerText): a part of its own in the hint capsule, beside a resource's text and a bar.
+local function showServerText(text, position, progress)
+    SendNUIMessage({ action = 'uiShowText', part = 'server', text = text, position = position, progress = progress })
+end
 
--- A countdown (ShowPlayerText's `countdown`) is counted down here a second at a time. While another resource holds
--- the band the clock runs unseen; at 0:00 it stops and stays.
+-- A countdown (ShowPlayerText's `countdown`) is counted down here a second at a time; at 0:00 it stops and stays.
 local _countdown = nil   -- { text, position, endsAt, total } while one runs
 
 local function clockText(ms)
@@ -951,20 +920,20 @@ end
 local function drawCountdown(c)
     local left = c.endsAt - GetGameTimer()
     local pct = c.total > 0 and math.max(0, math.min(100, left / c.total * 100)) or 0
-    UI.ShowText(c.text .. ' · ' .. clockText(left), c.position, pct, SERVER_TEXT)
+    showServerText(c.text .. ' · ' .. clockText(left), c.position, pct)
     return left
 end
 
 RegisterNetEvent('whip_core:client:playerText', function(text, position, progress, timer)
     _countdown = nil
     if type(text) ~= 'string' then
-        UI.HideText(SERVER_TEXT)
+        SendNUIMessage({ action = 'uiHideText', part = 'server' })
         return
     end
     position = (position == 'top') and 'top' or 'bottom'
     local left = type(timer) == 'table' and tonumber(timer.left) or nil
     if not left then
-        UI.ShowText(text, position, tonumber(progress), SERVER_TEXT)
+        showServerText(text, position, tonumber(progress))
         return
     end
     local c = { text = text, position = position, endsAt = GetGameTimer() + left, total = tonumber(timer.total) or left }
@@ -976,17 +945,13 @@ RegisterNetEvent('whip_core:client:playerText', function(text, position, progres
             local wait = (c.endsAt - GetGameTimer()) % 1000
             Wait((wait == 0 and 1000 or wait) + 10)
             if _countdown ~= c then break end
-            if _textOwner == nil or _textOwner == SERVER_TEXT then
-                if drawCountdown(c) <= 0 then break end
-            elseif c.endsAt <= GetGameTimer() then
-                break
-            end
+            if drawCountdown(c) <= 0 then break end
         end
     end)
 end)
 
 -- A job's objective, on a card at the top right: the server's (PlayerText.objective) or a resource's own on this client
--- (ShowObjective). Separate from the band. The page counts the clock down itself.
+-- (ShowObjective). Separate from the hint capsule. The page counts the clock down itself.
 
 --- One card up, or changed. data: { text, name?, timer? = { left, total } (ms), icon? (a glyph's key), film? (stays up on a clean screen) }.
 local function sendObjective(cardId, data)

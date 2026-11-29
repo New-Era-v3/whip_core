@@ -3,26 +3,26 @@
 // ========================================
 //
 // A capsule of five discs on the player capsule's row. Tab shows it while held; a 1-5 key uses a slot
-// and shows it for a second with that slot lit. While the hint capsule (ui.js §9: a bar, a mode) is up
-// at the bottom, the discs join that capsule instead of drawing a second one on the same spot: the
-// segment (#hotbar-seg) moves into it, and back home when either goes.
+// and shows it for a second with that slot lit. While the hint capsule (js/hint.js: a bar, a mode, item
+// notices) is up at the bottom, the discs join that capsule instead of drawing a second one on the same
+// spot: the segment (#hotbar-seg) moves into its last place, and back home when either goes.
 
 import { NuiRouter } from './router.js';
 import { setItemImage } from './utils.js';
 import { invItemDefs } from './core/item-defs.js';
 import { inv, invRegisterHotbarHooks } from './core/inv-state.js';
+import { hotbarSlot, onHintChange, hintWillChange } from './hint.js';
 
 const SHOW_MS = 1000;    // a tap or a used slot
-const MERGE_MS = 320;    // the segment closing out of the hint capsule (css: max-width 0.3s)
+const MERGE_MS = 320;    // the hotbar fading out, before its lit slot is cleared
 
 const hotbarEl = document.getElementById('hotbar');
 const homeEl = document.getElementById('hotbar-cap');
 const segEl = document.getElementById('hotbar-seg');
-const drawtextEl = document.getElementById('ui-drawtext');
 
 let hideTimer = null;
 let shown = false;       // the player wants it on screen
-let mergedCap = null;    // the hint capsule the segment sits in, while it does
+let mergedSlot = null;   // the hint capsule's place the segment sits in, while it does
 
 function slotEl(n) {
     return segEl.querySelector(`.hb-slot[data-slot="${n}"]`);
@@ -75,69 +75,65 @@ function syncHotbar() {
     }
 }
 
-/** The hint capsule, while one is up at the bottom (ui.js §9 sets data-shown). */
-function bottomHintCap() {
-    if (!drawtextEl || drawtextEl.dataset.shown !== '1' || !drawtextEl.classList.contains('ui-drawtext-bottom')) return null;
-    return drawtextEl.querySelector('.dt-cap');
-}
-
-/** Back into its own capsule at once: the hint capsule it sat in went, moved to the top, or was replaced. */
+/** Back into its own capsule at once: the hint capsule it sat in went. */
 function goHome() {
     segEl.classList.remove('open');
-    if (mergedCap) mergedCap.classList.remove('hb-merged');
-    mergedCap = null;
-    if (segEl.parentNode !== homeEl) homeEl.appendChild(segEl);
+    mergedSlot = null;
+    toHome();
 }
 
-/** Into the hint capsule, opening from nothing. Its own capsule goes without a fade, so no empty glass
- *  lingers over the merged one. */
-function merge(cap) {
+/** Into its own capsule. The hint capsule is told first, so the rest there move up rather than jump; `leaving`: a
+ *  copy fades where the discs stood. */
+function toHome(leaving) {
+    if (segEl.parentNode === homeEl) return;
+    hintWillChange(leaving);
+    homeEl.appendChild(segEl);
+}
+
+/** Into the hint capsule, fading in while the rest there make room. Its own capsule goes without a fade, so no
+ *  empty glass lingers over the merged one. */
+function merge(slot) {
     if (hotbarEl.classList.contains('visible')) {
         hotbarEl.classList.add('instant');
         hotbarEl.classList.remove('visible');
         requestAnimationFrame(() => hotbarEl.classList.remove('instant'));
     }
-    if (segEl.parentNode !== cap) {
+    mergedSlot = slot;
+    if (segEl.parentNode !== slot) {
         segEl.classList.remove('open');
-        cap.appendChild(segEl);
-        void segEl.offsetWidth;   // start the opening from max-width 0
+        hintWillChange();
+        slot.appendChild(segEl);   // the hint capsule lays its place out as the discs arrive
     }
-    cap.classList.add('hb-merged');
-    segEl.classList.add('open');
-    mergedCap = cap;
+    // A frame later, so it fades in from nothing.
+    requestAnimationFrame(() => {
+        if (mergedSlot === slot && segEl.parentNode === slot) segEl.classList.add('open');
+    });
 }
 
 /** Where it should be now: in the hint capsule if one is up at the bottom, else in its own. */
 function place() {
-    const cap = bottomHintCap();
-    if (mergedCap && mergedCap !== cap) goHome();
+    const slot = hotbarSlot();
+    if (mergedSlot && mergedSlot !== slot) goHome();
     if (!shown) {
         hotbarEl.classList.remove('visible');
         return;
     }
-    if (cap) {
-        merge(cap);
+    if (slot) {
+        merge(slot);
         return;
     }
     // Its own capsule. The segment may still be closing out of a hint capsule (hideHotbar): fetch it now.
     if (segEl.parentNode !== homeEl) {
         segEl.classList.remove('open');
-        homeEl.appendChild(segEl);
+        toHome();
     }
     hotbarEl.classList.add('visible');
 }
 
-// The hint capsule came, went, moved or was redrawn inside (a redraw drops the segment out of it).
-if (drawtextEl) {
-    drawtextEl.addEventListener('whip:drawtext', () => {
-        const cap = bottomHintCap();
-        if (mergedCap && cap === mergedCap && segEl.parentNode !== cap) {
-            cap.appendChild(segEl);   // the same capsule redrawn: back in, already open
-            return;
-        }
-        if (shown || mergedCap) place();
-    });
-}
+// The hint capsule came or went.
+onHintChange(() => {
+    if (shown || mergedSlot) place();
+});
 
 function clearHideTimer() {
     if (hideTimer) {
@@ -156,16 +152,11 @@ function showHotbar() {
 function hideHotbar() {
     clearHideTimer();
     shown = false;
-    if (mergedCap) {
-        // Close the seam: the segment shrinks out of the hint capsule, which stays, then goes home.
-        const cap = mergedCap;
-        mergedCap = null;
-        cap.classList.remove('hb-merged');
+    if (mergedSlot) {
+        // Out of the hint capsule, which stays: a copy fades where the discs stood while the rest close up (hint.js).
+        mergedSlot = null;
+        toHome(true);
         segEl.classList.remove('open');
-        // (Not "still in cap": a redraw of the hint capsule's inside can have dropped it out already.)
-        setTimeout(() => {
-            if (!shown && !mergedCap && segEl.parentNode !== homeEl) homeEl.appendChild(segEl);
-        }, MERGE_MS);
     } else {
         hotbarEl.classList.remove('visible');
     }

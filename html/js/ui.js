@@ -6,7 +6,7 @@ import { setCapsuleMode, capsuleMode, capsuleAvailable, onCapsuleFree } from './
 import { loadingNow, onLoadingEnd } from './curtain.js';   // §1: notices wait out a load
 import { headerNoticeAvailable, showHeaderNotice, setHeaderNoticeFallback } from './inv-notice.js';   // §1: the inventory's and /whip's headers
 import { talkNoticeAvailable, talkNotice, setTalkNoticeFallback } from './shop-talk.js';             // §1: the shop screen's talk row
-import { withPadGlyphs } from './pad-glyphs.js';
+import { setPart, setPartFill, removePart, failPart } from './hint.js';   // §2, §9: the hint capsule
 import { openPadKeyboard } from './pad-keyboard.js';   // whip's keyboard (and, loaded here, its Lua way in)
 
 // ========================================
@@ -332,16 +332,12 @@ import { openPadKeyboard } from './pad-keyboard.js';   // whip's keyboard (and, 
     // 2. PROGRESS BAR
     // ========================================
 
-    // ONE BAR IN THE LIBRARY, AND IT IS THE DRAWTEXT BAND. This borrows that element for the length
-    // of a call and animates its --dt-p itself, so UI.Progress is blocking, timed and cancelable while
-    // a caller can still drive the band by hand.
-    //
-    // IT TAKES OVER THE BAND while it runs, and client/ui.lua gives it back: text shown during the
-    // bar is held and put up when it ends, and the text that was up before comes back after it.
+    // ONE BAR IN THE LIBRARY: the hint capsule's 'bar' part (js/hint.js), beside whatever text is up. It animates
+    // its own --dt-p, so UI.Progress is blocking, timed and cancelable while a caller can still drive the text by hand.
 
     let _progressRAF     = null;
     let _progressId      = null;
-    let _progressLabel   = '';     // what the bar is, for its failure card if it is interrupted (§9 showFailure)
+    let _progressLabel   = '';     // what the bar is, for its failure card if it is interrupted (hint.js failPart)
 
     function uiProgressBar(data) {
         _progressId = data.id;
@@ -359,12 +355,12 @@ import { openPadKeyboard } from './pad-keyboard.js';   // whip's keyboard (and, 
         // Its disc: the item it is done with, its picture in the bubble (UI.Progress's `item`, dtItemPicture); else
         // the caller's icon (UI.Progress's `icon`), else an hourglass (dtDisc).
         const item = data.item && typeof data.item.item === 'string' ? data.item : null;
-        renderDrawtext(label, 'bottom', 0, { icon: data.icon, bar: true, item: item });
+        setPart('bar', { text: label, icon: data.icon, bar: true, item: item, pct: 0 });
 
         const started = performance.now();
         function step(now) {
             const pct = Math.min(100, ((now - started) / duration) * 100);
-            setDrawtextProgress(pct);
+            setPartFill('bar', pct);
             if (pct < 100) {
                 _progressRAF = requestAnimationFrame(step);
             } else {
@@ -385,11 +381,11 @@ import { openPadKeyboard } from './pad-keyboard.js';   // whip's keyboard (and, 
     }
 
     /** The bar ends: done, cancelled, or — with `failWhy` — interrupted (client/ui.lua UI.Interrupt), when it
-     *  turns red where it stands and says why instead of going (§9 showFailure). */
+     *  turns red where it stands and says why instead of going (hint.js failPart). */
     function clearProgressBar(completed, failWhy) {
         if (_progressRAF) { cancelAnimationFrame(_progressRAF); _progressRAF = null; }
-        if (failWhy && _progressId != null) showFailure(failWhy, _progressLabel, FAIL_MS);
-        else hideDrawtext();
+        if (failWhy && _progressId != null) failPart(failWhy, _progressLabel);
+        else removePart('bar');
         if (_progressId != null) {
             const id = _progressId;
             _progressId = null;
@@ -1292,220 +1288,25 @@ import { openPadKeyboard } from './pad-keyboard.js';   // whip's keyboard (and, 
     };
 
     // ========================================
-    // 9. DRAWTEXT UI — the hint capsule
+    // 9. DRAWTEXT UI — the hint capsule (js/hint.js draws it)
     // ========================================
-    //
-    // THE PLAYER CAPSULE'S TWIN (css/ui.css §9 has the look). UI.ShowText and the
-    // progress bar draw a second capsule at the bottom centre, on the player capsule's row, built of
-    // the same parts — .sh-capsule, and an .sh-stat disc as the bubble is — so it reads as the same
-    // object. Its disc shows WHAT is being done, an icon from js/glyphs.js the caller names (place,
-    // give, eat: the 3D prompts' own drawing); beside it the controls in the card's layout:
-    //
-    //     ( icon )  [E] Place Burger              the first control, as the title
-    //               [Scroll] Rotate  [C] Cancel   the rest, in a row
-    //
-    // Callers write their controls as one string — "[E] Place Burger  |  [Scroll] Rotate  |  [C] Cancel",
-    // {pad:a} for a button — and each part between the bars is one control. With no icon named, the
-    // disc takes the first control's key off the front of the title ("E", or a pad's A in its colour);
-    // with no key either, an hourglass for a bar and an "i" for plain words. `tone: 'warn'` turns the
-    // ring amber: the thing cannot be done here (aiming at no surface). A bar fills the disc white from
-    // the bottom, as a stat gauge does, and fills a track under the title. A bar done with an item (its
-    // `item`) shows that item's picture in the disc instead, as the hotbar does, and only the track fills.
 
-    const drawtextEl = document.getElementById('ui-drawtext');
-
-    let _drawtextVisible = false;
-    let _drawtextKey = '';   // what the capsule's inside was drawn from: a change redraws the inside only
-
-    /** A pad button's colour, for its ring when the disc shows it (html/img/pad's own colours). */
-    const DT_PAD_RING = { a: 'var(--ui-success)', b: 'var(--ui-error)', x: 'var(--ui-accent)', y: 'var(--ui-warning)' };
-
-    /** One control as HTML: escaped first, so only a known button or a short [Key] becomes markup. */
-    function dtPart(part) {
-        return withPadGlyphs(esc(part), 'ui-padglyph').replace(/\[([^\[\]\s]{1,12})\]/g, '<kbd class="dt-key">$1</kbd>');
-    }
-
-    /** What the disc shows: { html, letter, ring, lead } — `lead` being the first control with the
-     *  key the disc took off its front. */
-    function dtDisc(lead, icon, hasBar) {
-        const glyphs = (window.WhipGlyphs && window.WhipGlyphs.glyphs) || {};
-        const has = (name) => !!name && Object.prototype.hasOwnProperty.call(glyphs, name);
-        if (has(icon)) return { html: glyphs[icon], lead: lead };
-        let m = /^\s*\{pad:([a-z]+)\}\s*/.exec(lead);
-        if (m && DT_PAD_RING[m[1]]) {
-            return { html: esc(m[1].toUpperCase()), letter: true, ring: DT_PAD_RING[m[1]], lead: lead.slice(m[0].length) };
-        }
-        m = /^\s*\[([^\[\]\s]{1,3})\]\s*/.exec(lead);
-        if (m) return { html: esc(m[1]), letter: true, lead: lead.slice(m[0].length) };
-        if (hasBar && has('timer')) return { html: glyphs.timer, lead: lead };
-        return { html: 'i', letter: true, lead: lead };
-    }
-
-    /** The capsule's inside: the disc, and the controls beside it. `fail`: the failure's cross (the `fail`
-     *  glyph, as the error notification has it). `item`: a bar's item, whose picture the disc shows instead of
-     *  filling (dtItemPicture puts it in); the glyph is kept for one with no picture. */
-    function dtInside(text, icon, tone, hasBar, fail, item) {
-        const parts = String(text).split(/\s+\|\s+/);
-        const d = fail ? dtDisc(parts[0], 'fail', false) : dtDisc(parts[0], icon, hasBar);
-        const ring = tone === 'warn' ? 'var(--ui-warning)' : d.ring;
-        const pic = !!item && !fail;
-        let html = '<div class="sh-stat dt-disc' + (tone === 'warn' ? ' dt-warn' : '') + (pic ? ' dt-item' : '') + '"'
-            + (ring ? ' style="--dt-ring: ' + ring + '"' : '') + '>'
-            + '<div class="sh-disc">' + (pic ? '' : '<div class="sh-fill"></div>') + '</div>'
-            + (pic ? '<img class="dt-img" alt="" draggable="false">' : '')
-            + '<div class="sh-icon' + (d.letter ? ' dt-letter' : '') + '">'
-            + (d.letter ? '<span class="cap-bubble-glyph">' + d.html + '</span>' : d.html) + '</div></div>'
-            + '<div class="dt-body"><div class="dt-title">' + dtPart(d.lead) + '</div>'
-            + (hasBar ? '<div class="dt-bar"><span></span></div>' : '');
-        if (parts.length > 1) {
-            html += '<div class="dt-row">' + parts.slice(1).map((p) => '<span class="dt-item">' + dtPart(p) + '</span>').join('') + '</div>';
-        }
-        return html + '</div>';
-    }
-
-    /** A bar's item into its disc, by its state as the hotbar draws it (utils.js setItemImage). One with no picture
-     *  (missing.png) shows the disc's glyph instead (.dt-no-art). */
-    function dtItemPicture(cap, item) {
-        const disc = cap.querySelector('.dt-item');
-        const img = disc && disc.querySelector('.dt-img');
-        if (!img) return;
-        img.addEventListener('load', () => {
-            disc.classList.toggle('dt-no-art', /(^|\/)missing\.png$/.test(img.getAttribute('src') || ''));
-        });
-        setItemImage(img, item);
-    }
-
-    /**
-     * Draw the capsule.
-     *
-     * Shared by ShowText and by the progress bar, which is the point of there being one bar:
-     * both go through here, so there is one element, one entrance animation, and one set of CSS
-     * to keep right.
-     *
-     * @param {string} text
-     * @param {string} position 'bottom' | 'top'
-     * @param {number} pct      0-100 fill
-     * @param {object} opts     { icon, tone, bar, fail, item } — bar: a progress value was given (0 is a value);
-     *                          fail: the failure card (showFailure). Anything else drawn ends a failure.
-     *                          item: a bar's item { item, metadata }, its picture in the disc (dtItemPicture).
-     */
-    function renderDrawtext(text, position, pct, opts) {
-        opts = opts || {};
-        if (!opts.fail && _failTimer) { clearTimeout(_failTimer); _failTimer = null; }
-        pct = Math.max(0, Math.min(100, pct || 0));
-        const posClass = 'ui-drawtext-' + (position === 'top' ? 'top' : 'bottom');
-        let cap = drawtextEl.querySelector('.dt-cap');
-        let changed = false;
-
-        if (!_drawtextVisible || !cap) {
-            drawtextEl.className = 'ui-drawtext ' + posClass;
-            drawtextEl.innerHTML = '<div class="sh-capsule dt-cap"></div>';
-            cap = drawtextEl.firstChild;
-            drawtextEl.style.display = 'block';
-            _drawtextKey = '';
-            changed = true;
-            requestAnimationFrame(function() {
-                drawtextEl.classList.add('visible');
-            });
-        } else if (!drawtextEl.classList.contains(posClass)) {
-            // The position too (ShowText('A', 'bottom') then ShowText('B', 'top')). Set on the element in place — `visible` stays, so no replay.
-            drawtextEl.classList.remove('ui-drawtext-bottom', 'ui-drawtext-top');
-            drawtextEl.classList.add(posClass);
-            changed = true;
-        }
-
-        // THE INSIDE ONLY WHEN WHAT IT SAYS CHANGED. The hold-E respawn calls this every frame with
-        // a new fill and the same words, and redrawing would restart the disc's fill each time.
-        const key = text + '\u0000' + (opts.icon || '') + '\u0000' + (opts.tone || '') + '\u0000' + (opts.bar ? 1 : 0)
-            + '\u0000' + (opts.fail ? 1 : 0)
-            + '\u0000' + (opts.item ? opts.item.item + JSON.stringify(opts.item.metadata || null) : '');
-        if (key !== _drawtextKey) {
-            cap.innerHTML = dtInside(text, opts.icon, opts.tone, !!opts.bar, !!opts.fail, opts.item);
-            if (opts.item && !opts.fail) dtItemPicture(cap, opts.item);
-            _drawtextKey = key;
-            changed = true;
-        }
-        cap.classList.toggle('dt-fail', !!opts.fail);
-        cap.style.setProperty('--dt-p', String(pct / 100));
-        _drawtextVisible = true;
-        // The hotbar (js/hotbar.js) joins this capsule while it is up at the bottom: it is told when the
-        // capsule is new, moved, or redrawn inside, since each of those can leave its discs out.
-        if (changed) dtAnnounce(true);
-    }
-
-    /** Tell the hotbar the capsule is up (or gone): `data-shown` is the state, the event the moment. */
-    function dtAnnounce(shown) {
-        if (shown) drawtextEl.dataset.shown = '1';
-        else delete drawtextEl.dataset.shown;
-        drawtextEl.dispatchEvent(new CustomEvent('whip:drawtext', { detail: { shown: shown } }));
-    }
-
-    // ---- STOPPED, NOT CANCELLED (client/ui.lua says when) ----
-    //
-    // A bar or a mode ended by something the player did not choose — they went down, were knocked down, got out
-    // — turns the capsule into a failure card for a moment: a red outline, its disc the error notification's red
-    // ✗ glowing (css §9 .dt-fail), the why as its title and what stopped under it. A bar's turns red where it
-    // stands. Anything else drawn on the band ends it early; a HideText does not (the mode taking its own text
-    // down as it ends is what came before the failure, not after it).
-
-    const FAIL_MS = 2600;
-    let _failTimer = null;
-
-    function showFailure(why, what, ms) {
-        const label = String(what || '').replace(/(\.\.\.|…)\s*$/, '').trim();
-        // THE SWAP IS ANIMATED (css §9 dtFail*): the red rises in the disc from where a bar had filled to, so
-        // that is read before the card is redrawn; and a card already failing has .dt-fail taken off and put
-        // back, so its shake plays again.
-        const was = drawtextEl.querySelector('.dt-cap');
-        let from = 0;
-        if (was && _drawtextVisible) {
-            from = parseFloat(was.style.getPropertyValue('--dt-p')) || 0;
-            if (was.classList.contains('dt-fail')) { was.classList.remove('dt-fail'); void was.offsetWidth; }
-        }
-        renderDrawtext(String(why) + (label ? '  |  ' + label : ''), 'bottom', 0, { fail: true });
-        const cap = drawtextEl.querySelector('.dt-cap');
-        if (cap) cap.style.setProperty('--dt-from', String(Math.max(0, Math.min(1, from))));
-        if (_failTimer) clearTimeout(_failTimer);
-        _failTimer = setTimeout(() => { _failTimer = null; hideDrawtext(); }, Math.max(500, Number(ms) || FAIL_MS));
-    }
-
-    /** Move only the fill. Called per frame by the progress bar, so it must not touch the text. */
-    function setDrawtextProgress(pct) {
-        const cap = drawtextEl.querySelector('.dt-cap');
-        if (!cap) return;
-        pct = Math.max(0, Math.min(100, pct));
-        cap.style.setProperty('--dt-p', String(pct / 100));   // the disc's fill and the bar's (css §9)
-    }
-
-    function hideDrawtext() {
-        if (_failTimer) { clearTimeout(_failTimer); _failTimer = null; }
-        _drawtextVisible = false;
-        _drawtextKey = '';
-        drawtextEl.classList.remove('visible');
-        dtAnnounce(false);
-        setTimeout(function() {
-            // Something may have shown the capsule again inside the fade window — a progress bar
-            // finishing as a door prompt comes up is enough. Without this guard that late
-            // timeout blanks the new content and the element is left displaying nothing.
-            if (_drawtextVisible) return;
-            drawtextEl.style.display = 'none';
-            drawtextEl.innerHTML = '';
-        }, 250);
-    }
-
+    /** UI.ShowText's words (`part` 'text'), or the server's (ShowPlayerText, 'server'). */
     function uiShowText(data) {
-        renderDrawtext(data.text, data.position, data.progress != null ? data.progress : 0,
-            { icon: data.icon, tone: data.tone, bar: data.progress != null });
+        setPart(data.part === 'server' ? 'server' : 'text', {
+            text: data.text, position: data.position, icon: data.icon, tone: data.tone,
+            pct: data.progress != null ? data.progress : 0, bar: data.progress != null,
+        });
     }
 
-    function uiHideText() {
-        if (_failTimer) return;   // a failure card ends on its own (showFailure)
-        hideDrawtext();
+    function uiHideText(data) {
+        removePart(data && data.part === 'server' ? 'server' : 'text');
     }
 
+    /** A mode stopped by something the player did not choose (client/ui.lua UI.ShowInterrupted). */
     function uiInterrupted(data) {
         if (!data || typeof data.why !== 'string' || data.why === '') return;
-        showFailure(data.why, typeof data.what === 'string' ? data.what : '', data.ms);
+        failPart(data.why, typeof data.what === 'string' ? data.what : '', data.ms);
     }
 
     // ========================================
@@ -2769,7 +2570,7 @@ NuiRouter.register('uiSkillMouse', (d) => uiSkillMouse(d));
 NuiRouter.register('uiAlert', (d) => uiAlert(d));
 NuiRouter.register('uiConfirm', (d) => uiConfirm(d));
 NuiRouter.register('uiShowText', (d) => uiShowText(d));
-NuiRouter.register('uiHideText', () => uiHideText());
+NuiRouter.register('uiHideText', (d) => uiHideText(d));
 NuiRouter.register('uiInterrupted', (d) => uiInterrupted(d));   // a mode stopped by something not chosen (§9)
 NuiRouter.register('uiCancel', (d) => uiCancel(d));
 // Radial menu — a mode, not a dialog, so show/hide rather than a single blocking call

@@ -2826,11 +2826,11 @@ if c then print(c.lastName, c.dateOfBirth) end</code></pre>
 <div class="export-card" data-search="showplayertext hideplayertext text band objective instruction drawtext showtext server">
 <div class="export-header"><span class="export-name">ShowPlayerText(source, text, opts?) · HidePlayerText(source)</span><span class="export-side side-server">SERVER</span></div>
 <div class="export-body">
-  <p>The instruction band (the client's <code>ShowText</code>). A new one replaces it; <code>HidePlayerText</code> removes only yours, and it goes when your resource stops, your tag is released, or they log out. Up to 200 characters.</p>
+  <p>Words in the player's hint capsule, beside their game's own <code>ShowText</code> and any bar. A new one replaces it; <code>HidePlayerText</code> removes only yours, and it goes when your resource stops, your tag is released, or they log out. Up to 200 characters.</p>
   <table class="param-table"><tr><th>Param</th><th>Type</th><th>Description</th></tr>
   <tr><td>text</td><td>string</td><td>What it says</td></tr>
   <tr><td>opts.position</td><td>string?</td><td><code>'bottom'</code> (default) or <code>'top'</code></td></tr>
-  <tr><td>opts.progress</td><td>number?</td><td>0–100: fills the band</td></tr>
+  <tr><td>opts.progress</td><td>number?</td><td>0–100: fills its disc and a bar under the words</td></tr>
   <tr><td>opts.countdown</td><td>number?</td><td>Seconds: a clock after the text (<code>· 1:30</code>), run by the player's game, stopping at 0:00</td></tr>
   <tr><td>opts.countdownTotal</td><td>number?</td><td>The clock's full length, if it started earlier</td></tr>
   <tr><td>opts.tag</td><td>string?</td><td>Your run tag (see <code>ReleaseTag</code>)</td></tr></table>
@@ -8754,7 +8754,7 @@ SetModelAsNoLongerNeeded(hash)</code></pre>
 <div class="export-card" data-search="interruptprogress showinterrupted interrupted failed stopped knocked down ragdoll died red cross progress bar mode">
 <div class="export-header"><span class="export-name">InterruptProgress(why) · ShowInterrupted(why, what?)</span><span class="export-side side-client">CLIENT</span></div>
 <div class="export-body">
-  <p>For a bar or mode stopped by something the player didn't choose: the capsule turns red with <code>why</code>, then goes. WHIP's own already do this. <code>InterruptProgress</code> ends your bar (its caller gets <code>false, 'cancelled', why</code>). <code>ShowInterrupted</code> is for your own mode: call it, then <code>HideText</code>, which won't cut it short. Not shown while a bar is up.</p>
+  <p>For a bar or mode stopped by something the player didn't choose: the capsule shows <code>why</code> in red, then it goes. WHIP's own already do this. <code>InterruptProgress</code> ends your bar (its caller gets <code>false, 'cancelled', why</code>). <code>ShowInterrupted</code> is for your own mode: call it, then <code>HideText</code>, which won't cut it short. Not shown while a bar is up.</p>
   <table class="param-table"><tr><th>Param</th><th>Type</th><th>Description</th></tr>
   <tr><td>why</td><td>string</td><td><code>'You were knocked down'</code>; for a long fall, use <code>GetBodyState</code>'s words</td></tr>
   <tr><td>what</td><td>string?</td><td><code>ShowInterrupted</code> only: what it stopped, <code>'Placing the sign'</code></td></tr></table>
@@ -8943,7 +8943,7 @@ if spot then TriggerServerEvent('mystore:server:clerk', spot.x, spot.y, spot.z, 
 <div class="export-card" id="ui-showtext" data-search="showtext drawtext instruction hint prompt hud">
 <div class="export-header"><span class="export-name">ShowText(text, position?, progress?)</span><span class="export-side side-client">CLIENT</span></div>
 <div class="export-body">
-  <p>Shows text in the hint capsule until <code>HideText()</code> or the next call; doesn't block. One slot: the newest caller wins. Split controls with <code>|</code>: <code>'[E] Place  |  [C] Cancel'</code>; the first part is the title, <code>[Key]</code> draws a keycap, <code>{pad:a}</code> a pad button.</p>
+  <p>Shows text in the hint capsule until <code>HideText()</code> or the next call; doesn't block. One slot: the newest caller wins. A progress bar, the server's text and item notices show beside it, on two lines when one row is too wide. Split controls with <code>|</code>: <code>'[E] Place  |  [C] Cancel'</code>; the first part is the title, <code>[Key]</code> draws a keycap, <code>{pad:a}</code> a pad button.</p>
   <table class="param-table"><tr><th>Param</th><th>Type</th><th>Description</th></tr>
   <tr><td>text</td><td>string</td><td><code>'[E] Open Door'</code></td></tr>
   <tr><td>position</td><td>string|table?</td><td><code>'bottom'</code> (default), <code>'top'</code>, or <code>{ position, progress, icon, tone }</code></td></tr>
@@ -11658,7 +11658,7 @@ end</code></pre>
 <tr><td><code>PlayerNameRange</code></td><td><code>25.0</code></td><td>Metres, for <code>'nearby'</code></td></tr>
 <tr><td><code>DependentResources</code></td><td><code>{}</code></td><td>Resources to restart with whip_core. Leave empty; use <a href="#quickstart-satellite"><code>Whip.register</code></a></td></tr>
 <tr><td><code>PlaceItemRange</code></td><td><code>10.5</code></td><td>Metres from the camera an item can be set down</td></tr>
-<tr><td><code>ItemNotices</code></td><td><code>{ enabled = true, removed = true, position = 'right' }</code></td><td>A box at the side of the screen when a player gets or loses an item, any way. <code>removed = false</code>: only what they get; <code>position</code>: <code>'right'</code>, <code>'left'</code> or <code>'bottom'</code></td></tr>
+<tr><td><code>ItemNotices</code></td><td><code>{ enabled = true, removed = true }</code></td><td>The item's picture and "Burger x2" for two seconds in the hint capsule when a player gets (green) or loses (red) an item, any way. Several take turns. <code>removed = false</code>: only what they get</td></tr>
 <tr><td><code>GiveModeStyle</code></td><td><code>{ walk = 'trash', speed = 'jog' }</code></td><td>Movement while holding an item out: <code>walk</code> (a /walk name; nil: own), <code>speed</code> (<code>'jog'</code>, <code>'walk'</code> or nil). <a href="#client-inventory"><code>SetGiveModeStyle</code></a> overrides it</td></tr>
 <tr><td><code>ThrowKnockdown.Enabled</code></td><td><code>true</code></td><td>A thrown item that hits hard enough knocks a person down and bounces off. Never in a no-PvP zone or on god mode</td></tr>
 <tr><td><code>ThrowKnockdown.MinSpeed</code></td><td><code>8.0</code></td><td>m/s the item must still be flying at (a throw starts at 18)</td></tr>

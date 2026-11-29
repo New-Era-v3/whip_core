@@ -1,5 +1,5 @@
 -- ============================================
--- Item notices — the box at the side of the screen when a player gets or loses an item
+-- Item notices — in the hint capsule when a player gets or loses an item
 -- ============================================
 --
 -- From whip_core:item:added / :removed (Inventory.announceChanges), so every way an item reaches the pockets
@@ -18,7 +18,6 @@ local function itemNotice(e, added)
         name   = def and def.name or e.item,
         img    = def and Inventory.resolveItemImage(e.item, def) or nil,
         amount = tonumber(e.amount) or 1,
-        count  = tonumber(e.count) or 0,
         added  = added,
     })
 end

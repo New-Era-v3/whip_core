@@ -623,10 +623,13 @@ input[type="color"].ui-input-el {
    where the white fill crosses it). Same scale too: --ui-scale × 1.25, as #status-hud. A theme that
    restyles the player capsule restyles this one; the HUD's black skin keeps to #status-hud.
 
-   The disc shows what is being done (ui.js dtDisc: the caller's icon, else the first control's key).
+   It holds parts side by side (js/hint.js: a failure, a bar, a resource's text, the server's text, item notices,
+   the hotbar), in one row, or two lines when one is too wide.
+
+   Each part's disc shows what is being done (hint.js dtDisc: the caller's icon, else the first control's key).
    Beside it the card's layout: the first control as the title in the display face, the rest in a
    row under it. A bar fills the disc white from the bottom — a stat gauge's own way of showing an
-   amount — and a track under the title. --dt-p (0-1) drives both, scaled on the compositor; ui.js
+   amount — and a track under the title. --dt-p (0-1) on the part drives both, scaled on the compositor; ui.js
    sets it, per frame while a bar runs. A bar done with an item shows its picture in the disc instead
    (.dt-item, below), and only the track fills.
 
@@ -650,29 +653,119 @@ input[type="color"].ui-input-el {
     gap: 0;
     padding-right: 26px;
     white-space: nowrap;
+    /* Its parts in the middle while it eases to a new size (hint.js flip). */
+    justify-content: center;
 
     /* entrance start */
     opacity: 0;
     transform: translate(-50%, 8px);
-    /* border-color and box-shadow: the failure's red outline fades in (.dt-fail, below). padding-right: the
-       hotbar joining its end (inventory.css HOTBAR, .hb-merged). */
+    /* border-color and box-shadow: the failure's red outline fades in (.dt-fail, below). */
     transition: opacity 0.3s var(--ui-ease), transform 0.3s var(--ui-ease), bottom 0.25s var(--ui-ease),
-        border-color 0.25s ease, box-shadow 0.25s ease, padding-right 0.3s var(--ui-ease);
+        border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
-.ui-drawtext-top .dt-cap {
+/* Easing to a new size (hint.js flip): set only for that, so it is never left holding a size. */
+.sh-capsule.dt-cap.dt-sizing {
+    transition: opacity 0.3s var(--ui-ease), transform 0.3s var(--ui-ease), bottom 0.25s var(--ui-ease),
+        border-color 0.25s ease, box-shadow 0.25s ease, width 0.3s var(--ui-ease), height 0.3s var(--ui-ease);
+}
+
+.dt-cap.dt-at-top {
     top: 36px;
     bottom: auto;
     transform: translate(-50%, -8px);
 }
 
-.ui-drawtext.visible .dt-cap {
+.dt-cap.shown {
     opacity: 1;
     transform: translate(-50%, 0);
 }
 
-html[data-input="pad"].pad-hints-up .ui-drawtext-bottom .dt-cap {
+html[data-input="pad"].pad-hints-up .dt-cap.dt-at-bottom {
     bottom: 64px;
+}
+
+/* ---- the parts: one row, or two lines (hint.js layout) ---- */
+
+.dt-lines {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.dt-line {
+    display: flex;
+    align-items: center;
+}
+
+.dt-part {
+    display: flex;
+    align-items: center;
+    flex: none;
+}
+
+/* Moving (hint.js flip): a part slides from where it was; a new one grows in; one that goes fades where it stood. */
+.dt-part.dt-slide {
+    transition: transform 0.3s var(--ui-ease), opacity 0.3s var(--ui-ease);
+}
+
+.dt-part.dt-enter {
+    opacity: 0;
+    transform: scale(0.92);
+}
+
+.dt-part.dt-ghost {
+    position: absolute;
+    margin: 0;
+    pointer-events: none;
+    transition: opacity 0.2s var(--ui-ease), transform 0.3s var(--ui-ease);
+}
+
+.dt-part.dt-ghost.dt-gone {
+    opacity: 0;
+    transform: scale(0.92);
+}
+
+/* The hotbar's discs here keep their size and only fade (inventory.css opens them from nothing in their own
+   capsule); the moving is hint.js's, as for every part. */
+#ui-drawtext .dt-hotbar-slot .hb-seg {
+    max-width: none;
+    max-height: none;
+    transition: opacity 0.2s var(--ui-ease);
+}
+
+/* Between parts, the hotbar's hairline (inventory.css .hb-div); it brings its own, which is not needed here. */
+.dt-sep {
+    flex: none;
+    width: 1px;
+    height: 44px;
+    margin: 0 20px;
+    background: var(--ui-border-hover);
+}
+
+#ui-drawtext .dt-hotbar-slot .hb-div {
+    display: none;
+}
+
+.dt-line-rule {
+    align-self: stretch;
+    height: 1px;
+    margin: 10px 0;
+    background: var(--ui-border-hover);
+}
+
+.sh-capsule.dt-cap.dt-two {
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+/* Words that are not the first part: their title only, dimmed. The server's countdown still drains its disc. */
+.dt-joined:is(.dt-part-text, .dt-part-server) .dt-title {
+    color: var(--ui-text-mid);
+}
+
+.dt-joined:is(.dt-part-text, .dt-part-server) :is(.dt-row, .dt-bar) {
+    display: none;
 }
 
 /* ---- the disc: an .sh-stat, as the bubble is (here, on the objective cards of §10, and on the
@@ -740,8 +833,116 @@ html[data-input="pad"].pad-hints-up .ui-drawtext-bottom .dt-cap {
     display: block;
 }
 
-/* ---- failed: stopped by something the player did not choose (ui.js showFailure) ----
-   The error notification's look, on the card: a red outline round it, and its disc the capsule bubble's
+/* ---- item notices (hint.js itemNotice): a reel in the disc and one beside it ----
+   Each holds a strip of faces; rolling to the next, the strip starts a face up and drops into place with
+   whip's spring (shReveal's curve), the words a beat behind. */
+.dt-reel-pics {
+    position: absolute;
+    inset: 6.5px;          /* the disc's core (.sh-disc) */
+    border-radius: 50%;
+    overflow: hidden;
+    z-index: 1;
+}
+
+.dt-reel-strip {
+    display: flex;
+    flex-direction: column;
+}
+
+.dt-reel-strip.rolling {
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dt-reel-words .dt-reel-strip.rolling {
+    transition-delay: 0.06s;
+}
+
+.dt-reel-pic {
+    flex: none;
+    height: calc(var(--sh-ring-size) - 13px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.dt-reel-pic img {
+    max-width: 41px;
+    max-height: 35px;
+    object-fit: contain;
+    filter: var(--ui-item-shadow);
+}
+
+/* The words: one line tall, at most about 30 letters wide; a longer name scrolls (hint.js holdItem). */
+@property --dt-fade-l {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --dt-fade-r {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+.dt-title.dt-reel-words {
+    display: block;
+    height: 1.15em;
+    max-width: 340px;
+    overflow: hidden;
+    transition: --dt-fade-l 0.4s var(--ui-ease), --dt-fade-r 0.4s var(--ui-ease);
+}
+
+.dt-reel-word {
+    height: 1.15em;
+    white-space: nowrap;
+    transform-origin: 0 50%;
+}
+
+/* More of the same item: the words swell a little and settle (hint.js topUp); not clipped while they do. */
+.dt-reel-word.dt-bump {
+    animation: dtBump 0.4s var(--ui-ease);
+}
+
+@keyframes dtBump {
+    0%   { transform: scale(1); }
+    35%  { transform: scale(1.16); }
+    100% { transform: scale(1); }
+}
+
+.dt-reel-words.dt-bumping:not(.dt-long) {
+    overflow: visible;
+}
+
+.dt-reel-word > span {
+    display: inline-block;
+    transition: transform 0s linear;
+}
+
+.dt-reel-word.dt-got {
+    color: var(--ui-success);
+}
+
+.dt-reel-word.dt-lost {
+    color: var(--ui-error);
+}
+
+.dt-reel-words.dt-long {
+    --dt-fade-r: 1em;
+    -webkit-mask-image: linear-gradient(to right,
+        transparent, #000 var(--dt-fade-l), #000 calc(100% - var(--dt-fade-r)), transparent);
+}
+
+.dt-reel-words.dt-moving {
+    --dt-fade-l: 1em;
+}
+
+.dt-reel-words.dt-at-end {
+    --dt-fade-r: 0px;
+}
+
+/* ---- failed: stopped by something the player did not choose (hint.js failPart) ----
+   The error notification's look: a red outline round the capsule, and the failed part's disc the capsule bubble's
    error disc — filled red, a dark ✗ on it (flat ink on a tinted disc, as #capsuleBubble does it) — with a
    red glow round the ring. The why is the title, in the card's usual white. */
 .sh-capsule.dt-cap.dt-fail {
@@ -753,31 +954,31 @@ html[data-input="pad"].pad-hints-up .ui-drawtext-bottom .dt-cap {
         inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
-.dt-cap.dt-fail .sh-stat.dt-disc::after {
+.dt-part.dt-fail .sh-stat.dt-disc::after {
     border-color: var(--ui-error);
     box-shadow: var(--sh-disc-outline), 0 0 10px rgba(248, 113, 113, 0.65), 0 0 22px rgba(248, 113, 113, 0.3);
 }
 
-.dt-cap.dt-fail .dt-disc .sh-fill {
+.dt-part.dt-fail .dt-disc .sh-fill {
     transform: scaleY(1);
     background: var(--ui-error);
 }
 
-.dt-cap.dt-fail .dt-disc .sh-icon {
+.dt-part.dt-fail .dt-disc .sh-icon {
     mix-blend-mode: normal;
     color: rgb(10, 12, 18);
 }
 
 /* THE SWAP TO THE ERROR STATE, ANIMATED.
    In one beat, about half a second: the card gives a short "no" shake and its red outline fades in; red rises
-   in the disc from where the bar had got to (--dt-from, ui.js showFailure; 0 for a mode); the ✗ pops in on
+   in the disc from where the bar had got to (--dt-from, hint.js failPart; 0 for a mode); the ✗ pops in on
    top of it with a little overshoot; the ring flashes a brighter red and settles to its glow; the why slides
-   up into the title. ui.js redraws the card's inside for the failure, so each part plays from the start, and
+   up into the title. failPart redraws the part for the failure, so each part plays from the start, and
    it takes .dt-fail off and back on to play the shake again for a second failure. (The outline's fade is the
    card's own transition, at the top of this section.) */
 
 /* The card is placed by its transform (translate(-50%) to centre it), so the shake carries that with it. */
-.ui-drawtext.visible .sh-capsule.dt-cap.dt-fail {
+.sh-capsule.dt-cap.shown.dt-fail {
     animation: dtFailShake 0.42s var(--ui-ease);
 }
 
@@ -791,7 +992,7 @@ html[data-input="pad"].pad-hints-up .ui-drawtext-bottom .dt-cap {
     100% { transform: translate(-50%, 0); }
 }
 
-.dt-cap.dt-fail .dt-disc .sh-fill {
+.dt-part.dt-fail .dt-disc .sh-fill {
     animation: dtFailFill 0.32s var(--ui-ease) both;
 }
 
@@ -802,7 +1003,7 @@ html[data-input="pad"].pad-hints-up .ui-drawtext-bottom .dt-cap {
 
 /* The cross itself (the `fail` glyph's svg), not its box: .sh-icon is centred by its own transform, and the svg
    fills that box, so it turns and grows about the disc's exact middle. */
-.dt-cap.dt-fail .dt-disc .sh-icon svg {
+.dt-part.dt-fail .dt-disc .sh-icon svg {
     transform-origin: 50% 50%;
     animation: dtFailMark 0.36s var(--ui-ease-bounce, var(--ui-ease)) 0.14s both;
 }
@@ -813,7 +1014,7 @@ html[data-input="pad"].pad-hints-up .ui-drawtext-bottom .dt-cap {
     100% { transform: scale(1) rotate(0); opacity: 1; }
 }
 
-.dt-cap.dt-fail .sh-stat.dt-disc::after {
+.dt-part.dt-fail .sh-stat.dt-disc::after {
     animation: dtFailRing 0.7s ease-out 0.1s both;
 }
 
@@ -823,7 +1024,7 @@ html[data-input="pad"].pad-hints-up .ui-drawtext-bottom .dt-cap {
     100% { box-shadow: var(--sh-disc-outline), 0 0 10px rgba(248, 113, 113, 0.65), 0 0 22px rgba(248, 113, 113, 0.3); }
 }
 
-.dt-cap.dt-fail .dt-body {
+.dt-part.dt-fail .dt-body {
     animation: dtFailBody 0.3s var(--ui-ease) 0.06s both;
 }
 

@@ -2,10 +2,10 @@
 -- Player text — the instruction band, from the server
 -- ============================================
 --
--- The band at the bottom (or top) of the screen that ShowText puts up on the client ("Take the
--- package to the docks"), shown from SERVER code: an objective for a run's players, a step of a job.
--- The client's rule holds here too: one band per player, a new one takes it over, and a resource
--- can only take down its own.
+-- Words in the hint capsule at the bottom (or top) of the screen ("Take the package to the docks"), shown from
+-- SERVER code: an objective for a run's players, a step of a job. A part of their own, beside whatever ShowText
+-- has up on the client (html/js/hint.js). One per player: a new one takes it over, and a resource can only take
+-- down its own.
 --
 --   exports.whip_core:ShowPlayerText(source, 'Take the package to the docks', { position = 'bottom', tag = 'run:42' })
 --   exports.whip_core:ShowPlayerText(source, 'Get out before the alarm', { countdown = 90 })   -- '... · 1:30'
