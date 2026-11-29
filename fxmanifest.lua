@@ -3,8 +3,8 @@ game 'gta5'
 
 name 'whip_core'
 author 'Whippy'
-description 'Custom FiveM framework — Beta 1.4.2'
-version '1.4.2'   -- the start-up banner reads it
+description 'Custom FiveM framework — Beta 1.5.0'
+version '1.5.0'   -- the start-up banner reads it
 -- Where its releases are: the update check (server/updates.lua) compares the latest one with `version`.
 whip_updates 'WHIPFX/whip_core'
 
