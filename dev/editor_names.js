@@ -1,7 +1,7 @@
 // editor_names — writes html/js/editor-names.js, the names the character editor shows under its cards
 // (window.WHIP_EDITOR_NAMES), from dev/editor_names.json.
 //
-// editor_names.json is 3D Clanker's, read from the game's own text: { "<key>": "<English name>" | null }
+// editor_names.json is read from the game's own text: { "<key>": "<English name>" | null }
 //   <gender>_<slot>_<collection>_<item>_<colour>   a clothing or hair picture's name (html/js/utils.js,
 //                                                clothingPictureName): 'male_11_mp_m_vinewood_004_00'
 //   overlay_<id>_<value>                         a face overlay's style, id = GTA's head overlay index
@@ -33,7 +33,7 @@ fs.mkdirSync(path.dirname(OUT), { recursive: true });
 // Accents written as \u escapes ("Güffy"), so the names read right whatever character set the
 // script is served with.
 const body = JSON.stringify(names).replace(/[\u007f-￿]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
-fs.writeFileSync(OUT, '// The character editor\'s names, written by whip_core/dev/editor_names.js from 3D Clanker\'s\n'
+fs.writeFileSync(OUT, '// The character editor\'s names, written by whip_core/dev/editor_names.js from\n'
     + '// editor_names.json (the game\'s own text). Do not edit by hand: change the JSON and run it again.\n'
     + 'window.WHIP_EDITOR_NAMES = ' + body + ';\n');
 console.log(`wrote ${OUT}: ${Object.keys(names).length} names (${dropped} without one left out), ${fs.statSync(OUT).size} bytes`);

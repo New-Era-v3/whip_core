@@ -3,7 +3,7 @@
 // prop_seed_world — every other prop in the game, placeable
 // ============================================
 //
-// Josh, 28 Oct 2026: every prop in the game becomes placeable furniture. 3D Clanker's icon job lists
+// Josh, 28 Oct 2026: every prop in the game becomes placeable furniture. The icon job lists
 // them (about 16,500 in GTA V Enhanced) with a category each; this turns that list into
 // server/prop_catalog_seed_world.lua, which adds them to PropCatalogSeed after the hand-picked
 // server/prop_catalog_seed.lua. prop_catalog.lua seeds the table from both as it always has: only

@@ -2,7 +2,7 @@
 // THE MINIMAP — whip's own, in GTA's radar's place (client/minimap.lua feeds it)
 //
 // The 3D map (pause-map.js's: one copy for the page) in the HUD's map box at the bottom left: top-down on foot, tilted
-// in a vehicle, zooming out with speed, turning with the gameplay camera, the player low in the box — 3D Clanker's
+// in a vehicle, zooming out with speed, turning with the gameplay camera, the player low in the box — the
 // MinimapCamera (js/map3d/map3d.js) moves the view, tuned to the player's own settings (below). Over it, this page's
 // own marks: the player's arrow, the blips, the waypoint and north. The GPS line is drawn in the map, on the ground.
 //
@@ -51,7 +51,7 @@ const NORTH_INSET = 4;
  *  a far mark follows them round. */
 const CORNER_X = 46 / 512;
 const CORNER_Y = 46 / 396;
-/** Where MinimapCamera puts the player, below the box's middle as a share of its height (3D Clanker's own numbers): in
+/** Where MinimapCamera puts the player, below the box's middle as a share of its height (the camera's own numbers): in
  *  a vehicle, and on foot. "You in the centre" puts them at 0. */
 const PLAYER_AT = 0.28;
 const FOOT_PLAYER_AT = 0.12;

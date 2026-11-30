@@ -405,7 +405,7 @@ function headIconOf(parent) {
     return clothingIconUrl(icons.gender, 'component', 0, 'base_' + String(parent).padStart(3, '0'), 0);
 }
 
-// ---- names (3D Clanker's) ----
+// ---- names ----
 //
 // The game's own name for each card's item, shown under its picture instead of its number: a
 // clothing or hair item by its picture's name (clothingPictureName — per colour, as the game's shop
@@ -524,7 +524,7 @@ function iconImg(src) {
 // collections = [ { name, label } ]. appearance.tattoos is what is worn, { collection, overlay } in the
 // order put on. A card's value is its place in its part's list, its number that place + 1 (numbers
 // move when a game update adds tattoos before it, as the clothing numbers do: the save keeps names).
-// A card is the tattoo's picture (whip_media_previews/img/tattoos, 3D Clanker's flash cards) and its name; one
+// A card is the tattoo's picture (whip_media_previews/img/tattoos, the flash cards) and its name; one
 // with no picture keeps the anchor, one with no name (the base game's) its number. No band (renderOptions).
 // ========================================
 

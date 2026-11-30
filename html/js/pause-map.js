@@ -1,7 +1,7 @@
 // ========================================
 // PAUSE MAP — whip's map: GTA's world in 3D, GTA's data drawn over it
 //
-// The pause menu's map (pause.js), and the /whip panel's (whip-panel.js). The picture is 3D Clanker's 3D map —
+// The pause menu's map (pause.js), and the /whip panel's (whip-panel.js). The picture is the 3D map —
 // js/map3d/map3d.js, its data map/whip-map3d.js in a media pack: the 2D map's shapes and colours standing on the game's
 // heights. Straight down and north up it IS the 2D map; tilted and turned (the pause map: V, a right-drag, a pad's LB
 // and right stick) the buildings and hills stand up. On it go the player, the blips and the waypoint (elements of
@@ -32,6 +32,7 @@
 
 import { screenRect } from './pad-cursor.js';
 import { assetUrl } from './utils.js';
+import { pref, onPrefs } from './prefs.js';
 
 /** px0 per world metre (toPx0's slope). Screen px per metre is K0 * 2^zoom. */
 const K0 = 0.33 / 16;
@@ -114,6 +115,9 @@ const glAfterHold = new Set();
 export function holdMap3D(owner) {
     glHeld = owner;
     claimMap3D(owner);
+    // Its own picture only: the route and lines the last map left in it go (after a logout, the last character's
+    // route to their waypoint showed on the character screen). Each map sets its own again as it next draws.
+    if (gl) { gl.setRoute(null); gl.setLines([]); }
 }
 
 export function letGoMap3D(owner) {
@@ -184,6 +188,35 @@ export function blipImage(sprite, colour, number) {
     return mark;
 }
 
+// ---- GTA's own shapes (map3d/realmap.js), the player's choice (Settings → Server → Minimap → Map detail) ----
+//
+// 'medium' (the default): GTA's own buildings, bridges and hills when tilted, coloured by the 2D map (top-down stays
+// the 2D map); 'high': the same with GTA's finer detail streamed in round the view, and the spawn picker's picture
+// finer still (realmap.js PERSP_QUALITY); 'classic': the 2D map's shapes raised to the game's heights, as before. The
+// files (map/real/: std.js, and hi/<n>.js for 'high') are scripts in a media pack, loaded as whip-map3d.js is.
+const REAL = { script: true, src: (name) => assetUrl('map/real/' + name) };
+const mapDetail = () => pref('map.detail', 'medium');
+
+/** Follow the setting: GTA's shapes on or off, the finer detail on or off. */
+function applyDetail() {
+    if (!gl) return;
+    const d = mapDetail();
+    if (d === 'classic') gl.useReal(false);
+    else {
+        gl.useReal(REAL);
+        gl.setDetail({ high: d === 'high' });
+    }
+    redrawGl();
+}
+
+/** Draw again for whoever drew the 3D map last (a streamed piece came or went; the setting changed). */
+function redrawGl() {
+    const o = glOwner;
+    if (o && typeof o.draw === 'function') o.draw();
+}
+
+onPrefs(applyDetail);
+
 /** Load the data and build the 3D map, once for the page. three.js and the renderer are imported here, not at the
  *  page's load: the data's <script> first (a script, not a fetch, as gtav-map.js was: a media pack is another origin). */
 function loadGl() {
@@ -206,12 +239,17 @@ function loadGl() {
         import('./map3d/map3d.js').then((mod) => {
             // Off the page (each map copies the picture: draw). antialias 2: a 2-sample target, about two thirds of the
             // canvas's own 4x MSAA in GPU memory (the 3D map's README, section 5).
-            const m = new mod.WhipMap3D(document.createElement('canvas'), { data: window.WHIP_MAP3D, antialias: 2 });
+            // GTA's shapes load with it unless the player chose the classic map (if their files fail, it carries on
+            // with its own: map3d.js)
+            const m = new mod.WhipMap3D(document.createElement('canvas'),
+                { data: window.WHIP_MAP3D, antialias: 2, real: mapDetail() === 'classic' ? null : REAL });
             return m.ready.then(() => {
                 window.WHIP_MAP3D = null;   // the built map is all that is kept
                 gl = m;
                 glModule = mod;
                 glState = 'ready';
+                m.onUpdate = redrawGl;
+                applyDetail();
                 glFailFns.length = 0;   // built: nobody is told it failed
                 // Each caller on its own: one that throws is logged, and the build stands for the rest (a throw here
                 // would reach .catch(failed) below and black the map out for the session)
@@ -757,12 +795,19 @@ export class PauseMap {
         if (!W || !H || this.hidden) return;
         if (gl && mayDrawMap3D(this, () => this.render())) {
             // The 3D map at this view, drawn, and its picture copied into this map's own canvas (it is off the page).
+            // Only when the picture changed (map3d.js frameKey: the view, the size, anything in the map): the player,
+            // blips and waypoint are this page's own elements over it, and their four readings a second redrew the
+            // whole 3D map each time for the same picture.
             this.aim(W, H);
             this.syncLines();
-            gl.render();
             const dpr = window.devicePixelRatio || 1, cw = Math.round(W * dpr), ch = Math.round(H * dpr);
-            if (this.canvas.width !== cw || this.canvas.height !== ch) { this.canvas.width = cw; this.canvas.height = ch; }
-            this.ctx.drawImage(gl.canvas, 0, 0, cw, ch);
+            const key = gl.frameKey();
+            if (key !== this.glKey || this.canvas.width !== cw || this.canvas.height !== ch) {
+                gl.render();
+                if (this.canvas.width !== cw || this.canvas.height !== ch) { this.canvas.width = cw; this.canvas.height = ch; }
+                this.ctx.drawImage(gl.canvas, 0, 0, cw, ch);
+                this.glKey = gl.frameKey();   // as drawn (a streamed piece let go while drawing is in it)
+            }
         }
 
         // Blips: a little bigger as the map does, within reason.

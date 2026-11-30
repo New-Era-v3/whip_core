@@ -15,14 +15,14 @@
 -- turns the player and never takes control from them; it does not have to reach the point, only try its best in
 -- its general direction; and it must never bend the body unnaturally ("stop where it would make the character model
 -- break"). So: InteractPress.play starts the press and answers at once (the caller has already done, or does now,
--- the thing); 3D Clanker's prebuilt poses, the STANDING ones only (Josh, 2 Nov: no knee bends; a low target gets the
+-- the thing); the prebuilt poses, the STANDING ones only (Josh, 2 Nov: no knee bends; a low target gets the
 -- standing low lean, "if it doesn't reach, it doesn't reach, and that's okay"), upper body with the player keeping
 -- control. Ground pick ups are not presses: they play Rockstar's grab (client/ground.lua).
 --
 -- NO PAUSE: at the touch the clip skips its hold (the palm is still through it, so the jump is seamless) into its
 -- own way back.
 --
--- STOPPED AT THE SURFACE (Josh: yes, 2 Nov; Clanker's reach paths): a press reaches its full 0.25-0.75 m whatever is
+-- STOPPED AT THE SURFACE (Josh: yes, 2 Nov; the reach paths): a press reaches its full 0.25-0.75 m whatever is
 -- in front, so a wall, door or car right there would take the hand through it. Each clip's reach_path (the palm
 -- every frame to the touch) says where the palm meets the prompt's surface (it passes the surface's plane; with no
 -- normal, it stops getting nearer): there the hand comes straight back (StopAnimTask 2.0). Already against it (frame
@@ -32,9 +32,9 @@
 -- so running past a button the arm keeps reaching for it, only while the point stays within FOLLOW_CONE of the way
 -- the clip reaches (and within maxDistance). Past that it lets go and the clip plays as made: never a twisted arm.
 -- The RIGHT arm only: the left arm's IK (index 3) moved both arms in Josh's /reachik, which would fold the right arm
--- into the body on a left press (his note, 3 Nov; 3D Clanker).
+-- into the body on a left press (his note, 3 Nov).
 --
--- THE CLIPS are Clanker's press set (whip@interact@press, standing only: high / upper / mid / chest / waist / low,
+-- THE CLIPS are the press set (whip@interact@press, standing only: high / upper / mid / chest / waist / low,
 -- both arms at six headings each: the right at -40 (rx040, across), 0, 40, 90, 135, 175; the left at +40 (lx040,
 -- across), 0, -40, -90, -135, -175; every left clip the right one's mirror image). data/interact_press.json lists
 -- where each one's palm goes:
@@ -55,7 +55,7 @@
 -- Without that file, or without the dictionary streamed, there are no presses: InteractPress.play answers false,
 -- 'off', and nothing plays. Read the arm from `arm`, never from the heading's sign (0 and 175 are both arms').
 --
--- PICKING (3D Clanker's rules, 3 Nov, for Josh's notes: the other hand should take what the nearer one can't reach,
+-- PICKING (the rules, 3 Nov, for Josh's notes: the other hand should take what the nearer one can't reach,
 -- and the arm that looks better should win): every clip of every arm the set allows is a candidate, at the player's
 -- own position and heading.
 --   1. Where its palm stops on the way out: the stop rule below (stopOnPath).
@@ -75,7 +75,7 @@
 -- Headings are GTA's: degrees, counter-clockwise from north. A ped at heading h faces (-sin h, cos h); its right
 -- is (cos h, sin h).
 
--- ARMED OR IN COVER (Josh, 2 Nov; 3D Clanker's three more sets): the standing press carries the spine, both arms and
+-- ARMED OR IN COVER (Josh, 2 Nov; three more sets): the standing press carries the spine, both arms and
 -- every finger, so over a gun or a cover pose it straightened the back and opened the gun hand. Clips that leave
 -- those bones out keep whatever the player is already doing with them (RAGE layers an upper-body secondary clip only
 -- on the bones it has: how Rockstar's own weapon and cover layers work).
@@ -103,7 +103,7 @@ local GRIP_DICT = 'whip@interact@press_grip'   -- the standing set without the r
 local CHEST     = 24818                        -- SKEL_Spine3: the arm sets' frame
 local ONE_HANDED = { [416676503] = true, [690389602] = true, [2685387236] = true }   -- pistols, stun gun, melee
 
--- The pick (PICKING at the top; 3D Clanker's numbers): the least a palm moves to be a candidate (m); degrees of aim one
+-- The pick (PICKING at the top): the least a palm moves to be a candidate (m); degrees of aim one
 -- unit of effort is worth, and a palm side-on to the surface; the most the winner may aim off (degrees), standing and
 -- with the arm-only sets.
 local MIN_TRAVEL = 0.15
@@ -256,7 +256,7 @@ local function unit(x, y, z)
     return x / len, y / len, z / len
 end
 
---- Where the palm stops on its way out (Clanker's stop rule): the point and its frame (from 0, between frames where it
+--- Where the palm stops on its way out (the stop rule): the point and its frame (from 0, between frames where it
 --- crosses). With a normal `n` (facing the player): where it first passes the surface's plane through `t` — at once
 --- when the resting hand is already on or past it (standing flush against it: that hand has nowhere to go); never
 --- passing it, or with no normal: where it comes nearest `t`. `t` and `n` are in the path's own frame.
@@ -406,7 +406,7 @@ local function run(ped, p, T, touched)
     if not playing() then return end
 
     if p.k then
-        -- Met the surface on the way: straight back from there (Clanker's 2.0 blend).
+        -- Met the surface on the way: straight back from there (a 2.0 blend).
         StopAnimTask(ped, dict, clip.clip, 2.0)
         return
     end

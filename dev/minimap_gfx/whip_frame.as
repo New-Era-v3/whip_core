@@ -19,7 +19,7 @@
 // REBUILDING, after a change here or a new game build (a copy for the wrong build drops the build's new blip icons):
 //   1. Rockstar's minimap.gfx from the game the server runs, unmodified:
 //      update\update.rpf\x64\patch\data\cdimages\scaleform_minimap.rpf\minimap.gfx (OpenIV, or CodeWalker's
-//      RPF explorer; 3D Clanker exported 3407's from FiveM's game cache, sha256 5781611f..., 220,543 bytes)
+//      RPF explorer; 3407's exported from FiveM's game cache, sha256 5781611f..., 220,543 bytes)
 //   2. JPEXS FFDec (C:\Tools\ffdec, java):
 //        java -jar ffdec-cli.jar -export script out minimap.gfx
 //      then paste the methods below before the class's last brace in

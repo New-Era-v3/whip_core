@@ -3,7 +3,7 @@
 -- ============================================
 --
 -- GTA's radar is not shown (client/hud.lua keeps it hidden, but for the /radardebug tuner). whip's 3D map stands in
--- its place, in the HUD's map box at the bottom left: html/js/minimap.js draws it, from 3D Clanker's 3D map. hud.lua
+-- its place, in the HUD's map box at the bottom left: html/js/minimap.js draws it, from the 3D map. hud.lua
 -- decides WHEN, as it decided for the radar (MinimapShow: a vehicle, or on foot by the player's choice, with no screen
 -- up). This file feeds the page while it shows, and nothing runs while it does not:
 --
@@ -56,7 +56,7 @@ local FRAME_DEFAULT = { 0.0060, 0.0700, 0.1720, 0.1655 }
 --
 -- Read by html/js/minimap.js (page = true) as they change; the views are metres across the box, so every screen shows
 -- the same; the speeds are in the dial's unit (Config.VehicleHud.speedUnit, sent with the box). The defaults are the
--- camera's own as 3D Clanker tuned it, at Josh's 330 px box.
+-- camera's own as tuned, at Josh's 330 px box.
 
 local SPEED_UNIT = (Config.VehicleHud and Config.VehicleHud.speedUnit == 'kmh') and 'kmh' or 'mph'
 local SPEED_LABEL = SPEED_UNIT == 'kmh' and 'km/h' or 'mph'
@@ -83,6 +83,18 @@ PlayerPrefs.define({
         { value = 30, label = '30' }, { value = 15, label = '15' } },
     default = 60,
     page = true, forced = server('fps'),
+})
+
+-- The 3D map's buildings, here and on the pause map and the spawn picker (html/js/pause-map.js): 'medium', GTA's own
+-- shapes (whip_media_map's map/real, drawn by html/js/map3d/realmap.js); 'high', the same with GTA's finer detail
+-- streamed in round the view, and the spawn picker's picture finer still; 'classic', the classic map's shapes raised
+-- from the 2D map. Top-down, all three are the 2D map.
+PlayerPrefs.define({
+    key = 'map.detail', group = 'Minimap', type = 'choice', label = 'Map detail',
+    help = 'Medium & High are variants of a more accurate map, at the cost of GPU memory and time, whilst Classic reduces memory usage and time slightly, at the cost of displaying a less accurate / detailed map.',
+    options = { { value = 'medium', label = 'Medium' }, { value = 'high', label = 'High' }, { value = 'classic', label = 'Classic' } },
+    default = 'medium',
+    page = true,
 })
 
 -- The border round it, with the black HUD (client/hud_skin.lua draws the game's own frame only for /radardebug):
@@ -240,20 +252,113 @@ local posAlongRoute = GetPosAlongGpsTypeRoute or GetGpsWaypointRouteEnd or funct
         Citizen.ReturnResultAnyway())
 end
 
---- The GPS route from the player, { x, y, z } every ROUTE_STEP metres, or nil. Slot 0 is the waypoint's, 1 a blip's.
-local function readRoute(slot)
-    local pts, lx, ly = {}, nil, nil
-    for i = 0, ROUTE_MAX do
-        local ok, p = posAlongRoute(true, i * ROUTE_STEP, slot)
-        if ok == 0 then ok = false end   -- by hash, the answer is a number
-        if not ok or type(p) ~= 'vector3' and type(p) ~= 'table' then break end
-        if not finite(p.x) or not finite(p.y) or not finite(p.z) or (p.x == 0.0 and p.y == 0.0) then break end
-        if lx and math.abs(p.x - lx) < 0.5 and math.abs(p.y - ly) < 0.5 then break end   -- past the end
-        pts[#pts + 1] = { tenth(p.x), tenth(p.y), tenth(p.z) }
-        lx, ly = p.x, p.y
+--- GTA's point `dist` metres along route `slot` from the player: x, y, z; or nil (no answer, or not a place). GTA repeats
+--- the route's end once the distance passes it.
+local function gpsAt(dist, slot)
+    local ok, p = posAlongRoute(true, dist, slot)
+    if ok == 0 then ok = false end   -- by hash, the answer is a number
+    if not ok or type(p) ~= 'vector3' and type(p) ~= 'table' then return nil end
+    if not finite(p.x) or not finite(p.y) or not finite(p.z) or (p.x == 0.0 and p.y == 0.0) then return nil end
+    return p.x, p.y, p.z
+end
+
+--- Round its bends the route is read FINE_STEP metres apart. Read only every 20-30 m, a bend between two points was cut
+--- straight across: close in, the line kinked over the road at every bend (zoomed out it looked smooth). A bend: the
+--- way turns by more than BEND_TURN at a point, or its slope changes by more than BEND_GRADE there (a crest, a dip).
+local FINE_STEP, BEND_TURN, BEND_GRADE = 5.0, math.rad(3.0), 0.03
+
+--- GTA's GPS route from the player, { x, y, z } (tenths of a metre; z the road's, on a bridge or a raised freeway too)
+--- every `step` metres along it and every FINE_STEP round its bends, at most `max` steps; or nil. Slot 0 is the
+--- waypoint's route, 1 a blip's (SetBlipRoute). client/pause.lua reads with it too.
+---@return table|nil
+function WhipGpsRoute(slot, step, max)
+    local xs, ys, zs, ds = {}, {}, {}, {}
+    for i = 0, max do
+        local x, y, z = gpsAt(i * step, slot)
+        if not x then break end
+        local n = #xs
+        if n > 0 and math.abs(x - xs[n]) < 0.5 and math.abs(y - ys[n]) < 0.5 then break end   -- past the end
+        xs[n + 1], ys[n + 1], zs[n + 1], ds[n + 1] = x, y, z, i * step
+    end
+    local n = #xs
+    if n < 2 then return nil end
+    -- the stretches either side of each bend
+    local fine = {}
+    for i = 2, n - 1 do
+        local ax, ay, bx, by = xs[i] - xs[i - 1], ys[i] - ys[i - 1], xs[i + 1] - xs[i], ys[i + 1] - ys[i]
+        local la, lb = math.sqrt(ax * ax + ay * ay), math.sqrt(bx * bx + by * by)
+        local turn = 0.0
+        if la > 0.1 and lb > 0.1 then turn = math.acos(math.max(-1.0, math.min(1.0, (ax * bx + ay * by) / (la * lb)))) end
+        local bend = math.abs((zs[i + 1] - zs[i]) / math.max(lb, 1.0) - (zs[i] - zs[i - 1]) / math.max(la, 1.0))
+        if turn > BEND_TURN or bend > BEND_GRADE then fine[i - 1], fine[i] = true, true end
+    end
+    local pts = {}
+    local function add(x, y, z)
+        local last = pts[#pts]
+        if last and math.abs(x - last[1]) < 0.5 and math.abs(y - last[2]) < 0.5 then return end   -- the end again
+        pts[#pts + 1] = { tenth(x), tenth(y), tenth(z) }
+    end
+    for i = 1, n do
+        add(xs[i], ys[i], zs[i])
+        if fine[i] and i < n then
+            for d = ds[i] + FINE_STEP, ds[i + 1] - 0.5, FINE_STEP do
+                local x, y, z = gpsAt(d, slot)
+                if x then add(x, y, z) end
+            end
+        end
     end
     return #pts > 1 and pts or nil
 end
+
+--- The GPS route round the player, ROUTE_STEP metres apart (closer round bends), ROUTE_MAX steps ahead; or nil.
+local function readRoute(slot) return WhipGpsRoute(slot, ROUTE_STEP, ROUTE_MAX) end
+
+--- How many reads running a short route is not believed (WhipRouteSteadier).
+local ROUTE_HOLD = 2
+local routeHeldSaid = false
+
+--- A route's length along the ground, in metres (readRoute's lists).
+local function routeLength(pts)
+    local len = 0.0
+    for i = 2, #pts do
+        local a, b = pts[i - 1], pts[i]
+        len = len + math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)
+    end
+    return len
+end
+
+--- GTA's GPS now and then answers with part of its route, or none, for a moment (while it works the route out again):
+--- put straight on the map, the line lost its far half, or went, until the next read brought it back. One steadier per
+--- reader (this file's dataLoop, client/pause.lua's feed); steady(route, waypoint, x, y) gives back `route`, or the
+--- last one it gave while `route` is shorter than that by more than the player (x, y; nil = not known, taken as still)
+--- has come since, for the same waypoint, at most ROUTE_HOLD reads running. A route to a new waypoint, or with none
+--- (a blip's), is taken as it comes.
+---@return fun(route: table|nil, waypoint: table|false|nil, x: number|nil, y: number|nil): table|nil
+function WhipRouteSteadier()
+    local kept, len, wx, wy, px, py, held = nil, 0.0, nil, nil, nil, nil, 0
+    return function(route, waypoint, x, y)
+        local same = kept and waypoint and wx and math.abs(waypoint.x - wx) < 1.0 and math.abs(waypoint.y - wy) < 1.0
+        if same and held < ROUTE_HOLD then
+            local come = (x and px) and math.sqrt((x - px) ^ 2 + (y - py) ^ 2) or 0.0
+            local now = route and routeLength(route) or 0.0
+            if now < len - come - math.max(150.0, len * 0.1) then
+                held = held + 1
+                if not routeHeldSaid then
+                    routeHeldSaid = true
+                    print(('[whip_core:map] GTA\'s GPS gave %d m of its %d m route for a moment; the maps keep the whole one through that (said once)')
+                        :format(math.floor(now), math.floor(len)))
+                end
+                return kept
+            end
+        end
+        kept, held = route, 0
+        len = route and routeLength(route) or 0.0
+        wx, wy = waypoint and waypoint.x or nil, waypoint and waypoint.y or nil
+        if x then px, py = x, y end
+        return route
+    end
+end
+local steadyRoute = WhipRouteSteadier()
 
 --- Every blip the radar would show, scanned SPRITES_PER_FRAME sprites a frame, into `list`: the calling loop's own,
 --- kept between scans and REFILLED, an entry per blip whose fields are written over (a scan a second made a table for
@@ -444,9 +549,12 @@ local function dataLoop(alive)
         movers, moverAt = moving --[[@as table]], at --[[@as table]]   -- they come with changed
 
         local cost = WhipCost.start()
-        local route = readRoute(0) or readRoute(1)
-        local colour = hudHex(ROUTE_HUD_COLOUR, true)
+        -- the waypoint's route (a blip's only when there is no waypoint: a read of the waypoint's that came back empty
+        -- showed another route for a moment), held through GTA's short answers
         local waypoint = readWaypoint()
+        local me = GetEntityCoords(PlayerPedId())
+        local route = steadyRoute(readRoute(0) or (not waypoint and readRoute(1)) or nil, waypoint, me.x, me.y)
+        local colour = hudHex(ROUTE_HUD_COLOUR, true)
         local wx, wy = waypoint and waypoint.x or false, waypoint and waypoint.y or false
         if not sameRoute(route, lastRoute) or colour ~= lastColour or wx ~= lastWx or wy ~= lastWy then
             changed = true

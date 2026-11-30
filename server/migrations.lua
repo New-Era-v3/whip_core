@@ -41,7 +41,7 @@ Migrations = {}
 -- `statements` that each say what they are about, so a fresh database — whose CREATE already has
 -- the change — skips them all.
 
---- 3D Clanker's furniture category fixes from v4 on (as 037 does them): data/<file> lists model,from,to, and each
+--- The furniture category fixes from v4 on (as 037 does them): data/<file> lists model,from,to, and each
 --- row moves only while it is still in `from`, so an admin's own move stands. To 'hidden' (not a category) takes it
 --- out of the furnisher, marked unavailable as /prop remove does. One statement per (from, to) and 500 models.
 ---@param file string
@@ -541,7 +541,7 @@ Migrations.list = {
     },
     {
         id   = '036_prop_categories_v2',
-        note = 'Every prop in the game went into the furniture catalog (7c4408a01), sorted by 3D Clanker\'s rules; '
+        note = 'Every prop in the game went into the furniture catalog (7c4408a01), sorted by the category rules; '
             .. 'v2 of those rules re-filed 1,423 of them (a fuel nozzle was in Games, the FIB building\'s walls in '
             .. 'Misc). The seed never re-files a row it already put in, so this moves them: each only while it is '
             .. 'still where v1 put it, so an admin\'s own move stands. The list is data/prop_category_moves_v2.csv. '
@@ -585,7 +585,7 @@ Migrations.list = {
     },
     {
         id   = '037_prop_categories_v3',
-        note = '3D Clanker rendered the first 1,500 prop icons and looked at every one: 303 were filed wrong by the '
+        note = 'The first 1,500 prop icons were rendered and every one looked at: 303 were filed wrong by the '
             .. 'name rules (benches in Barriers, hand tools in Barriers, the hangar pieces in Clothing because of '
             .. '"hanger"). 295 move to the right category; 8 are not furniture at all (plain cubes, placeholder '
             .. 'blobs, decals) and come out of the furnisher, marked unavailable as /prop remove does. Each only '
@@ -635,7 +635,7 @@ Migrations.list = {
     {
         id   = '038_prop_categories_v4',
         note = 'The furnisher check on an Enhanced client found 962 catalog models the game does not have (608 '
-            .. 'interior shell pieces, 202 subway parts, 89 cable meshes, 63 DLC props): 3D Clanker\'s v4 files them '
+            .. 'interior shell pieces, 202 subway parts, 89 cable meshes, 63 DLC props): v4 files them '
             .. 'hidden, so they come out of the furnisher (an admin\'s dev-mode client may have marked them '
             .. 'unavailable already). The list is data/prop_category_moves_v4.csv. A database that has not seeded '
             .. 'them yet: nothing to do (the seed leaves them out).',
@@ -648,7 +648,7 @@ Migrations.list = {
     },
     {
         id   = '039_prop_categories_v5',
-        note = '3D Clanker looked at every icon of batches b02-b10 as at 037: 3,292 were filed wrong by the name rules '
+        note = 'Every icon of batches b02-b10 was looked at as at 037: 3,292 were filed wrong by the name rules '
             .. '(security panels in Misc, casino chips in Loot, hospital dividers in Medical). 3,031 move to the right '
             .. 'category; 261 are not furniture (light glow planes and rig helpers, decals, stand-ins, glass-only '
             .. 'parts) and come out of the furnisher. Each only while it is still where v4 left it. The list is '

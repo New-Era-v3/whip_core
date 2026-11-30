@@ -149,6 +149,15 @@ local function sameWaypoint(a, b)
     return math.abs(a.x - b.x) < 1.0 and math.abs(a.y - b.y) < 1.0
 end
 
+--- GTA's waypoint cleared, for a new character: at logout (below) and as the character screen opens
+--- (client/charselect.lua). GTA keeps it through both, so the next character's screen showed the last one's
+--- route on the map, and they arrived with it. Not shared with anyone in the car (it is known as cleared first).
+function WhipClearWaypoint()
+    wpKnown = false
+    wpQuietUntil = GetGameTimer() + WP_ECHO_MS
+    if DoesBlipExist(GetFirstBlipInfoId(8)) then SetWaypointOff() end
+end
+
 --- Another PLAYER in this vehicle? (Sharing with nobody sends nothing.)
 local function anotherPlayerIn(veh, ped)
     for seat = -1, GetVehicleMaxNumberOfPassengers(veh) - 1 do
@@ -204,4 +213,5 @@ AddEventHandler('whip_core:player:logout', function()
     local ids = {}
     for id in pairs(blips) do ids[#ids + 1] = id end
     for _, id in ipairs(ids) do kill(id) end
+    WhipClearWaypoint()
 end)

@@ -495,6 +495,8 @@ end
 ---@param maxChars number
 function CharSelect.Open(chars, maxChars)
     if _active then CharSelect.Close(true) end
+    -- no waypoint (or its route on the map) from the last character (client/blips.lua)
+    if WhipClearWaypoint then WhipClearWaypoint() end
     _sceneGen = _sceneGen + 1
     _active = true
     _slot = 0

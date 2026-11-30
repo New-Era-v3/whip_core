@@ -117,32 +117,17 @@ local function readBlips()
     return list
 end
 
---- Points along a GPS route, `step` metres apart, from the player. GTA gives one point per question
---- (GetPosAlongGpsTypeRoute) and repeats the end once the distance passes it, which is where this
---- stops. Slot 0 is the waypoint's route, 1 a blip's (SetBlipRoute).
+--- Points along a GPS route from the player: client/minimap.lua's WhipGpsRoute, ROUTE_STEP metres apart (closer round
+--- its bends), at most ROUTE_MAX steps (21 km). With their heights, the road's: on a bridge or a raised freeway too
+--- (without them the line lay on the ground under the deck, hidden by it). Slot 0 is the waypoint's route, 1 a blip's.
 local ROUTE_STEP, ROUTE_MAX = 30.0, 700
 
---- GET_POS_ALONG_GPS_TYPE_ROUTE, under whichever name this client's Lua has: it was
---- GET_GPS_WAYPOINT_ROUTE_END until renamed, and a client may know neither — then by its hash.
-local posAlongRoute = GetPosAlongGpsTypeRoute or GetGpsWaypointRouteEnd or function(fromPlayer, dist, slot)
-    return Citizen.InvokeNative(0xF3162836C28F9DA5, Citizen.PointerValueVector(), fromPlayer, dist, slot,
-        Citizen.ReturnResultAnyway())
+local function readRoute(slot)
+    return WhipGpsRoute and WhipGpsRoute(slot, ROUTE_STEP, ROUTE_MAX) or nil
 end
 
-local function readRoute(slot)
-    local pts, lx, ly = {}, nil, nil
-    for i = 0, ROUTE_MAX do
-        local ok, p = posAlongRoute(true, i * ROUTE_STEP, slot)
-        if ok == 0 then ok = false end   -- by hash, the answer is a number
-        if not ok or type(p) ~= 'vector3' and type(p) ~= 'table' then break end
-        -- NaN never equals itself: an answer GTA did not fill is the end, not 700 points of nothing.
-        if p.x ~= p.x or p.y ~= p.y or (p.x == 0.0 and p.y == 0.0) then break end
-        if lx and math.abs(p.x - lx) < 0.5 and math.abs(p.y - ly) < 0.5 then break end
-        pts[#pts + 1] = { math.floor(p.x * 10) / 10, math.floor(p.y * 10) / 10 }
-        lx, ly = p.x, p.y
-    end
-    return #pts > 1 and pts or nil
-end
+--- The route as the map shows it: GTA's short answers held through (client/minimap.lua, WhipRouteSteadier).
+local steadyRoute = WhipRouteSteadier and WhipRouteSteadier() or function(route) return route end
 
 --- The waypoint, or FALSE when there is none, never nil: the page keeps what it has for a key the
 --- message leaves out (pause-map.js setData). nil is left to mean the read failed.
@@ -223,7 +208,11 @@ local function push(full)
     }
     if full then
         msg.blips = cleanList('blips', read('blips', readBlips)) or {}
-        local route = cleanList('route', read('route', readRoute, 0) or read('route', readRoute, 1))
+        -- the waypoint's route (a blip's only when there is no waypoint: a read of the waypoint's that came back empty
+        -- showed another route for a moment)
+        local wp, me = msg.waypoint, msg.player
+        local route = cleanList('route', read('route', readRoute, 0) or (not wp and read('route', readRoute, 1)) or nil)
+        route = steadyRoute(route, wp, me and me.x, me and me.y)
         msg.route = (route and #route > 1) and route or false
         msg.routeColour = routeColour()
     end

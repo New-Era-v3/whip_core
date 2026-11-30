@@ -994,7 +994,7 @@ function whip_core:RemoveActionGroup(group) end
 ---@return WhipActionInfo|nil
 function whip_core:GetAction(id) end
 
---- The hand goes out towards a point (3D Clanker's press clips), from where the player stands, and straight back as
+--- The hand goes out towards a point (the press clips), from where the player stands, and straight back as
 --- it gets there: only how it looks. Returns AT ONCE (it plays in its own thread), so do the thing itself before or
 --- right after, never waiting on it; safe inside any callback. It never moves or turns the player or takes control
 --- (every press is a standing one). For a prompt, AddAction's `press = true` does this alongside onSelect.

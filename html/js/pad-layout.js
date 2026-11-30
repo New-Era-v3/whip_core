@@ -31,7 +31,7 @@ const VIEWS = [
 
 // ---- the drawing ----
 //
-// LAID OUT AS GTA'S OWN CONTROLLER PAGE (GTA Enhanced's picture as the reference, whip's drawing kept). 3D Clanker exported the picture GTA draws there (pause_menu_pages_settings_pc /
+// LAID OUT AS GTA'S OWN CONTROLLER PAGE (GTA Enhanced's picture as the reference, whip's drawing kept). The picture GTA draws there was exported (pause_menu_pages_settings_pc /
 // controller, 1024 px; Rockstar's, so never shipped) and the shape, the rings and the label lines here
 // are measured from it: GTA's px → the box = (px - 82) × 0.7218, (px - 270) × 0.7218 + 30. Nine rows a
 // side, straight lines with square bends, in GTA's order.

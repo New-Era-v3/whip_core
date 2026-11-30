@@ -17,6 +17,7 @@
 // Everything is cut into squares (CHUNK) and each layer kind is one THREE.BatchedMesh: three culls every square against
 // the view and draws a batch's visible squares in one call (WEBGL_multi_draw; without it, one call per square).
 import * as THREE from 'three';
+import { RealMap } from './realmap.js';
 
 export const K0 = 0.33 / 16;                 // pause-map.js: screen px per world metre at zoom 0
 
@@ -264,31 +265,43 @@ function triangulate(rings) {
     return faces;
 }
 
+// uLook (realmap.js's look pass, drawn top-down): the palette colour unshaded in RGB and the slope's shade in alpha
 const VERT = /* glsl */`
     uniform vec3 uPal[64];
-    uniform float uTopDown, uShadeAmt, uRankMax;
+    uniform float uTopDown, uShadeAmt, uRankMax, uLook;
     attribute float aCol, aRank, aShade;
-    varying vec3 vCol;
+    varying vec4 vCol;
     void main() {
         float c = aCol, wall = 0.0;
         if (c >= 128.0) { c -= 128.0; wall = 1.0; }
-        vCol = uPal[int(c)] * mix(1.0, aShade, wall > 0.5 ? 1.0 : uShadeAmt);
+        vCol = uLook > 0.5 ? vec4(uPal[int(c)], aShade) : vec4(uPal[int(c)] * mix(1.0, aShade, wall > 0.5 ? 1.0 : uShadeAmt), 1.0);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         // top-down: paint order is the depth (later shapes in front), as the 2D map paints them
         if (uTopDown > 0.5) gl_Position.z = (1.0 - 2.0 * (aRank + 1.0) / (uRankMax + 2.0)) * gl_Position.w;
     }`;
 const FRAG = /* glsl */`
-    varying vec3 vCol;
-    void main() { gl_FragColor = vec4(vCol, 1.0); }`;
+    varying vec4 vCol;
+    void main() { gl_FragColor = vCol; }`;
 
-// the route / extra lines: a ribbon of constant screen width lying on the ground
+// the route / extra lines: a ribbon of constant screen width lying on the ground. Tilted, each point is drawn a few
+// pixels' worth of metres nearer the eye (at least a metre) along its own line of sight, so the same place on screen:
+// the line stays on the road or hill it follows (GTA's simplified shapes, and the classic map's ground between points
+// 30 m apart, are a metre or more off the GPS's heights: it sank in, in pieces) while anything well in front of it
+// still hides it
 const LINE_VERT = /* glsl */`
     uniform vec2 uView;
     uniform float uWidth, uTopDown;
     attribute vec3 aNext, aPrev;
     attribute float aSide;
     void main() {
-        vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        float mpp = 2.0 / (projectionMatrix[1][1] * uView.y);   // metres a pixel: as it is (ortho), at 1 m away (perspective)
+        if (isOrthographic) mv.z += max(1.0, 3.0 * mpp);
+        else {
+            float d = length(mv.xyz);
+            mv.xyz *= max(0.0, 1.0 - max(1.0, 3.0 * mpp * -mv.z) / d);
+        }
+        vec4 p = projectionMatrix * mv;
         vec4 n = projectionMatrix * modelViewMatrix * vec4(aNext, 1.0);
         vec4 q = projectionMatrix * modelViewMatrix * vec4(aPrev, 1.0);
         vec2 a = (n.xy / n.w - q.xy / q.w) * uView;
@@ -437,7 +450,38 @@ export class WhipMap3D {
         // along the cuts (depth rounding where the sea meets the terrain), so off
         this.splitGround = !!opts.splitGround;
         this.ready = this._build(opts.data || window.WHIP_MAP3D);
+        // opts.real = { url }: GTA's own shapes when tilted (realmap.js); top-down stays the 2D map. If its files fail
+        // to load, the map carries on with its own shapes. onUpdate(): a streamed piece came or went (draw again)
+        this.real = null;
+        this.realOff = false;
+        this.onUpdate = null;
+        if (opts.real) {
+            const real = new RealMap(this, opts.real);
+            real.onChange = () => this.onUpdate?.();
+            this.real = real;
+            const realReady = real.ready.catch((e) => { console.warn('realmap: ' + e.message); if (this.real === real) this.real = null; });
+            this.ready = Promise.all([this.ready, realReady]).then(([s]) => s);
+        }
     }
+
+    /** the real shapes' detail: { high: true } streams GTA's SLOD1 near the camera, { high: false } the standard map
+     *  only; radius (m), maxTris (the streamed pieces' budget). Nothing without opts.real */
+    setDetail(d) { this.real?.setDetail(d); }
+
+    /** GTA's shapes on (o: as opts.real; loaded the first time) or off (false: the map's own shapes, the real ones kept
+     *  loaded in case they come back). Resolves when they are ready; onUpdate() then too */
+    useReal(o) {
+        this.gen++;
+        this.realOff = !o;
+        if (!o || this.real) return Promise.resolve(this.real?.ready);
+        const real = new RealMap(this, o);
+        real.onChange = () => this.onUpdate?.();
+        this.real = real;
+        return real.ready.then(() => this.onUpdate?.(), (e) => { console.warn('realmap: ' + e.message); if (this.real === real) this.real = null; });
+    }
+
+    /** the real shapes' numbers (null without them) */
+    realInfo() { return this.real?.ok ? this.real.info() : null; }
 
     async _build(data) {
         const t0 = performance.now();
@@ -462,7 +506,7 @@ export class WhipMap3D {
         const ground = this.ground = new Ground(dec.grid, dec.meta.drape, dec.landcells);
         await breathe('ground');
         const pal = Array.from({ length: 64 }, () => new THREE.Vector3());
-        const uniforms = { uPal: { value: pal }, uTopDown: { value: 1 }, uShadeAmt: { value: 0 }, uRankMax: { value: dec.shapes.length + 1 } };
+        const uniforms = { uPal: { value: pal }, uTopDown: { value: 1 }, uShadeAmt: { value: 0 }, uRankMax: { value: dec.shapes.length + 1 }, uLook: { value: 0 } };
         this.uniforms = uniforms;
         this.meta = dec.meta;                     // the decoded shapes are not kept; the ground (heightAt) is
         this.setPalette(this.paletteFn);
@@ -971,13 +1015,22 @@ export class WhipMap3D {
         if (!this.terrainMesh) return;
         const r = this.renderer, u = this.uniforms;
         r.info.reset();
-        if (this.rt) r.setRenderTarget(this.rt);
+        // tilted with the real shapes: their look (the 2D map from above, into a texture) is drawn first
+        const real = this.real?.ok && !this.realOff && !this.topDown ? this.real : null;
+        if (real) real.prepare();
+        else this.real?.releaseLooks();   // its look textures (the spawn picker's are big) only while they are drawn
+        r.setRenderTarget(this.rt || null);
         r.clear(true, true, true);
         u.uTopDown.value = this.topDown ? 1 : 0;
         u.uShadeAmt.value = this.topDown ? 0 : 1;
         for (const l of this.lines) { l.mesh.material.uniforms.uTopDown.value = u.uTopDown.value; l.mesh.material.uniforms.uView.value.set(this.W, this.H); }
         if (this.topDown) {
             this._only([this.terrainMesh, ...this.solidMeshes, ...this.groundMeshes, ...this.topMeshes], this.matColour, true);
+            r.render(this.scene, this.camera);
+        } else if (real) {
+            // GTA's shapes coloured from the look; then the route and lines on them
+            real.draw();
+            this._only([], null, true);
             r.render(this.scene, this.camera);
         } else {
             // 1. depth: terrain, buildings, decks; 2. the land and every ground layer in paint order, on the terrain,
@@ -1014,12 +1067,17 @@ export class WhipMap3D {
         return false;
     }
 
-    /** what the cached frame was drawn with: the camera, the canvas, the ring's inputs, the map's other changes (gen) */
+    /** what the cached frame was drawn with: the camera, the canvas, the heights' scale, the ring's inputs, the map's
+     *  other changes (gen) */
     _pinKey() {
         const c = this.camera, p = this.pin;
         const ring = p ? [p.x, p.y, p.z, p.heading, p.sizePx, p.scale, p.alpha, p.ring].join(',') : '-';
-        return `${this.gen}|${this.W}|${this.H}|${this.dpr}|${c.projectionMatrix.elements.join(',')}|${c.matrixWorld.elements.join(',')}|${ring}`;
+        return `${this.gen}|${this.W}|${this.H}|${this.dpr}|${this.hs ?? 1}|${c.projectionMatrix.elements.join(',')}|${c.matrixWorld.elements.join(',')}|${ring}`;
     }
+
+    /** the same for any caller: a frame drawn when this was the key looks the same as one drawn now while it still is
+     *  (the pause map keeps its own copy of the picture, and draws again only when this changes) */
+    frameKey() { return this._pinKey(); }
 
     /** the spawn pin: a beacon, a column of light standing on a spot with a glow at its foot, and a ring on the ground
      *  round it with a notch pointing the heading. Both are drawn over everything: buildings never hide them. It stays
@@ -1295,6 +1353,7 @@ export class WhipMap3D {
      *  colour drawn (whipColour by default); the sea outside the shapes is fn's colour for the deepest sea. Then render(). */
     setPalette(fn = whipColour) {
         this.gen++;
+        this.paletteGen = (this.paletteGen || 0) + 1;   // realmap.js: its looks (the 2D map's colours) drawn again
         this.paletteFn = fn;
         if (this.meta) this.uniforms.uPal.value.forEach((v, i) => {
             const c = this.meta.colours[i] ? fn(this.meta.colours[i]) : [0, 0, 0];
@@ -1350,6 +1409,7 @@ export class WhipMap3D {
     attach(el) { el.appendChild(this.canvas); }
 
     dispose() {
+        this.real?.dispose(); this.real = null;
         for (const m of this._layers()) m.dispose();             // a BatchedMesh's geometry and its textures
         for (const l of this.lines) this._drop(l);
         this.lines = [];

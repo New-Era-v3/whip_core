@@ -29,7 +29,7 @@ local CELL_W, CELL_H, COLS, CELLS = 1024, 576, 2, 4
 local ROWS = math.ceil(CELLS / COLS)
 local TXD, TEX = 'whip_listing_txd', 'listings'
 
-local LIFT       = 0.005   -- metres off the board: 3–5 mm keeps it out of the print (3D Clanker's handoff)
+local LIFT       = 0.005   -- metres off the board: 3–5 mm keeps it out of the print (the handoff)
 local PROMPT_OFF = 0.02    -- the prompt's own distance off the board (shared/property_math.lua, POST_PROMPT_OFF)
 local RANGE      = 30.0    -- drawn within this many metres; fades out over the last FADE
 local FADE       = 5.0

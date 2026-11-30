@@ -64,7 +64,7 @@ end
 -- on E. The pile's prop stays on the ground until the hand closes on it (each clip's grab moment, below), then goes
 -- (`grabbing`, DespawnGroundProp).
 --
--- WHICH ONE (3D Clanker measured them, 2 Nov): its height by the pile's height above the player's feet (low below
+-- WHICH ONE (measured, 2 Nov): its height by the pile's height above the player's feet (low below
 -- 0.65 m, high above 1.6 m, else med); the right hand, or the left when the pile is more than 30 degrees to the
 -- left; both hands when the item says so (its `grab` setting, '2h', on its /whip Items page; one hand by default).
 -- high and med are upper body with the player in control; low bends the knees, so it is full body: it plays until the
@@ -110,7 +110,7 @@ CreateThread(function()
     end
 end)
 
--- ---- Behind low cover (Josh, 3 Nov; 3D Clanker's whip@interact@grab_lowcover) ----
+-- ---- Behind low cover (Josh, 3 Nov; whip@interact@grab_lowcover) ----
 --
 -- Crouched behind low cover, gen_grab's poses stand the body up, so those pickups have their own set. Each clip starts
 -- and ends on Rockstar's own low cover pose for its state (facing left or right, unarmed or with a one- or two-handed
@@ -124,7 +124,7 @@ end)
 --                  "band": "floor" | "raised", "arm": "left", "grab": [x, y, z], "shoulder": [x, y, z], "effort": 0.5,
 --                  "grab_ms": 567, "back_ms": 867, "duration_ms": 1233, "reach_path": [[x, y, z], ...] }, ... ] }
 --
--- The band goes by the item's height (Clanker, 3 Nov): under LOWCOVER_FLOOR_BELOW above the feet, floor clips only;
+-- The band goes by the item's height (3 Nov): under LOWCOVER_FLOOR_BELOW above the feet, floor clips only;
 -- higher, raised clips only (a raised clip would close its hand 25-45 cm above a floor item). Among that band's rows
 -- the clip is picked by the press's own rules (InteractPress.choose, with no surface): the aim at the clip's shoulder
 -- plus its effort, judged at the grab itself, where the hand really lands. None within LOWCOVER_MAX_ERR degrees (a

@@ -12,7 +12,7 @@
 //   - the crew tattoos (MP_Male_Crew_Tat_*, MP_Female_Crew_Tat_*): they draw the player's Social Club
 //     crew emblem
 //
-// THE NAMES are dev/tattoo_names.json, from 3D Clanker:{ "<overlay>": "<English name>" | null },
+// THE NAMES are dev/tattoo_names.json: { "<overlay>": "<English name>" | null },
 // read from the game's shop_tattoo.meta labels and its American text (a label the game defines twice
 // takes its own pack's text: the base game reuses three Beach labels for jackets). The base game's
 // tattoos have none (its shop is defined in script, not in data), nor do mpHeist3_Tat_042..044; those

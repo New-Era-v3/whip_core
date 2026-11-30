@@ -2,14 +2,14 @@
 // VEHICLE DIAL — the 3D rev dial, bottom right, while in a vehicle
 // ============================================
 //
-// The vehicle HUD is 3D Clanker's dial, and the vehicle stats are its gauges. The dial is theirs, in js/vehicle_hud/ exactly as
-// delivered (createVehicleHud in hud.js; its README is the contract). Model or behaviour changes go to them.
+// The vehicle HUD is the 3D dial, and the vehicle stats are its gauges. The dial is a module of its own, in js/vehicle_hud/ exactly as
+// delivered (createVehicleHud in hud.js; its README is the contract). Model or behaviour changes are made there, not here.
 //
 // THIS FILE IS THE BRIDGE, and it adds no message of its own:
 //   - the numbers: client/vehicle_hud.lua's updateVehicleDials (15 Hz, change-gated: the message is the cost, see
 //     there) and vehicleDialRange, sent on getting into a vehicle (its rev range, its kind, and whether it has a dial
 //     at all);
-//   - ITS KIND (3D Clanker's v6): 'air' for helicopters and planes (flight instruments inside the ring:
+//   - ITS KIND (v6): 'air' for helicopters and planes (flight instruments inside the ring:
 //     attitude, airspeed and altitude tapes, the landing gear light), 'boat' (v8: the dial reads engine power, 0 to
 //     100%, with F / N / R and the anchor light), else 'car'. The dial draws each from the state fields named in its
 //     README;
@@ -41,11 +41,11 @@ const onResize = () => { if (hud) hud.resize(); };
 const state = { rpm: 0, maxRpm: 8, redline: null, speed: 0, units: 'mph', gear: 'N', engine: false, lights: 'off', locked: false, damage: false,
     kind: 'car', pitch: 0, roll: 0, altitude: 0, gearState: 'none', power: 0, anchored: false, skin: null };
 /* Its config (Config.VehicleHud): the aircraft horizon, 'ball' or 'flat', and whether cars wear their own GTA
-   dashboard's look (dashSkins; 3D Clanker's skins: hud.js setConfig `skins`). */
+   dashboard's look (dashSkins; the skins: hud.js setConfig `skins`). */
 const dialConfig = { attitude: 'ball', skins: true };
 
 /* WHERE IT SITS, BY KIND (close to the right edge for a car, with room for an aircraft's tape): the dial's centre from the screen's right edge, in dial radii (hud.js setConfig
-   `right`; 3D Clanker's default is 1.671). Measured on the real dial at 1080p: a car's or a boat's reaches 1.01 radii
+   `right`; its default is 1.671). Measured on the real dial at 1080p: a car's or a boat's reaches 1.01 radii
    right of its centre, an aircraft's 1.44 (its altitude tape). An aircraft keeps 1.671, its tape ending 0.23 radii
    (31 px at 1080p) from the edge; a car and a boat come in to end the same 0.23 radii from it. js/vehicle-controls.js
    reads it too, to stand on the dial before the dial is up. */
@@ -76,7 +76,7 @@ function toThousands(raw, max, idle) {
     return low + (Math.max(raw, 0.2) - 0.2) / (LIMITER_RAW - 0.2) * (max - low);
 }
 
-/* A boat's dial reads engine power, not revs (3D Clanker's v8): GTA's 0.2 idle .. 1.0 flat out as 0 .. 1, and 0.99 and
+/* A boat's dial reads engine power, not revs (v8): GTA's 0.2 idle .. 1.0 flat out as 0 .. 1, and 0.99 and
    up as full, as the limiter is for the revs (the game hovers just under 1.0 there). Worked out here from the rpm
    already sent, so the message carries nothing more. */
 function toPower(raw) {
