@@ -54,8 +54,7 @@
 
   /* ---- the sheet's reading size: the one knob. Everything on the sheet (its text, titles, code, tables and the
      column itself) is drawn from it, so a bigger screen gets bigger reading, not wider margins: about 17.5px on a
-     laptop, 19.5px at 1920 wide, 22px at 2560 and up (Josh, 11 Nov: 10% up on the first pass, as his browser at 110%
-     read best). ---- */
+     laptop, 19.5px at 1920 wide, 22px at 2560 and up. ---- */
   --read: clamp(17.6px, calc(12px + 0.393vw), 22px);
 
   /* ---- the blueprint: a deep sheet, so the reading stands well off it ---- */
@@ -2807,7 +2806,7 @@ if c then print(c.lastName, c.dateOfBirth) end</code></pre>
 <div class="export-card" data-search="getspendablecash cash wallet money afford pay">
 <div class="export-header"><span class="export-name">GetSpendableCash(source)</span><span class="export-side side-server">SERVER</span></div>
 <div class="export-body">
-  <p>What a cash payment can take now: loose notes plus the cash in the wallets the character carries (in the pockets or on the strip). <code>ChargePlayer</code> and <code>HoldMoney</code> with <code>method = 'cash'</code> take loose notes first, then wallet cash. Use this, not <code>GetPlayerCash</code>, to check a price before charging. With <code>BlockOwnCharacterTransfers</code> on, notes another character of the same player left in a wallet are not counted.</p>
+  <p>What a cash payment can take now: loose notes plus the cash in the wallets the character carries (in the pockets or on the strip). <code>ChargePlayer</code> and <code>HoldMoney</code> with <code>method = 'cash'</code> take loose notes first, then wallet cash. Use this, not <code>GetPlayerCash</code>, to check a price before charging.</p>
   <div class="return-info"><strong>Returns: </strong><code>number</code>; <code>0, 'Player not loaded'</code></div>
 </div></div>
 

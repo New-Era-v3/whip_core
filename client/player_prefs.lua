@@ -368,7 +368,8 @@ end)
 RegisterNUICallback('prefsSet', function(data, cb)
     if type(data) ~= 'table' or type(data.key) ~= 'string' then return cb(pageState({ error = 'no such setting' })) end
     local ok, why = PlayerPrefs.set(data.key, data.value)
-    cb(pageState(ok and nil or { error = why }))
+    if ok then return cb(pageState()) end
+    cb(pageState({ error = why }))
 end)
 
 --- Every row back to its default — on one page (`group`: the page's "Reset this page", its tab's id) or on all of them:

@@ -84,9 +84,7 @@ end
 -- A wallet's notes live in its metadata, not in a pocket slot. A cash payment counts them too: loose notes first, then
 -- each wallet carried in the pockets or on the strip (not one inside a bag). A WALLET is any panel item made to hold
 -- cash: its registration names the items it takes, cash among them, with no read/write of its own (whip's wallet; a
--- duffle takes anything and is not one). Notes another character of the same player left in it stay theirs
--- (CashMarks.blockedAt), as they would be if taken out by hand, and its tally shrinks with what is spent
--- (CashMarks.spent). An open wallet panel is repainted from its item (Panels.refreshFromHost).
+-- duffle takes anything and is not one). An open wallet panel is repainted from its item (Panels.refreshFromHost).
 
 --- The registration of an item made to hold `currency`, or nil.
 ---@param itemKey string
@@ -104,10 +102,10 @@ local function walletReg(itemKey, currency)
     return nil
 end
 
---- Every wallet the player carries, with what it holds of `currency` and how much of that they may spend.
----@return { container: string, slot: number, key: string|nil, uid: any, storageKey: string, have: number, usable: number }[] wallets
----@return number usable  all of them together
-local function walletsOf(source, player, currency)
+--- Every wallet the player carries, with what it holds of `currency`.
+---@return { container: string, slot: number, uid: any, storageKey: string, have: number }[] wallets
+---@return number have  all of them together
+local function walletsOf(player, currency)
     local out, total = {}, 0
     for _, container in ipairs(PlayerContainers) do
         for slot, sd in pairs(player.inventory[container] or {}) do
@@ -121,12 +119,8 @@ local function walletsOf(source, player, currency)
                     if type(e) == 'table' and e.item == currency then have = have + (tonumber(e.amount) or 0) end
                 end
                 if have > 0 then
-                    local key = Stores.cashMarks and Stores.cashMarks.itemKey(meta.uid) or nil
-                    local blocked = key and Stores.cashMarks.blockedAt(key, source) or 0
-                    local usable = math.max(0, have - blocked)
-                    out[#out + 1] = { container = container, slot = slot, key = key, uid = meta.uid,
-                                      storageKey = storageKey, have = have, usable = usable }
-                    total = total + usable
+                    out[#out + 1] = { container = container, slot = slot, uid = meta.uid, storageKey = storageKey, have = have }
+                    total = total + have
                 end
             end
         end
@@ -135,7 +129,7 @@ local function walletsOf(source, player, currency)
 end
 
 --- Take `amount` of `currency` out of the player's wallets, in memory only (the caller writes it). Answers an undo
---- (puts every wallet back as it was) and a finish (the tallies, the open panels: once it is written for good), or
+--- (puts every wallet back as it was) and a finish (the open panels: once it is written for good), or
 --- nil when they hold less than that to spend.
 ---@return function|nil undo
 ---@return function|nil finish
@@ -143,7 +137,7 @@ local function takeFromWallets(source, player, wallets, currency, amount)
     local undos, done, left = {}, {}, amount
     for _, w in ipairs(wallets) do
         if left <= 0 then break end
-        local n = math.min(w.usable, left)
+        local n = math.min(w.have, left)
         if n > 0 then
             local sd = Inventory.getSlot(player.inventory, w.container, w.slot)
             local before = Inventory.copyMetadata(sd.metadata)
@@ -181,7 +175,6 @@ local function takeFromWallets(source, player, wallets, currency, amount)
     end
     local function finish()
         for _, d in ipairs(done) do
-            if Stores.cashMarks then Stores.cashMarks.spent(d.w.key, source, d.spent, d.w.have - d.spent) end
             -- Its panel open on their screen: re-read from the wallet, so the notes spent are gone there too
             for _, session in pairs((Panels and Panels._sessions[source]) or {}) do
                 if type(session) == 'table' and session.host and d.w.uid ~= nil and session.host.uid == d.w.uid then
@@ -197,7 +190,7 @@ end
 --- look before a payment, so it decides as Money.charge will.
 ---@return number
 function Money.spendableCash(source, player)
-    local _, inWallets = walletsOf(source, player, 'cash')
+    local _, inWallets = walletsOf(player, 'cash')
     return Inventory.getItemCountAcrossContainers(player.inventory, 'cash') + inWallets
 end
 
@@ -248,10 +241,10 @@ function Money.charge(source, amount, opts, owner, why, saveWith)
     why = why or reason
     local by = owner ~= GetCurrentResourceName() and ('by ' .. owner) or nil
 
-    -- Loose notes, and (dollars only) what their wallets hold for them to spend
+    -- Loose notes, and (dollars only) what their wallets hold
     local loose = Inventory.getItemCountAcrossContainers(player.inventory, currency)
     local wallets, inWallets = {}, 0
-    if currency == 'cash' then wallets, inWallets = walletsOf(source, player, currency) end
+    if currency == 'cash' then wallets, inWallets = walletsOf(player, currency) end
     local haveCash = loose + inWallets
     local wasAuto = method == 'auto'
     if wasAuto then
@@ -703,9 +696,8 @@ end)
 -- Exports
 -- ============================================
 
---- What a cash payment can take from this player now: loose notes, and what the wallets they carry hold for them to
---- spend (not another character's notes in one, with Config.BlockOwnCharacterTransfers on). For a "can they afford
---- it" before a ChargePlayer / HoldMoney with method 'cash'; GetPlayerCash is the loose notes alone.
+--- What a cash payment can take from this player now: loose notes, and what the wallets they carry hold. For a "can
+--- they afford it" before a ChargePlayer / HoldMoney with method 'cash'; GetPlayerCash is the loose notes alone.
 ---
 ---     if exports.whip_core:GetSpendableCash(source) < price then return 'Not enough cash' end
 exports('GetSpendableCash', function(source)

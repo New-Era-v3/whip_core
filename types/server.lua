@@ -121,8 +121,7 @@ function whip_core:GetPlayerCash(source) end
 
 --- What a cash payment can take now: loose notes plus the cash in the wallets they carry (pockets or strip).
 --- ChargePlayer / HoldMoney with method 'cash' take loose notes first, then wallet cash: check a price with this, not
---- GetPlayerCash (loose notes only). Notes another character of the same player left in a wallet are not counted
---- while Config.BlockOwnCharacterTransfers is on.
+--- GetPlayerCash (loose notes only).
 ---@param source number
 ---@return number cash  0 when the player is not loaded
 ---@return string|nil why  'Player not loaded'

@@ -89,7 +89,7 @@ end
 --- Whip's own tables, the phone's among them (whip_phone/server/schema.lua): 042 changes these and nothing else that
 --- shares the database.
 local WHIP_TABLES = {
-    'activity_log', 'admin_notes', 'bank_access', 'bank_accounts', 'bank_transactions', 'bans', 'cash_marks',
+    'activity_log', 'admin_notes', 'bank_access', 'bank_accounts', 'bank_transactions', 'bans',
     'character_inventory', 'character_portraits', 'characters', 'container_inventory', 'containers', 'director_lore',
     'director_lore_portraits', 'director_pack_trust', 'director_packs', 'director_revisions', 'director_run_events',
     'director_run_players', 'director_runs', 'director_scenarios', 'director_takes', 'doors', 'garage_spots', 'garages',

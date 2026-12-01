@@ -1041,9 +1041,13 @@ function Npcs.setState(owner, npcId, patch, because)
         style, why = readStyle(patch.style)
         if style == nil then return false, why end
     end
-    -- (Everyone but some, kept to a range: the one this asks for, or the one it has.)
-    if hostileTo then
-        local kept, why = keptToRange(hostileTo, patch.range == false and nil or range or rec.range)
+    -- (Everyone but some, kept to a range: checked on who it will fight and the range it will have once this is
+    -- applied, so clearing the range of one that fights everyone but some is refused as well.)
+    local willFight, willRange = rec.hostileTo, rec.range
+    if patch.hostileTo == false then willFight = nil elseif hostileTo then willFight = hostileTo end
+    if patch.range == false then willRange = nil elseif range then willRange = range end
+    if willFight then
+        local kept, why = keptToRange(willFight, willRange)
         if not kept then return false, why end
     end
 

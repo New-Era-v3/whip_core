@@ -1045,7 +1045,9 @@ local HUNT_MAX, HUNT_REACH = 6, 80.0
 ACTIONS['ply.hunt'] = { kind = 'player', fn = function(source, ped, sid, arg)
     arg = type(arg) == 'table' and arg or {}
     local n = math.max(1, math.min(HUNT_MAX, math.tointeger(tonumber(arg.n)) or 2))
-    local gun = arg.weapon == 'none' and nil or HUNT_GUN[arg.weapon] or HUNT_GUN.pistol
+    -- 'none' (Fists): no gun at all. One it does not know: a pistol.
+    local gun
+    if arg.weapon ~= 'none' then gun = HUNT_GUN[arg.weapon] or HUNT_GUN.pistol end
     local c = GetEntityCoords(ped)
     local spots = {}
     for _, s in ipairs(type(arg.spots) == 'table' and arg.spots or {}) do

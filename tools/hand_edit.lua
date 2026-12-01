@@ -423,7 +423,7 @@ local function saveHolds(e)
         -- Tied as give mode will tie it, it must stand where the loose copy does
         local off, apart = checkHold(e.holds[e.hand])
         if off > 2.0 or apart > 0.005 then
-            print(('[whip_core:handedit] the saved hold is %.1f° and %.1f mm off what is on screen: tell Claude')
+            print(('[whip_core:handedit] the saved hold is %.1f° and %.1f mm off what is on screen: a bug in the hold maths, please report it with these numbers')
                 :format(off, apart * 1000))
             say(('Saved, but it may sit %.0f° and %.0f mm off what you see (F8)'):format(off, apart * 1000), 'warning')
         end
