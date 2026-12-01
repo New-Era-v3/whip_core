@@ -806,7 +806,7 @@ WhipPanel.registerSection({
     id: 'items',
     group: 'economy',
     label: 'Items',
-    order: 10,   // the Economy tab's first page (Josh), then Shops
+    order: 10,   // the Economy tab's first page, then Shops
 
     render(root) {
         els = {};

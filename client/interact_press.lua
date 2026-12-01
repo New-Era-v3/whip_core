@@ -10,29 +10,29 @@
 -- The press dictionaries (the standing set, its grip copy and the two arm sets) stay loaded once used, on purpose: a
 -- press can come with any E, and one that streams in later misses its half second (no press that time).
 --
--- JOSH'S RULES (2 Nov): the interaction happens INSTANTLY on E and the hand comes AFTER it, only how it looks; the
+-- THE RULES: the interaction happens INSTANTLY on E and the hand comes AFTER it, only how it looks; the
 -- hand goes out and, the moment it reaches the point, comes straight back (no pause). It never walks, slides or
 -- turns the player and never takes control from them; it does not have to reach the point, only try its best in
 -- its general direction; and it must never bend the body unnaturally ("stop where it would make the character model
 -- break"). So: InteractPress.play starts the press and answers at once (the caller has already done, or does now,
--- the thing); the prebuilt poses, the STANDING ones only (Josh, 2 Nov: no knee bends; a low target gets the
+-- the thing); the prebuilt poses, the STANDING ones only (no knee bends; a low target gets the
 -- standing low lean, "if it doesn't reach, it doesn't reach, and that's okay"), upper body with the player keeping
 -- control. Ground pick ups are not presses: they play Rockstar's grab (client/ground.lua).
 --
 -- NO PAUSE: at the touch the clip skips its hold (the palm is still through it, so the jump is seamless) into its
 -- own way back.
 --
--- STOPPED AT THE SURFACE (Josh: yes, 2 Nov; the reach paths): a press reaches its full 0.25-0.75 m whatever is
+-- STOPPED AT THE SURFACE (the reach paths): a press reaches its full 0.25-0.75 m whatever is
 -- in front, so a wall, door or car right there would take the hand through it. Each clip's reach_path (the palm
 -- every frame to the touch) says where the palm meets the prompt's surface (it passes the surface's plane; with no
 -- normal, it stops getting nearer): there the hand comes straight back (StopAnimTask 2.0). Already against it (frame
 -- 2 or less): no press.
 --
--- THE HAND FOLLOWS (Josh: yes, 2 Nov): while the hand is out, the game's arm IK keeps pulling it towards the point,
+-- THE HAND FOLLOWS: while the hand is out, the game's arm IK keeps pulling it towards the point,
 -- so running past a button the arm keeps reaching for it, only while the point stays within FOLLOW_CONE of the way
 -- the clip reaches (and within maxDistance). Past that it lets go and the clip plays as made: never a twisted arm.
--- The RIGHT arm only: the left arm's IK (index 3) moved both arms in Josh's /reachik, which would fold the right arm
--- into the body on a left press (his note, 3 Nov).
+-- The RIGHT arm only: the left arm's IK (index 3) moved both arms in a /reachik test, which would fold the right arm
+-- into the body on a left press.
 --
 -- THE CLIPS are the press set (whip@interact@press, standing only: high / upper / mid / chest / waist / low,
 -- both arms at six headings each: the right at -40 (rx040, across), 0, 40, 90, 135, 175; the left at +40 (lx040,
@@ -55,9 +55,8 @@
 -- Without that file, or without the dictionary streamed, there are no presses: InteractPress.play answers false,
 -- 'off', and nothing plays. Read the arm from `arm`, never from the heading's sign (0 and 175 are both arms').
 --
--- PICKING (the rules, 3 Nov, for Josh's notes: the other hand should take what the nearer one can't reach,
--- and the arm that looks better should win): every clip of every arm the set allows is a candidate, at the player's
--- own position and heading.
+-- PICKING (the other hand should take what the nearer one can't reach, and the arm that looks better should win):
+-- every clip of every arm the set allows is a candidate, at the player's own position and heading.
 --   1. Where its palm stops on the way out: the stop rule below (stopOnPath).
 --   2. A palm that would move less than MIN_TRAVEL before it stops is no candidate (the prompt is already at that
 --      hand, or the surface is in its way at once): the next one gets its turn, often the other arm reaching across.
@@ -69,13 +68,13 @@
 --      press, the thing just happens. (With a two-handed gun, the left arm alone: something far round to the right,
 --      or right behind, gets none, rather than a hand drifting towards it.)
 --
--- AIMING (Josh): free aim, aiming from cover, or the aim control held with a weapon out: no press (and no ground grab,
+-- AIMING: free aim, aiming from cover, or the aim control held with a weapon out: no press (and no ground grab,
 -- client/ground.lua), the thing just happens.
 --
 -- Headings are GTA's: degrees, counter-clockwise from north. A ped at heading h faces (-sin h, cos h); its right
 -- is (cos h, sin h).
 
--- ARMED OR IN COVER (Josh, 2 Nov; three more sets): the standing press carries the spine, both arms and
+-- ARMED OR IN COVER (three more sets): the standing press carries the spine, both arms and
 -- every finger, so over a gun or a cover pose it straightened the back and opened the gun hand. Clips that leave
 -- those bones out keep whatever the player is already doing with them (RAGE layers an upper-body secondary clip only
 -- on the bones it has: how Rockstar's own weapon and cover layers work).
@@ -112,8 +111,8 @@ local MAX_ERR, MAX_ERR_ARM = 35.0, 25.0
 local BOTH_ARMS, LEFT_ARM = { left = true, right = true }, { left = true }
 
 -- SET_IK_TARGET (citizenfx/natives PED/SetIkTarget.md): eIkPart 3 is the left arm and 4 the right; the bone to aim
--- at is -1 for none (0 is SKEL_ROOT); the target lasts one update, so it is set every frame. Josh watched /reachik on
--- 2 Nov: 4 moved the right (nearer) arm, 3 pulled the left one across, and the arm followed the point as he moved.
+-- at is -1 for none (0 is SKEL_ROOT); the target lasts one update, so it is set every frame. Watched with /reachik:
+-- 4 moved the right (nearer) arm, 3 pulled the left one across, and the arm followed the point as the player moved.
 -- Used only to let the hand follow (Config.InteractPress.followHand), within FOLLOW_CONE.
 local IK_ARM   = { left = 3, right = 4 }
 local IK_NONE  = -1
@@ -155,7 +154,7 @@ local function loadSet()
         local contact = type(c) == 'table' and vec(c.contact)
         local contactMs, durationMs = type(c) == 'table' and tonumber(c.contact_ms), type(c) == 'table' and tonumber(c.duration_ms)
         if type(c) == 'table' and c.needs_full_body == true then
-            -- A kneeling press: never used (Josh, 2 Nov: no knee bends in a press).
+            -- A kneeling press: never used (no knee bends in a press).
         elseif contact and contactMs and durationMs and type(c.clip) == 'string' then
             -- The palm's path to the touch, when the list has it (where the hand meets a surface first).
             local path = nil
@@ -389,8 +388,8 @@ local function run(ped, p, T, touched)
     end
     local t0 = GetGameTimer()
     local touchMs = (p.k and math.floor(p.k * 1000 / p.fps) or clip.contactMs) - startMs
-    -- Only the standing sets' right arm follows: in cover or with a gun (the arm sets) the IK moved both arms (Josh,
-    -- 2 Nov), and the left arm's moved both too (THE HAND FOLLOWS).
+    -- Only the standing sets' right arm follows: in cover or with a gun (the arm sets) the IK moved both arms, and
+    -- the left arm's moved both too (THE HAND FOLLOWS).
     local follow = p.follow and Config.InteractPress.followHand ~= false
     local playing = function() return IsEntityPlayingAnim(ped, dict, clip.clip, 3) end
 
@@ -424,7 +423,7 @@ end
 InteractPress.hands = handsOf
 
 --- Is the player aiming: free aim, aiming from cover, or the aim control held with a weapon out? Then no press or
---- ground grab plays, the thing just happens (Josh: "things will just magically activate without the animations").
+--- ground grab plays, the thing just happens (it activates with no animation).
 ---@param ped number
 ---@return boolean
 function InteractPress.aiming(ped)

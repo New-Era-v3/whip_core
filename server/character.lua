@@ -299,7 +299,7 @@ end
 
 --- Change a character's name. THE NAME ONLY: the charId, and everything kept by it (their money, inventory, cars,
 --- property, phone number, bank accounts, jobs, notes, history), stays exactly as it is. whip identifies a character
---- by charId everywhere, never by name; a name is only ever shown. (Josh, 1 Nov: names changeable in the admin panel.)
+--- by charId everywhere, never by name; a name is only ever shown. (Names can be changed in the admin panel.)
 ---
 --- Online, the change is live: their sheet's names (player.firstName / lastName / fullName), their own game's copy
 --- (PlayerData), and `whip_core:character:renamed` for anything that keeps a name to show (server and their client).

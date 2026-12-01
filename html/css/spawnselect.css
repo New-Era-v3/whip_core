@@ -4,7 +4,7 @@
    After a character is chosen: the 3D map comes down over the game with the camera's pan, through a tall soft gradient
    from the game to the map, and the list of places to arrive at sits on the left, in the name strip's language
    (css/characters.css): each place an icon and its name in the display face, the chosen one white (no stroke or dot
-   under it: Josh, 1 Nov), Spawn as the white pill.
+   under it), Spawn as the white pill.
 
    Every per-frame change is a transform (the map's edge): nothing here lays out or repaints while it moves. Authored at
    1440p and scaled with transform: scale(var(--ui-scale)), never zoom (CEF 103 hit-tests zoomed boxes in the wrong

@@ -261,7 +261,7 @@ function worldsField(ed, node, f, lab) {
                 + ' Only an NPC, vehicle or prop with tasks (its page: Tasks) can go on this card.</div>';
         }
     } else if (!full && !ed.inBuilder && !free.length) {
-        // (A new one is made in the World tab, never from here: the New NPC button went, Josh, 10 Nov 2026.)
+        // (A new one is made in the World tab, never from here: there is no New NPC button.)
         html += `<div class="dr-hint">A new ${word}: place it in the World tab, then add it here.</div>`;
     } else if (!full && ed.inBuilder) {
         html += `<div class="dr-hint">A new ${word}: place it from ${kind === 'npc' ? 'NPCs' : car ? 'Vehicles' : 'the tabs'} on the left, then add it here.</div>`;
@@ -462,7 +462,7 @@ const PAGES = {
     loot: (ed, node) => lootEditor(ed, node),
     skillTry: (ed, node, p, id) => {
         // Another resource's game (the phone's) plays where it lives, on the player's phone: Test runs it there.
-        // (Just the button: no Try it heading or explaining, Josh 10 Nov 2026.)
+        // (Just the button: no Try it heading or explaining.)
         if (typeof p.game === 'string' && p.game && p.game !== 'ring') {
             return '<div class="dr-hint">Plays on the phone: run a Test to try it.</div>';
         }
@@ -653,7 +653,7 @@ function cardsTab(ed) {
 }
 
 /** The scenario's placed things for a picker: each its picture (an NPC's ped, a lore character's own, a car) and a line
- *  under it (its model). A car is named by its model alone ("sultan", Josh 10 Nov 2026), with its name under it only
+ *  under it (its model). A car is named by its model alone ("sultan"), with its name under it only
  *  when another car has that model too. `weaponsOnly`: only its Fixed Weapons (props that are a gun: Fire Weapon's). */
 function worldOptions(ed, worldKind, weaponsOnly) {
     const modelOf = (w) => (w.def && typeof w.def.model === 'string' ? w.def.model : '');
@@ -724,7 +724,7 @@ export function repeatShown(ed, node, def, r) {
 
 // ---- Dialog Line's answers (opt1-opt4, each followed by its rules: server/director/nodes_world.lua) ----
 
-/** An answer: its number, its box, then its rules' gear (Josh, 10 Nov 2026: no rules line under it). The gear opens the
+/** An answer: its number, its box, then its rules' gear (no rules line under it). The gear opens the
  *  rules under the answer (ruleField); blue while a rule is set, grey while none, its words in its tooltip. An empty
  *  answer has no rules: its gear keeps its room, unseen, so the box does not jump as it is written. */
 function answerField(ed, node, f, v) {
@@ -1399,7 +1399,7 @@ function taskFields(ed, w, def, s, i, count, n) {
         }
     }
     // Its time: hours, minutes and seconds, each typed or picked from its list, 0 for no end. Shown as it plays, never
-    // greyed (Josh, 14 Nov 2026: a greyed 3 looked like nothing set, and the step stopped after 3 seconds).
+    // greyed (a greyed 3 looked like nothing set, and the step stopped after 3 seconds).
     const secField = () => timeField(t, 'sec', stepTime(s, 'sec', def.sec), { label: def.secLabel || 'For', units: 'hms',
         hint: def.length ? '0: at once' : '0: no end, it goes on' });
     const giveField = () => timeField(t, 'giveUp', stepTime(s, 'giveUp', def.giveUp), { label: 'Gives up after', units: 'hms',

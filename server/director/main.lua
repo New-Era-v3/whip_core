@@ -561,8 +561,8 @@ function Director.startRun(sc, source, trigger, opts)
     if not test and not open and type(opts) == 'table' and type(opts.with) == 'table' then
         for _, s in ipairs(opts.with) do
             -- As AddPlayerToScenarioRun takes them (Director.eligible, and not cooling down); one who may not is passed
-            -- over, so one player cooling down never stops a timer's start or a script's `with` for everyone (Josh,
-            -- 1 Nov). The starter cooling down is still refused, below.
+            -- over, so one player cooling down never stops a timer's start or a script's `with` for everyone. The
+            -- starter cooling down is still refused, below.
             if #players < cap and not seen[s] and Director.eligible(sc, s, { they = true })
                 and not Director.coolingDown(sc, { players = { [s] = true }, starter = source }) then
                 players[#players + 1] = s

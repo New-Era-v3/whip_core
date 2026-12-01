@@ -179,9 +179,40 @@ local function addOnText(v, promptId)
     return ok and res ~= nil and tostring(res) or nil
 end
 
+-- An anchor no prompt of its group holds is said in F8, once, so options added after a renamed or misspelled option
+-- don't vanish without a word. Said a few seconds after that group's lists were built: a group's prompts can come and
+-- go (an ATM's only near one), and one prompt of the group lacking the option is normal.
+local anchorSeen = {}     -- ['<group>:<option id>'] = true once any list of that group held the option
+local anchorWarned = {}   -- ['<group>:<option id>'] = true once said
+local groupBuilt = {}     -- [group] = true once a prompt of that group built its list
+local anchorCheckDue = {} -- [group] = true while a check waits
+local ANCHOR_CHECK_MS = 5000
+
+local function checkAnchors(group)
+    if anchorCheckDue[group] then return end
+    anchorCheckDue[group] = true
+    SetTimeout(ANCHOR_CHECK_MS, function()
+        anchorCheckDue[group] = nil
+        for key, list in pairs(listAddOns) do
+            local g, option = key:match('^(.-):(.+)$')
+            if g == group and #list > 0 and not anchorSeen[key] and not anchorWarned[key] then
+                anchorWarned[key] = true
+                local owners = {}
+                for i = 1, #list do owners[#owners + 1] = list[i].owner end
+                print(('^3[whip_core:interact] %s added options after "%s", but no "%s" prompt has an option "%s", so they never show: check the name in at = { list = ... }^7')
+                    :format(table.concat(owners, ', '), key, group, option))
+            end
+        end
+    end)
+end
+
 --- `out` with every option added after its anchor, bound to this prompt.
 local function withAddOns(out, promptId, group)
-    if next(listAddOns) == nil or group == nil then return out end
+    if group == nil then return out end
+    groupBuilt[group] = true
+    for i = 1, #out do anchorSeen[tostring(group) .. ':' .. tostring(out[i].id)] = true end
+    if next(listAddOns) == nil then return out end
+    checkAnchors(group)
     local i = 1
     while i <= #out do
         local list = listAddOns[tostring(group) .. ':' .. tostring(out[i].id)]
@@ -679,6 +710,8 @@ function Interactions.addListOption(owner, listKey, option)
     end
     if not replaced then list[#list + 1] = add end
     rebuildGroup(group)
+    -- (A group not built yet is checked when its first prompt builds its list, in withAddOns.)
+    if groupBuilt[group] then checkAnchors(group) end
     return true
 end
 

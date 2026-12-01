@@ -196,7 +196,7 @@ end
 ---
 --- THE CURTAIN IS NOT LIFTED UNTIL THE GAME'S FADE IS ON SCREEN. DoScreenFadeOut(0) is not black in
 --- the frame it is called (the mirror of TakeFromGame's note below), and lifting the curtain in that
---- same frame put one frame of the picture between the two blackouts: the flash Josh saw at the end
+--- same frame put one frame of the picture between the two blackouts: the flash seen at the end
 --- of every fall to black (picking a character, the landing page going to the character screen).
 --- So it waits for the fade to report black, and one frame more for that frame to be drawn. Bounded:
 --- a fade that never reports lifts the curtain anyway, as before.

@@ -59,7 +59,7 @@ let timer = 0;
 let swapTimer = 0;
 // Each header's fold, by its row: the end of a notice takes its disc away FOLD_MS later. One per header, so a
 // notice starting on another header in that time never cancels this one's (its disc stayed, wordless and red
-// or green, for good: Josh).
+// or green, for good).
 const foldTimers = new Map();
 let fallback = null;
 

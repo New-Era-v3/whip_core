@@ -2560,7 +2560,7 @@ function handleContextAction(action) {
 }
 
 // ---- the amount panel: Give, Split, and the shop's amounts ----
-// ONE BIG NUMBER (Josh, 25 Oct 2026): "60/120" as big as the panel holds, the max dimmed, the slider the
+// ONE BIG NUMBER: "60/120" as big as the panel holds, the max dimmed, the slider the
 // panel's width, no header (the button says what it does). On a pad an arrow above and below the amount
 // says D-pad up / down step it, and held they go faster (splitStep). The arrows are built here, round the
 // box index.html has.

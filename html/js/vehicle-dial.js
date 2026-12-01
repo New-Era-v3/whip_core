@@ -21,7 +21,7 @@
 //     dial places itself in window pixels;
 //   - /vehiclehud (client/vehicles.lua) switches the whole HUD off for a performance test: vehicleHudEnabled. Off,
 //     the dial is disposed (its WebGL context and GPU memory freed, the canvas removed); on, it is built again;
-//   - IT MAKES ROOM for another resource's UI in its corner (uiAreas: SetScreenArea, client/hud.lua; Josh, 7 Nov 2026: the
+//   - IT MAKES ROOM for another resource's UI in its corner (uiAreas: SetScreenArea, client/hud.lua; the
 //     phone's notifications peeking up push it up, the phone itself pushes it left, next to it). See makeRoom below.
 //
 // THE DIAL AND three.js ARE IMPORTED THE FIRST TIME A VEHICLE IS ENTERED, so a player on foot pays nothing; the

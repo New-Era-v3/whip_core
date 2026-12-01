@@ -37,7 +37,7 @@ local SKIP_SPRITE = { [4] = true, [5] = true, [6] = true, [7] = true, [8] = true
 
 --- Display modes that never show: 0, 1 and 7. NOT 3 and 4, which the natives' table calls "the big map only": 4 is
 --- what most scripts set for an ordinary blip, and GTA shows it on the radar too. Leaving them out hid every blip
---- but the waypoint (Josh, 28 Oct).
+--- but the waypoint.
 local NEVER_SHOWN = { [0] = true, [1] = true, [7] = true }
 
 --- What a blip is attached to (GetBlipInfoIdType) when that thing can move: a vehicle, a ped, an object, a pickup.
@@ -56,7 +56,7 @@ local FRAME_DEFAULT = { 0.0060, 0.0700, 0.1720, 0.1655 }
 --
 -- Read by html/js/minimap.js (page = true) as they change; the views are metres across the box, so every screen shows
 -- the same; the speeds are in the dial's unit (Config.VehicleHud.speedUnit, sent with the box). The defaults are the
--- camera's own as tuned, at Josh's 330 px box.
+-- camera's own as tuned, at a 330 px box.
 
 local SPEED_UNIT = (Config.VehicleHud and Config.VehicleHud.speedUnit == 'kmh') and 'kmh' or 'mph'
 local SPEED_LABEL = SPEED_UNIT == 'kmh' and 'km/h' or 'mph'

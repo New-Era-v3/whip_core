@@ -108,7 +108,7 @@ return {
     ["contender"] = "generic_cav_detail_pack",
     ["coquette"] = "feroci_detail",
     ["coquette4"] = "itali_dials",
-    -- WHIP EDIT (1 Nov 2026, Josh): coquette6 had no dial of its own; it wears the Banshee's.
+    -- WHIP EDIT: coquette6 had no dial of its own; it wears the Banshee's.
     ["coquette6"] = "banshee_detail",
     ["corsita"] = "itali_dials",
     ["crusader"] = "generic_cav_detail_pack",
@@ -207,7 +207,7 @@ return {
     ["hakuchou2"] = "hakuchou2_hd_detail",
     ["halftrack"] = "bobcat_worn_ng_detail",
     ["handler"] = "generic_truck_dial_detail",
-    ["hardy"] = "sultanrs_detail_hd",   -- (Josh, 3 Nov: not in the delivered file; the Elegy Retro's dashboard)
+    ["hardy"] = "sultanrs_detail_hd",   -- (not in the delivered file; the Elegy Retro's dashboard)
     ["hauler"] = "generic_truck_dial_detail",
     ["hauler2"] = "generic_truck_dial_detail",
     ["hellion"] = "generic_cav_detail_pack",

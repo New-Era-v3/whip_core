@@ -90,7 +90,7 @@
    --cs-name-size is stepped down by js/characters.js (fitNames) until every name fits on one
    line, so four long names never run off the screen. Everything about a name (its gap, the room
    under it) is in em, so it all shrinks together. The chosen one is only white: no stroke or dot
-   under it (Josh, 1 Nov). */
+   under it. */
 
 .cs-names {
     --cs-name-size: 61px;

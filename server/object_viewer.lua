@@ -28,7 +28,7 @@ local LIVE = 'director.live'   -- (full admins hold it too: server/permissions.l
 
 --- What lasts past a restart: a full admin's alone. (Kick and ban, the inventory, the trunk and the glovebox are
 --- their own events, gated there. Repair is a full admin's on a player's saved car only: veh.fix below. Heal and
---- Armour are saved with the character but stay open to a Dungeon Master: Josh, 1 Nov.)
+--- Armour are saved with the character but stay open to a Dungeon Master.)
 local PERMANENT = {
     ['veh.garage'] = true, ['veh.stat'] = true, ['veh.delete'] = true, ['veh.owner'] = true, ['veh.own'] = true,
     ['ply.stat'] = true, ['ply.creator'] = true, ['ply.walk'] = true,
@@ -52,7 +52,7 @@ Sentinel.watch({
 
 --- A removed entity's holds go with it. Listened for only while there are any: the server hears of every entity
 --- removed, GTA's traffic and people included (hundreds a minute while someone drives), and every one heard costs the
---- runtime a coroutine (Josh's server profile, 11 Nov: a fifth of the server's time with one player driving).
+--- runtime a coroutine (a server profile showed a fifth of the server's time going there with one player driving).
 local removedHandler = nil
 local function hearRemoved()
     if next(holds) ~= nil then
@@ -516,8 +516,8 @@ end }
 
 -- ---- any car ----
 
--- A player's own saved car keeps its repair in its record, which lasts: a full admin's (Josh, 1 Nov). A street, temp or
--- Dungeon car is anyone's here. (Heal and Armour stay open to a Dungeon Master: Josh, 1 Nov.)
+-- A player's own saved car keeps its repair in its record, which lasts: a full admin's. A street, temp or
+-- Dungeon car is anyone's here. (Heal and Armour stay open to a Dungeon Master.)
 ACTIONS['veh.fix'] = { kind = 'vehicle', fn = function(source, entity)
     if savedCar(entity) and not DevTools.hasAce(source, OV_ACE) then
         return false, 'Only an admin can repair a player\'s own car: it lasts past a restart'

@@ -55,7 +55,7 @@ const PERM_LABELS = {
 };
 const BUILTIN_PERMS = Object.keys(PERM_LABELS).map((key) => ({ key, label: PERM_LABELS[key], custom: false }));
 
-// ---- A RANK'S ACCOUNT BOX: REMOVED FOR NOW (Josh, 10 Nov 2026: "confusing") ----
+// ---- A RANK'S ACCOUNT BOX: REMOVED FOR NOW (it was confusing) ----
 // The Ranks step no longer shows each rank's share of the business account (No access / Can see it / Can pay
 // in / Can take out / Full control). A rank keeps the access it already has: its starting set's (TEMPLATES
 // below), an existing job's saved one, or none for a rank added here. It is still saved (r.bank, saveDraft).

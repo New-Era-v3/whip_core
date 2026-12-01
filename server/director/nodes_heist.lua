@@ -414,7 +414,7 @@ define({
     help = 'Couldn\'t start: a phone game, and they have no phone.',
     outputs = { 'passed', 'failed', 'timeout', 'notStarted' },
     labels = { failed = 'Missed', timeout = 'No answer', notStarted = 'Couldn\'t start' },
-    -- No answer: never now (Josh, 10 Nov 2026: "how do you no answer a skill check?"). A player's own clock running
+    -- No answer: never now (a skill check always gets an answer). A player's own clock running
     -- out is a miss already (the ring's, a phone game's); a game that never answers the server (it froze, or lost
     -- it) is a miss too, below. Kept only for the wires already drawn from it: they show, and Check says they can
     -- never happen. Couldn't start: only for another resource's game (the ring always starts), red as Missed is.

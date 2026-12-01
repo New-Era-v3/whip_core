@@ -153,7 +153,7 @@ local holdingInput = false
 local heldSince, lastFired = {}, {}
 
 --- Directions already down when the driver took the pad: the D-pad right that OPENED the inventory is not a press for
---- it (Josh, 1 Nov: the inventory opened on its second slot), any more than an A carried in is (presses fire only
+--- it (the inventory opened on its second slot), any more than an A carried in is (presses fire only
 --- on JustPressed) or an LB is (lbPressedHere). Each is ignored until it is let go, then works as any press does.
 --- Only what is down in the panel's FIRST frame (carryNext): a keyboard player who picks up the pad in an open panel
 --- gets that very press, as UpdateDevice's comment in DriveFrame says.
@@ -247,7 +247,7 @@ function WhipKeyHint(keyText, button)
     return table.concat(out)
 end
 
--- A MODE'S "E" IS THE INTERACT KEY (Josh, 9 Nov 2026). On a keyboard, placing, giving, an emote's spot and the
+-- A MODE'S "E" IS THE INTERACT KEY. On a keyboard, placing, giving, an emote's spot and the
 -- respawn hold confirm on whatever key the Interact binding is on (E unless the player moved it in GTA's Key
 -- Bindings), as the prompts do, and their hint names that key. Not control 38: that is always E, so a player who
 -- moved Interact had one key for prompts and another for modes. On a pad it is A (201), as the 3D prompts' is:

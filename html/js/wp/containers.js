@@ -77,7 +77,7 @@ const OPEN_BY = [
     { key: 'nobody', title: 'Admin only', text: 'Locked shut. Only an admin can open it, from this page.' },
 ];
 
-/* WHO CAN OPEN IT, SEVERAL (Josh): its rules' `charIds`, any one of whom may open it (Containers.canAccess: the
+/* WHO CAN OPEN IT, SEVERAL: its rules' `charIds`, any one of whom may open it (Containers.canAccess: the
    doors' shape). An older one's single accessCharId joins them, and is cleared when it is saved. Any other rule a
    resource gave it (jobs, items, ace) is kept as it is. */
 
@@ -373,7 +373,7 @@ function renderDetail() {
     left.appendChild(WP.el('div', 'wp-item-sub', 'Container #' + c.containerId + '  ·  Change opens the wizard on that part'));
     summaryRows(left, d, (key) => ({ action: 'cmEdit', arg: key, actionLabel: 'Change' }), null, again, true);
     split.appendChild(left);
-    // On the right, its picture and, under it, where it is on the map (Josh: out from under Where).
+    // On the right, its picture and, under it, where it is on the map (out from under Where).
     const side = WP.el('div', 'cw-detail-side');
     side.appendChild(propPortrait(d.prop, true, 'box'));
     if (d.spot) side.appendChild(WP.place({ x: d.spot.x, y: d.spot.y, name: d.name.trim() || 'The container' }));
@@ -517,7 +517,7 @@ function nameField() {
     return box;
 }
 
-/** Its name and its prop on one page (Josh): the name, the props' search and a model typed on one row, then the props
+/** Its name and its prop on one page: the name, the props' search and a model typed on one row, then the props
  *  as the new-vehicle wizard shows its cars. */
 function stepNameModel(body) {
     if (draft.noProp && !draft.prop) {
@@ -638,7 +638,7 @@ function whoRow(key, label, faceId, sub, clearAction) {
 }
 
 /** A picked one's row (a player, an item): its picture and name. Over the picture it turns red and the name asks
- *  "Remove?"; a click on the picture runs `action` with `arg` (Josh: no Remove button). */
+ *  "Remove?"; a click on the picture runs `action` with `arg` (no Remove button). */
 function removableRow(picture, name, action, arg, round) {
     const row = WP.el('div', 'cw-picked-row');
     const photo = WP.el('button', 'cw-picked-photo' + (round ? ' cw-picked-face' : ''));

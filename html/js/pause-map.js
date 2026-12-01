@@ -104,7 +104,7 @@ export function claimMap3D(owner) {
 // ---- held: one owner has the 3D map to itself ----
 //
 // The spawn picker (spawn-pick.js) shows the map's own canvas full screen for as long as it is up. The minimap would
-// otherwise draw into it at its own size and view the moment the load turns the HUD on (Josh, 31 Oct: the picker's
+// otherwise draw into it at its own size and view the moment the load turns the HUD on (the picker's
 // picture flicked about and came back at 240p). While it is held nobody else draws; whoever was turned away draws
 // again when it is let go.
 

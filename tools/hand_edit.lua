@@ -21,7 +21,7 @@
 --                    walking poses. Picked up with both hands (its grab setting, client/ground.lua). Both saved with
 --                    the hands
 --
--- Move's bar at the top shows only those keys (KEYS); nothing at the bottom (Josh, 12 Nov 2026).
+-- Move's bar at the top shows only those keys (KEYS); nothing at the bottom.
 --
 -- THE POSES. Each is the game's own clip for holding a thrown thing (WEAPON_BALL's: weapons@projectile@, and a
 -- car's drive-by throw), stopped on its last frame (the arm all the way out: how an item is held, aimed). Played

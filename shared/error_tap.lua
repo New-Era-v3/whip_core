@@ -72,7 +72,7 @@ end
 
 --- guard() for a thread, named as the function it wraps. FiveM names a thread after the function it was started with
 --- ('thread <file>[first..last]': the profiler, resmon), and with one catch round every thread, all of whip_core's
---- loops were one row named after this file (Josh, 11 Nov: "error_tap.lua is eating 50% of the CPU", which was every
+--- loops were one row named after this file (error_tap.lua seemed to eat 50% of the CPU, which was every
 --- loop together). So the catch is compiled once for each function a thread starts with, as a function of that file
 --- over those lines. A function it cannot name this way gets the plain catch.
 local catchFor = {}   -- [source] = { [first line] = function(fn) -> fn caught }

@@ -89,7 +89,7 @@ function svgPath(icon) {
   return p;
 }
 
-// WHIP EDIT: built-in icons drawn from a filled 24x24 path, as a stat's own icon is (Josh's picks, 8 Nov, over the
+// WHIP EDIT: built-in icons drawn from a filled 24x24 path, as a stat's own icon is (chosen over the
 // line drawings they replace):
 //   coolant  the car's coolant warning light: Material Design Icons' "coolant-temperature" (Pictogrammers, Apache 2.0)
 //   turbo    Material Design Icons' "car-turbocharger" (Apache 2.0): the same drawing js/glyphs.js gives every turbo

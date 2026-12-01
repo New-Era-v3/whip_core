@@ -55,7 +55,7 @@ local function clientGetNearbyCellKeys(x, y, range)
 end
 
 -- ============================================
--- The grab (Josh, 2 Nov): Rockstar's generic grab, as a pile is picked up
+-- The grab: Rockstar's generic grab, as a pile is picked up
 -- ============================================
 --
 -- Picking a pile up from its prompt plays Rockstar's own grab (the Drug Wars pack's gen_grab, in every game build
@@ -68,7 +68,7 @@ end
 -- 0.65 m, high above 1.6 m, else med); the right hand, or the left when the pile is more than 30 degrees to the
 -- left; both hands when the item says so (its `grab` setting, '2h', on its /whip Items page; one hand by default).
 -- high and med are upper body with the player in control; low bends the knees, so it is full body: it plays until the
--- hand has closed on the pile, even for a player who is moving or pushing the stick (Josh: a pick up on the move was
+-- hand has closed on the pile, even for a player who is moving or pushing the stick (a pick up on the move was
 -- cut before it showed), and from then on moving lets them go. Women play the @heeled@ set (the only female one; 9 cm higher at the hips: in
 -- flat shoes her feet may float during it).
 
@@ -110,7 +110,7 @@ CreateThread(function()
     end
 end)
 
--- ---- Behind low cover (Josh, 3 Nov; whip@interact@grab_lowcover) ----
+-- ---- Behind low cover (whip@interact@grab_lowcover) ----
 --
 -- Crouched behind low cover, gen_grab's poses stand the body up, so those pickups have their own set. Each clip starts
 -- and ends on Rockstar's own low cover pose for its state (facing left or right, unarmed or with a one- or two-handed
@@ -132,7 +132,7 @@ end)
 -- picked up. The hand closes at grab_ms and is back on the cover pose by back_ms, where the clip stops. Leaving cover
 -- or aiming stops it at once.
 
--- OFF for now (Josh, 3 Nov): crouched behind low cover, gen_grab's med or high plays again, as before this set.
+-- OFF for now: crouched behind low cover, gen_grab's med or high plays again, as before this set.
 -- true turns this set back on.
 local LOWCOVER_GRABS = false
 local LOWCOVER_FILE = 'data/interact_grab_lowcover.json'
@@ -243,9 +243,9 @@ end
 --- Grab towards T (a pile) from where the player stands. Answers at once (it plays in its own thread) with the ms
 --- until the hand closes and the ms until the grab is done with the body (the hips back up, or the hand closed for a
 --- standing one: what follows may take the upper body then), or nil when none plays (seated, falling, dead, aiming:
---- InteractPress.aiming, Josh: no grab while aiming, it is just picked up).
+--- InteractPress.aiming: no grab while aiming, it is just picked up).
 ---
---- IN COVER (Josh, 2 Nov): one hand, the upper body only (48, a secondary task): a full-body one, or any task that is
+--- IN COVER: one hand, the upper body only (48, a secondary task): a full-body one, or any task that is
 --- not a secondary one, takes the player out of cover. Standing behind high cover: low, med or high by the height, as
 --- out of it. Crouched behind low cover: med or high only (crouched, the med reaches what is low), unless
 --- LOWCOVER_GRABS turns on its own set (PlayLowCoverGrab, above).
@@ -409,8 +409,8 @@ local askingRoom = {}
 --- is quicker, hidden then when it is not (and shown again if the pile is still there a few seconds on: the pick up
 --- was refused after all). A pile taken in part keeps its prop.
 ---
---- Pick up asks the server at once. A ground option (Equip...) asks as the hand closes on it (Josh, 2 Nov: "straight to
---- equipped as soon as it's picked up"): the server runs it straight after the pick up, told it came from the ground
+--- Pick up asks the server at once. A ground option (Equip...) asks as the hand closes on it (straight to equipped
+--- as soon as it is picked up): the server runs it straight after the pick up, told it came from the ground
 --- (Inventory.runContextAction's `how`), so gunny puts the gun in the hand with no draw animation of its own, which
 --- would otherwise cut in over the grab.
 ---

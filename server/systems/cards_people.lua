@@ -250,7 +250,8 @@ define({
         local me = ctx:player()
         local _, p = playerOf(ctx, me)
         if not p or not p.inventory then return 'no', { cash = 0, bank = 0 } end
-        local cash = p:getCash() or 0
+        -- Cash as Charge counts it: loose notes, then the cash in the wallets they carry
+        local cash = Money.spendableCash(me, p) or 0
         local method = ctx:prop('method')
         if method == 'cash' then return cash >= amount and 'yes' or 'no', { cash = cash } end
         if method == 'auto' and cash >= amount then return 'yes', { cash = cash } end

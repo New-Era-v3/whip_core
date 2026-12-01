@@ -1125,7 +1125,7 @@ function parseDuration(raw) {
 }
 
 function buildRenameForm(parent) {
-    // Rename a character (Josh, 1 Nov): first and last name, under their Characters table. The name only: whip knows
+    // Rename a character: first and last name, under their Characters table. The name only: whip knows
     // a character by its ID, which stays, with everything they own.
     els.renameForm = WP.el('div');
     els.renameForm.style.display = 'none';

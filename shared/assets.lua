@@ -2,8 +2,8 @@
 -- WHIP ASSETS — which media pack holds a picture, a video or a map file
 -- ============================================
 --
--- whip's pictures and videos are in media packs (whip_media_*) of at most 256 MB each, by category (Josh, 30 Oct
--- 2026): a player downloads each once, and again only when something in that one changes. Which holds what is
+-- whip's pictures and videos are in media packs (whip_media_*) of at most 256 MB each, by category: a player
+-- downloads each once, and again only when something in that one changes. Which holds what is
 -- shared/assets_index.lua, made by dev/assets_index.mjs from the packs. Ask here, never name a pack:
 --
 --     WhipAssets.resourceFor('img/props/prop_bench_01a.webp')   -> 'whip_media_props'

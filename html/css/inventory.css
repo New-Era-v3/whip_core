@@ -1664,7 +1664,7 @@ html[data-input="pad"] .inv-context-option.destroy.pad-focus {
     padding: var(--ui-sp-3) var(--ui-sp-4) var(--ui-sp-4);
 }
 
-/* THE AMOUNT PANEL IS ONE BIG NUMBER (Josh, 25 Oct 2026: "60/120" filling the card, the max
+/* THE AMOUNT PANEL IS ONE BIG NUMBER ("60/120" filling the card, the max
    dimmed, the slider the panel's width, the buttons centred). A set width, so inventory.js
    (splitAmountShow) can size the number to it. */
 #inv-split-panel {

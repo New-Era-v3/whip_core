@@ -687,7 +687,7 @@ end
 ---@param on boolean
 ---@return boolean ok, string|nil err
 function Stats.showDeveloper(source, on)
-    -- Config.HudDeveloperMark false: no mark at all (filming with developer mode on, Josh, 1 Nov).
+    -- Config.HudDeveloperMark false: no mark at all (for filming with developer mode on).
     if on and Config.HudDeveloperMark == false then on = false end
     developerWrite = true
     local ok, set, why = pcall(Stats.set, source, 'developer', on and 1 or 0, 'developer mode')

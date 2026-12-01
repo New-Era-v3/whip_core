@@ -3,7 +3,7 @@
 // assets_index — which media pack holds which pictures, videos and map files
 // ============================================
 //
-// whip's media is split into resources of at most 256 MB each, by category (Josh, 30 Oct 2026), the media packs:
+// whip's media is split into resources of at most 256 MB each, by category, the media packs:
 // whip_media_clothing_male and whip_media_clothing_female (the character editor's clothing pictures), whip_media_props
 // (the furniture pictures), whip_media_previews (vehicles, NPCs, tattoos, emote videos) and whip_media_map (the map,
 // blip icons, the minimap's tiles). A category that outgrows its pack carries on in a new one (whip_media_props_2 ...),

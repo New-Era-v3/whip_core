@@ -772,8 +772,8 @@ local DROWN_STEP = 4   -- health each look (200 ms) takes in a sunk car: from fu
 local DROWNED_IN_CAR = GetHashKey('WEAPON_DROWNING_IN_VEHICLE')
 
 --- Whip's breath gone (past the grace) in a sunk car: the seat drowns them, as the water does. GTA's own drowning
---- in a seat did not (Josh, 29 Oct: the car pushed in during the login's arrival, while it held him invincible, and
---- he sat on the bottom for good). Read as GTA's 'Drowning (Vehicle)', and never while something holds them
+--- in a seat did not (the car pushed in during the login's arrival, while it held the player invincible, and they
+--- sat on the bottom for good). Read as GTA's 'Drowning (Vehicle)', and never while something holds them
 --- invincible (God Mode, a no-PvP zone, a scene).
 ---@param ped number
 ---@param under boolean  BodyState.underwater's answer this look

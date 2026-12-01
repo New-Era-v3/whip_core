@@ -7,7 +7,7 @@ import { pagePicture } from './page-picture.js';
 // ========================================
 //
 // whip's own screenshots, in place of screenshot-basic: that one's page drew the whole game picture into a texture
-// every frame whether or not anybody wanted a shot, and halved the frame rate on GTA V Enhanced (Josh, 31 Oct). This
+// every frame whether or not anybody wanted a shot, and halved the frame rate on GTA V Enhanced. This
 // draws nothing until asked, reads what it was asked for, and lets everything go again: between shots it costs nothing.
 //
 // The game's picture, without whip's interface (the page sits over it, not in it), unless the shot says `ui`: then
@@ -18,7 +18,7 @@ import { pagePicture } from './page-picture.js';
 //   the game-view texture the older builds' way (screenshot-basic's; GTA V Enhanced's Chrome 103): a WebGL texture
 //                         given three wrap modes in a row is bound to the game's picture, drawn through a quad flipped
 //                         the right way up. Drawn a frame at a time until the game's picture is in it: the first draws
-//                         come out black (Josh, 3 Nov: Player Manager pictures black under the HUD on Enhanced)
+//                         come out black (Player Manager pictures were black under the HUD on Enhanced)
 // Either way a frame is looked at in five places before it is taken: still the placeholder's blue, or black all over,
 // is not the game yet. Neither gone in BIND_FRAMES: no picture, and why. A BURST takes black (it is there to watch a
 // fade): only the blue is waited out, and on the texture way black too for its first BURST_BLACK_FRAMES (the texture

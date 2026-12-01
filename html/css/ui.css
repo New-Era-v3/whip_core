@@ -1365,7 +1365,7 @@ html[data-input="pad"] #pad-hints.visible {
 }
 
 /* THE BARE LOOK: Whiplash's hints (whip_autos/html/js/view.js drawHints), for a screen whose scope asks for it
-   (padHintsLook 'bare': the character screen, the spawn picker; Josh, 1 Nov). No pill: faint words under the screen's
+   (padHintsLook 'bare': the character screen, the spawn picker). No pill: faint words under the screen's
    own column at its left margin (the name strip's 170 px, in 1440p px like everything zoomed by --ui-scale), the
    button a little taller than the words, a middle dot between hints. */
 #pad-hints.pad-hints-bare {

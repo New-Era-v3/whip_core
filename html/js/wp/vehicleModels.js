@@ -7,13 +7,13 @@
 // trunk or glovebox off (a motorbike with no trunk); a model's on or off is over its category's (an emergency
 // truck with a trunk where the category has none).
 //
-// Josh's layout (his mock, 12 Nov): the vehicles on the left half, each category a row that opens to its vehicles
+// The layout: the vehicles on the left half, each category a row that opens to its vehicles
 // as pictures three across; on the right, the one picked large, its trunk and glovebox as sliders (the number
 // beside each can be typed), and under them the trunk and glovebox as the inventory would show them opened, drawn
 // by the inventory's own parts (inventory.css's panel and slot tiles, inventory.js's slot and weight line), so a
 // change to how the inventory looks reaches this preview. It follows the sliders as they move.
 //
-// EACH STORAGE IS OVERRIDDEN OR NOT (Josh: an "Enable override?" switch). Off, it is what the level below gives (a
+// EACH STORAGE IS OVERRIDDEN OR NOT (an "Enable override?" switch). Off, it is what the level below gives (a
 // model its category's, a category config.lua's), shown in the sliders, dimmed. On, this level's own: the sliders'
 // sizes, and whether it has one at all (Has a trunk). Every change is the server's to allow
 // (tools/panel_sections/vehicleModels.lua → server/vehicle_manager.lua), and the page is redrawn from what the server

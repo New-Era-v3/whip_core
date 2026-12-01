@@ -1,8 +1,8 @@
-// whip's addition to GTA's radar movie, minimap.gfx (Josh, 10 Oct 2026): the HUD black skin's minimap frame, drawn
-// by the movie once instead of by a script every frame.
+// whip's addition to GTA's radar movie, minimap.gfx: the HUD black skin's minimap frame, drawn by the movie once
+// instead of by a script every frame.
 //
 // SHELVED THE SAME DAY, AND WHY (commit 3248c197 shipped it, the next took it out; the streamed movie was deleted):
-//   * the movie's output is CUT TO THE MAP'S SHAPE (Josh's screenshot: the frame's one visible edge ran exactly from
+//   * the movie's output is CUT TO THE MAP'S SHAPE (in a screenshot, the frame's one visible edge ran exactly from
 //     the map's top to its bottom), so it can only ever draw a rim INSIDE the map's edge, never round it;
 //   * its 142 x 142 stage is NOT the visible map (the frame came out oversized and off to one side): the game
 //     stretches it over another box, which would need measuring in game first;

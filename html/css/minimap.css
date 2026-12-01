@@ -111,7 +111,7 @@
     50%  { opacity: 0.15; }
 }
 
-/* The player's arrow, over everything. No glow (Josh, 29 Oct; the pause map's keeps its own). */
+/* The player's arrow, over everything. No glow (the pause map's keeps its own). */
 .mm-player {
     position: absolute;
     left: calc(-11px * var(--mm-s));

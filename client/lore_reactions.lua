@@ -37,7 +37,7 @@ local function look(netId, kinds, npc, me, now)
     local veh = GetVehiclePedIsIn(me, false)
     local driving = veh ~= 0 and GetPedInVehicleSeat(veh, -1) == me
     -- Bumped into: this player walks or runs into it (on foot, moving, touching) AND it goes over (ragdolls) within
-    -- KNOCKED_MS. A brush that leaves it standing says nothing (Josh, 27 Oct).
+    -- KNOCKED_MS. A brush that leaves it standing says nothing.
     if kinds.bumped then
         if veh == 0 and d < 2.0 and GetEntitySpeed(me) > 0.8 and IsEntityTouchingEntity(me, npc) then touched[netId] = now end
         local t = touched[netId]

@@ -12,7 +12,7 @@
 --
 -- A choice: { id, kind = 'last'|'preset'|'property', label, x, y, z, heading }. `id` is 'last',
 -- 'preset:<id>', 'property:<propertyId>' or 'res:<resource>:<id>' (RegisterSpawnPoint, below: drawn as a preset).
--- Only a name: the picker shows the name and its kind's icon (Josh).
+-- Only a name: the picker shows the name and its kind's icon.
 
 SpawnChoices = {}
 

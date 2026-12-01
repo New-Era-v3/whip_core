@@ -9,7 +9,7 @@ import { createRing } from './pad-ring.js';
 //
 // Every slot is a place in the world with its own camera, weather and pose, and this file draws
 // what sits over it: the characters' NAMES along the bottom left, the chosen one white, the others
-// dimmed (no stroke or dot under it: Josh, 1 Nov). Below
+// dimmed (no stroke or dot under it). Below
 // them, when that character was last played and what you can do.
 //
 // Clicking a name asks Lua to go there; Lua puts the screen behind a curtain, builds the shot, and
@@ -523,7 +523,7 @@ NuiRouter.registerKeyScope({
 
     // The hint strip, on a controller (controller.js): what onNav above does right now. On the
     // empty place A is New only while there is room for one more (primaryAction). In Whiplash's look (css/ui.css
-    // #pad-hints.pad-hints-bare), under the names (Josh, 1 Nov).
+    // #pad-hints.pad-hints-bare), under the names.
     padHintsLook: 'bare',
     padHints: () => {
         if (formOpen()) {

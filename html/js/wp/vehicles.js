@@ -1,7 +1,7 @@
 // ========================================
 // /whip SECTION — Vehicles
 //
-// The list of the fleet, and one pane for the car picked (Josh, 12 Nov): its Info, always open (whose it is with
+// The list of the fleet, and one pane for the car picked: its Info, always open (whose it is with
 // their picture first, then what it is and where), and under it its verbs as cards (WP.verb), in four sets: WHIP
 // Actions (its trunk and glovebox, garages, teleports, bringing it, its owner, keys), World Actions (eject, seat
 // players, lock, a stat, freeze, the ignition's key), Fun Actions (explode, tyres, doors, fling, engine) and
@@ -194,7 +194,7 @@ const storageLine = (v, kind) => {
     return s ? weightLine(s.used || 0, s.maxWeight || 0) + '  ·  ' + s.slots + ' slots' : 'What is in it';
 };
 
-/* Every verb, in Josh's four sets. A verb: its glyph, its name (or a function of the car), what it says it does,
+/* Every verb, in the four sets. A verb: its glyph, its name (or a function of the car), what it says it does,
    `off(v)` a reason it cannot be used on this car now (its card dimmed, the reason its line), and what it does:
    `run` an action the server does at once (vmAction), `form` one that needs something picked first (a garage, a
    player, a stat), or `go` its own call. */
@@ -775,7 +775,7 @@ WhipPanel.registerSection({
         // garage wizard's is (the shell's '/' takes the first search). ----
         els.wizView = WP.el('div', 'wp-section-solo wp-section-wide');
         els.wizView.style.display = 'none';
-        // The title and the steps on one row (Josh, 1 Nov): the steps on the right, so the title growing a car's
+        // The title and the steps on one row: the steps on the right, so the title growing a car's
         // name does not move them.
         const head = WP.el('div', 'wp-actions-row wp-head-row wp-head-steps');
         els.wizTitle = WP.el('div', 'wp-pane-title', 'New vehicle');

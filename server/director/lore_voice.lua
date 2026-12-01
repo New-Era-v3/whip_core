@@ -282,7 +282,7 @@ end
 
 -- A line's BONUS RANGE (its card's slider, 0 to MAX_BONUS m): the voice carries that much further for the line and
 -- is at full volume that much further out too (whip_voice SetWorldVoiceRange), and its subtitle is seen as far
--- (Bubbles.show `far`). Back to the usual when the line ends. Josh, 2 Nov: a line said from a car he could not catch.
+-- (Bubbles.show `far`). Back to the usual when the line ends. (Without it, a line said from a car went unheard.)
 local MAX_BONUS = 250
 local WIDEN_MS = 1000   -- a line whose voice just widened waits this long: those now in reach are connected first
 
@@ -352,7 +352,7 @@ local function pick(loreKey, voice, line)
 end
 
 -- ============================================
--- One line at a time (Josh, 27 Oct)
+-- One line at a time
 -- ============================================
 --
 -- A line asked for while the character is still saying one is, by its setting (Lore characters > Audio > If

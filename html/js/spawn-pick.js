@@ -22,7 +22,7 @@ import { PauseMap, whenMap3D, holdMap3D, letGoMap3D } from './pause-map.js';
 
 const OWNER = 'spawnsel';
 
-// The opening, from Play to the pin standing on the place, in 1.5 s all told (Josh, 31 Oct): the picker's own timings
+// The opening, from Play to the pin standing on the place, in 1.5 s all told: the picker's own timings
 // (look up 1500 + settle 1600 + pin drop 620 = 3720 ms) at 2.48 times the speed: 605 + 645 + 250. The look up is Lua's
 // (CharSelect.PAN, which the map's edge and slide follow); these are the rest of it.
 const OPENING_SPEED = 2.48;

@@ -23,7 +23,7 @@
 -- player exactly where they stand, facing the way they face. A scene made with a vehicle in it
 -- (`vehicleClip`) is lined up with the real one instead: the vehicle's clip starts where it stands, the
 -- player is put where the scene has them. The vehicle itself stays out of the scene (in one it is moved
--- by its clip with no physics, and its wheels hang at full travel: Josh, 29 Oct); a door opens when the
+-- by its clip with no physics, and its wheels hang at full travel); a door opens when the
 -- player's hand reaches its handle instead (see "Doors"). `getsIn`: it ends with them in the seat, and the
 -- doors they opened shut. The camera move plays from
 -- the same origin, so it frames them.
@@ -37,7 +37,7 @@
 -- WITH ITS PROP: what the story put in the character's hand (a cigar, a phone, a bottle), from the scene's
 -- line or the game's own table (client/arrival_list.lua). See "The scene's prop" below.
 --
--- ROOM (Josh, 1 Nov: arriving puts you where you were, or very near). A scene plays only where it fits: its walk,
+-- ROOM (arriving puts you where you were, or very near). A scene plays only where it fits: its walk,
 -- body-wide, tested before it plays (roomFor; one lined up with a car too, the car itself not counting as a wall),
 -- and a scene that walks into something anyway as it plays is stopped and they are put back where they were (the
 -- safety net in Arrival.play). None fitting, the picture just comes back where they were put. Inside a building
@@ -45,7 +45,7 @@
 -- away (CleanScreen), the controls are held and nothing can hurt them. It always ends: a scene that
 -- never reports its end is let go after its own length and a margin.
 --
--- FEET ON THE FLOOR (Josh, 1 Nov: "my character's feet are sometimes through the floor"). The scene's origin is
+-- FEET ON THE FLOOR (a character's feet were sometimes through the floor). The scene's origin is
 -- worked out from where they stand, or from the car it is lined up with, and neither says where the floor is: a car
 -- that sits lower than the story's, or a spawn a little low, put the feet under it. Before a standing scene plays it
 -- is posed on its first frame for a moment, behind the black (feetOnFloor), the feet are measured against the floor
@@ -156,7 +156,7 @@ local function hitWords(entity)
     return ('%s (model %d)'):format(kind, GetEntityModel(entity))
 end
 
---- Is there room here for the scene (from `from` to `to`)? Josh's rule (1 Nov): an arrival scene plays only where it
+--- Is there room here for the scene (from `from` to `to`)? The rule: an arrival scene plays only where it
 --- fits; one that walks a few steps needs those steps clear, one that is a mere step needs only that.
 --- The body, not a line (bodyBlocked), between points PATH_STEPS along the clip, the floor under each one within
 --- FLOOR_MAX of the floor where it starts (no slope or step the flat clip would sink into, no ledge, no climbing a wall). `ignore`: the car a scene is lined up with (they sit on its
@@ -184,7 +184,7 @@ end
 
 --- Inside a building: a game interior, a property they stand in, or a roof within ROOF_M overhead (a
 --- property's shell is a roof like any other). Only the scenes marked `indoors` play there: little
---- walking, a camera move that fits a room (Josh's list).
+--- walking, a camera move that fits a room.
 local function indoors(ped)
     if GetInteriorFromEntity(ped) ~= 0 then return true end
     if GetCurrentProperty and GetCurrentProperty() then return true end
@@ -521,7 +521,7 @@ local function holdScene(run, on)
     run.held = on
     if run.localScene then SetSynchronizedSceneRate(run.localScene, on and 0.0 or 1.0) end
     -- A seated clip's speed stays where pinHeld left it: back to normal, or the camera plays on and they never move
-    -- (Josh, 31 Oct: every arrival in a car).
+    -- (every arrival in a car).
     if not on and run.veh then
         local s = run.def
         SetEntityAnimSpeed(PlayerPedId(), s.dict, s.clip, 1.0)
@@ -542,7 +542,7 @@ end
 
 -- ---- Logging out in the middle of one ----
 --
--- (Josh, 1 Nov: logged out while a scene with a prop played, and still had the prop in their hand when they came
+-- (A player logged out while a scene with a prop played, and still had the prop in their hand when they came
 -- back.) The scene went on into the character screen, and its prop was only deleted at the scene's own end, up to
 -- half a minute later. Now a logout moves outGen on, and a scene from before it stops at its next frame (gone): the
 -- networked scene stopped, the prop deleted, the camera and the holds let go, and none of its ending (the camera's
@@ -647,7 +647,7 @@ function Arrival.play(run, uncoverMs, opts)
         end
         -- Feet on the floor: the origin moved up or down to match, before anyone sees the scene. Not for one that
         -- starts with them in the car they woke in (the get-in one): its first frame has them half inside it, the floor
-        -- under their feet is the car's, and it was lifted through the roof (Josh, 1 Nov). It is placed by the car.
+        -- under their feet is the car's, and it was lifted through the roof. It is placed by the car.
         if not run.fromSeat then feetOnFloor(run, ped, rest) end
         if gone(run) then return end
         o = run.origin
@@ -674,7 +674,7 @@ function Arrival.play(run, uncoverMs, opts)
         -- start a moment early, which nobody can tell.
         if hold then holdScene(run, true) end
         -- Tied to the scene's own clock where it can be, so the two cannot drift apart. A scene started
-        -- part way keeps its camera move from the beginning: Josh likes the car-door one that way (the
+        -- part way keeps its camera move from the beginning: the car-door one looks best that way (the
         -- camera comes down as the door opens).
         if cam then
             if run.localScene then
@@ -716,12 +716,12 @@ function Arrival.play(run, uncoverMs, opts)
 
     -- To its last frame (or `to`, where a line ends it early), with the scene's camera on it the whole way.
     --
-    -- THE SAFETY NET (Josh's option 1, 1 Nov): the room was tested before it was picked (roomFor), but a scene plays
+    -- THE SAFETY NET: the room was tested before it was picked (roomFor), but a scene plays
     -- with no physics, so should the body still go through something (a car parked since, a door shut since), it is
     -- caught frame by frame (bodyBlocked, from the last frame's spot to this one) and the scene stops there. They
     -- are put back where they were (backTo), not left wherever it stopped. Not for a clip played in a seat (no walk),
     -- and not for a scene that gets them into the car (getsIn): its body ends up inside the car, and it was stopped
-    -- early as walking into a wall (Josh, 1 Nov). Its way to the car is still tested before it is picked (roomFor).
+    -- early as walking into a wall. Its way to the car is still tested before it is picked (roomFor).
     local endAt = run.to or HAND_BACK_AT
     local stopBy = GetGameTimer() + lengthMs * (endAt - from) + END_MARGIN_MS
     local last = not run.veh and not s.getsIn and GetEntityCoords(ped) or nil
@@ -829,7 +829,7 @@ end
 
 -- ---- From the spawn picker's map ----
 --
--- A character picked on the map (client/charselect.lua's spawn picker) arrives with no black at all (Josh, 31 Oct):
+-- A character picked on the map (client/charselect.lua's spawn picker) arrives with no black at all:
 --   1. the map waits straight over the place, with the loading logo, while the scene is chosen behind it;
 --   2. the scene starts and is HELD on its first frame, its camera on screen, and the map is sent that camera
 --      (CharSelect.MapReady);

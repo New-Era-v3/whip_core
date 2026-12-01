@@ -104,7 +104,7 @@ reaches the top and stops as soon as the revs drop under 95% of it (`atTop`, `BO
 hold and 0.25 s release. Before, the needle waited out the hold at the top and bounced on its way down.
 23 Oct 2026, data: mule3, mule4 and mule5 wear the Mule's `generic_truck_dial_detail` (added to skins3d.js `SKIN_OF`
 and data/dash_skins.lua; they were missing, so they got the default dial). 1 Nov 2026, data: coquette6 wears the
-Banshee's `banshee_detail` (Josh; added to both the same way).
+Banshee's `banshee_detail` (added to both the same way).
 
 ## Rev ranges (`rpm_by_model.lua`)
 

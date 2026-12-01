@@ -2450,7 +2450,7 @@ local function purchaseInner(source, paymentMethod, accountId, expectedTotal)
     end
 
     -- ONE WRITE: the payment (held on this action, above), the buyer's pockets, the shelf and the business's takings
-    -- land together or not at all (audit 20, SHOP-1; Josh, 12 Oct: "the transaction itself is never lost"). The
+    -- land together or not at all (audit 20, SHOP-1: the transaction itself is never lost). The
     -- takings' deposit carries the rest (bank.lua bankWrite → Stores.commitWithAction); with no takings to pay in,
     -- saveAll does (a held payment rides any write of the units it pays for).
     local stockStore = def.mode == 'stocked' and def.containerId and Stores.container(def.containerId) or nil

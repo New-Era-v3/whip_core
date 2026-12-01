@@ -332,7 +332,7 @@ PropPrompts.define({
             -- cancel key, because leaving is the cancel.
             onBlur = function() goRoot(rec.id) end,
 
-            -- The hand towards the screen after each press and each amount entered (Josh, 2 Nov: the engine does it,
+            -- The hand towards the screen after each press and each amount entered (the engine does it,
             -- client/interact.lua; only how it looks).
             press = true,
         }

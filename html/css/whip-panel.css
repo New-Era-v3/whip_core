@@ -1760,7 +1760,7 @@ button.pmg-car:hover .pmg-car-go { color: var(--ui-text); transform: translateX(
 .pmg-car-fact svg { flex: 0 0 auto; width: 14px; height: 14px; color: var(--ui-text-label); }
 .pmg-car-fact-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ---- Vehicle Adjustments (wp/vehicleModels.js), Josh's mock ----
+/* ---- Vehicle Adjustments (wp/vehicleModels.js) ----
    The left half: a category a row (the list's two lines, a caret before them, its count after), open to its
    vehicles as picture tiles (.wp-tiles, the wizard's vehicleTile) three across. The right half: the picked one's
    picture large (a category's: three of its vehicles), its name, then each storage with its on / off and two

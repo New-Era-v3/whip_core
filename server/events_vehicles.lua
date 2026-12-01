@@ -495,7 +495,7 @@ end
 --- character's position moves to the car, so arriving there counts as being placed
 --- (WhipPlayer:getCoords). nil: on foot, as before. Asked after the player is back in bucket 0.
 ---
---- A LOCKED CAR IS NOT GOT INTO (Josh, 30 Oct): one locked as they left it, or since (its owner came back
+--- A LOCKED CAR IS NOT GOT INTO: one locked as they left it, or since (its owner came back
 --- and locked it), is { netId, outside = true }: they wake on foot beside it (a side the client's ray from
 --- the cabin reaches, never through a wall), as by a car of their own, never in a seat. A wake-up must not be a way into a locked car (and out of it, unlocking it).
 ---@param player table
@@ -723,7 +723,7 @@ end
 
 --- Somebody got out: a locked car unlocks (GTA lets you open a locked car's door from inside), unless the server
 --- turned that off (Config.UnlockOnExit = false: the car stays locked, as a car that locks itself). Leaving the game in
---- it (`left`: a logout, a drop) is not getting out: the car stays as they locked it (Josh, 1 Nov: logging out in a
+--- it (`left`: a logout, a drop) is not getting out: the car stays as they locked it (logging out in a
 --- locked car left it open for anyone).
 ---@param vehicleId number
 ---@param src number
@@ -737,7 +737,7 @@ end
 --- LEAVING THE GAME IN THE DRIVER'S SEAT OF A LOCKED CAR (a logout, a quit, a crash): the key in its ignition comes
 --- out with them, to the strip or the pockets, so they can open it again when they come back. With no room for it,
 --- the key stays and the car unlocks instead: never locked with its only key inside (audit 20, VEH-1: the car stays
---- locked when you leave the game in it, Josh 1 Nov, and the key stayed in it, so its owner came back locked out).
+--- locked when you leave the game in it, and the key stayed in it, so its owner came back locked out).
 --- From WhipPlayer:save's teardown (Vehicles.noteLastSeat), before the pockets are written, so the key is in that save.
 ---@param player table
 function Vehicles.keyOutAsTheyLeave(player)
@@ -821,7 +821,7 @@ AddEventHandler('playerDropped', function()
 end)
 
 --- A street car taken with its engine running comes with its key in the ignition. Asked again once the server sees the
---- driver in the seat (seatSettles): the first read can be a sync behind the report (Josh tests at ~217 ms), and then
+--- driver in the seat (seatSettles): the first read can be a sync behind the report (seen at ~217 ms ping), and then
 --- the car never got a key, every later entry going by the known-car branch (audit 20, VEH-3). Once per car (keyMinted,
 --- Vehicles.registerSessionVehicle's existing-plate branch makes it), and only for the report that made the record: a
 --- known car's later entries do not ask, or a hotwired car left running would hand out its key. Tells the driver the
@@ -1679,7 +1679,7 @@ end)
 
 --- A player's game says which vehicle models it has: sent as whip_core comes up in it, at the character screen
 --- (client/vehicles.lua), so it needs no character and is taken from a dead one: it is a fact about the game,
---- not an action (Josh, 1 Nov: a character loading dead had it refused, and the server knew no cars that session).
+--- not an action (a character loading dead had it refused, and the server knew no cars that session).
 --- Checked name by name (letters, digits, _ and - only) and capped.
 -- Once per account a server run (its license; reconnecting does not report again), so a client cannot keep feeding
 -- the list (which has its own ceiling). The list is saved for MODELS_FORGET_DAYS, so a report that would add more than

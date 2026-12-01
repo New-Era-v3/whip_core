@@ -1195,7 +1195,7 @@ export function makeSettingsSection(def) {
 
         const head = WP.el('div', 'cfg-row-head');
         head.appendChild(WP.el('span', 'cfg-row-label', s.label || s.path));
-        // (No dot for a setting changed from its default: Josh, 11 Nov, off. The group's list says how many are,
+        // (No dot for a setting changed from its default. The group's list says how many are,
         // and the row has its Reset.)
         const isChanged = !same(current(s), defaultOf(s));
         if (!compact) head.appendChild(WP.el('span', 'cfg-row-path', s.path));

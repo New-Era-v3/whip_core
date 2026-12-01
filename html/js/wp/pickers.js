@@ -267,7 +267,7 @@ export function propPortrait(model, hasImage, glyph) {
  *       onPick(model),
  *   });
  *
- * The vehicle picker's way with props (Josh: the same layout as the new-vehicle wizard's): a search across everything,
+ * The vehicle picker's way with props (the same layout as the new-vehicle wizard's): a search across everything,
  * the pictures filling the row, and beside them the one picked large with small chips per category under it. A model
  * the catalog does not list can still be typed, in the model's box.
  */
@@ -303,7 +303,7 @@ export function propPicker(opts) {
     const typedBox = iconInput({ icon: 'model', placeholder: 'Input model name…', value: byModel[value] ? '' : value });
     const typed = typedBox.querySelector('input');
     if (opts.lead) {
-        // Three boxes on one row, alike (Josh): the caller's (a name), the search, a model typed. The long search
+        // Three boxes on one row, alike: the caller's (a name), the search, a model typed. The long search
         // alone wasted most of it.
         const top = WP.el('div', 'wp-pick-top');
         top.appendChild(opts.lead);
@@ -498,7 +498,7 @@ export function vehiclePicker(opts) {
     root.appendChild(main);
     root.appendChild(side);
 
-    // The class chips: small, wrapping, under the Model box (Josh, 1 Nov: across the top they ran off the screen).
+    // The class chips: small, wrapping, under the Model box (across the top they ran off the screen).
     const tabs = WP.tabs({ id: opts.id + '-chips', inline: true, active: state.chip, tabs: chips,
         onChange: (k) => { state.chip = k; draw(); } });
     tabs.root.classList.add('wp-tabs-small');

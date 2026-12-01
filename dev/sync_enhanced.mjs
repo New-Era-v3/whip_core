@@ -55,8 +55,8 @@ function walk(dir, base = dir, out = []) {
 
 /** Is the Enhanced server up? Three signs, any one is enough: its port listening (CFG.port, 30130), a `cfx-server`
  *  process (Enhanced's name; Legacy's is FXServer), or a process running from its folder. The path alone is not
- *  enough: Josh starts the server elevated, and Windows hides an elevated process's path from a shell that is not
- *  (21 Oct 2026). Answers { up, why }, or { up: null } when a sign could not be read (then nothing is done). */
+ *  enough: the server may be started elevated, and Windows hides an elevated process's path from a shell that is not.
+ *  Answers { up, why }, or { up: null } when a sign could not be read (then nothing is done). */
 function serverRunning() {
     const folder = CFG.serverFolder.replace(/'/g, "''");
     const port = Number(CFG.port) || 30130;
@@ -106,8 +106,8 @@ try {
 
 const plan = [];
 for (const res of CFG.resources) {
-    // PAUSED ON THE SERVER: Josh switches a resource off by renaming its folder <name>NO (whip_assets, whose
-    // start stalls his tests, 21 Oct 2026). Then it is his: neither it nor a <name> beside it is touched.
+    // PAUSED ON THE SERVER: an owner switches a resource off by renaming its folder <name>NO (whip_assets, whose
+    // start can stall a test). Then it is the owner's: neither it nor a <name> beside it is touched.
     if (fs.existsSync(path.join(target, res + 'NO'))) { plan.push({ res, paused: true }); continue; }
     const files = lines(git(['ls-tree', '-r', '--name-only', 'HEAD', '--', res]));
     if (!files.length) { plan.push({ res, missing: true }); continue; }

@@ -276,7 +276,7 @@ function Skill.run(source, difficulty, opts, owner)
         if entry.source == source and not entry.done then return false, 'busy' end
     end
 
-    -- WHAT THE GAME NEEDS TO START (Josh, 31 Oct 2026: the phone's games need a phone): someone without it
+    -- WHAT THE GAME NEEDS TO START (the phone's games need a phone): someone without it
     -- is told, and nothing starts. Not a fail: pressing the button again with a phone works.
     if game then
         local may, words = mayStart(game, source)

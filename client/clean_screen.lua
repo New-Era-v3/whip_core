@@ -60,7 +60,7 @@ function CleanScreen.release(id)
     refresh()
 end
 
--- ---- For other resources (whip_scenes' cutscenes, Josh 22 Oct 2026) ----
+-- ---- For other resources (whip_scenes' cutscenes) ----
 --
 --     exports.whip_core:HoldCleanScreen('take')      -- everything above goes; true
 --     exports.whip_core:ReleaseCleanScreen('take')   -- back, once nothing else holds it

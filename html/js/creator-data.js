@@ -75,7 +75,7 @@ export const GLYPHS = {
 // `neg`/`pos` label the pad's left/bottom and right/top. Where GTA's own +1
 // runs the other way to them, the pad and its sliders show the value negated
 // (featureSign); where it runs the labels' own way, the feature is listed in
-// FEATURE_SAME_WAY by its index. Each was checked in game (Josh) by dragging
+// FEATURE_SAME_WAY by its index. Each was checked in game by dragging
 // it to both ends. Saved values are the game's, untouched.
 //   negated (GTA's +1 is the label's neg end):  1 nose height, 2 nose length,
 //     3 nose bridge, 5 nose twist, 6 brow height, 8 cheekbone height, 15 chin height

@@ -1500,7 +1500,7 @@ function Containers.openFor(source, player, containerId, opts)
     -- Distance check. Skippable because a script-driven open is not always the player walking
     -- up to a prop, and because the caller has already decided the open is legitimate.
     -- IsPlayerNear, which also refuses a missing ped and a player still in the character creator.
-    -- COUNTED FROM ITS EDGE (Josh: a large crate whose prompt he stood at said "Too far away"): its prompt
+    -- COUNTED FROM ITS EDGE (a large crate said "Too far away" to a player standing at its prompt): its prompt
     -- stands on its side, so a big prop's reach (half its footprint) goes on top. Whoever can reach the
     -- prompt can open it.
     local reach = Containers.reachOf(def.reach) or 0.0

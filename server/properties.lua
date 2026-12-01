@@ -2022,7 +2022,8 @@ SecureCallback('whip_core:property:payOptions', {
     -- `false, why`, whip's refusal
     if not price then return false, why or 'Not for sale' end
     if not atSign(source, rec) then return false, 'Stand at the sign to buy it' end
-    local cash = player.inventory and Inventory.getItemCountAcrossContainers(player.inventory, 'cash') or 0
+    -- What a cash payment can take: loose notes, then the cash in the wallets they carry (Money.charge)
+    local cash = player.inventory and Money.spendableCash(source, player) or 0
     local accounts = {}
     for _, a in ipairs(Bank.GetCharacterAccounts(player.charId) or {}) do
         if not DbBool(a.frozen) and Bank.CanUse(player.charId, a.accountId, 'withdraw') then

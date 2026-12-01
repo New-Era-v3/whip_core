@@ -124,7 +124,7 @@ end
 -- SWITCHING AN EXTRA REPAIRS THE CAR (SET_VEHICLE_EXTRA): its body, its engine, its doors and tyres, its fuel and
 -- dirt with them. The game's switch to stop it (SetVehicleAutoRepairDisabled) is said to stop extras changing at all.
 -- So an extra is only switched when it is not already as asked, and the car's wear is read first and put back after:
--- a light bar is never a free repair (Josh, 1 Nov: the Extras shelf in Whiplash). The dents themselves (deformation)
+-- a light bar is never a free repair (the Extras shelf in Whiplash). The dents themselves (deformation)
 -- cannot be put back; whip keeps health, doors and tyres, not dents.
 
 local EXTRA_LAST = 14                              -- extras 1-14: what whip saves (GetVehicleProperties)

@@ -104,7 +104,7 @@ RegisterNetEvent('whip_core:client:playerLoaded', function(data)
 
         -- 0. Nothing of whip's on screen until the character has arrived: the HUD and the minimap come
         --    up as the load starts (the stats, the HUD's defs), over the black, and showed there until the
-        --    arrival scene put them away (Josh). CleanScreen holds them from here to the end of the
+        --    arrival scene put them away. CleanScreen holds them from here to the end of the
         --    arrival (step 7); the curtain and its loading logo are not hidden by it (css/ui.css).
         CleanScreen.hold('load')
 

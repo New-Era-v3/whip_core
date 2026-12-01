@@ -927,7 +927,7 @@ SecureEvent('whip_core:server:pmAddNote', {
     pushUserDetail(source, userId)   -- the pane with the note on it
 end)
 
--- Rename a character (Josh, 1 Nov): the name only. The charId and everything kept by it stay (Character.rename).
+-- Rename a character: the name only. The charId and everything kept by it stay (Character.rename).
 -- The account is read from the character, not taken from the page; a note on it says who renamed whom.
 SecureEvent('whip_core:server:pmRenameChar', {
     rateLimit = 1000,

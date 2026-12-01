@@ -2,7 +2,7 @@
 -- Copy Outfit for Menyoo — your clothes, face and tattoos as one line on the clipboard
 -- ============================================
 --
--- For story mode (Josh, 22 Oct 2026): pasted to the session that turns it into a Menyoo outfit
+-- For story mode: pasted to the session that turns it into a Menyoo outfit
 -- (menyooStuff\Outfit\*.xml). This only dumps what is on the character; the converting is done there.
 -- One line of JSON, no newlines (it is pasted into a terminal), tagged "whipOutfit".
 --

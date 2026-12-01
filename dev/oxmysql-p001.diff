@@ -7,7 +7,7 @@ When oxmysql cannot get a connection (the database is down or restarting) the er
 `await using connection = await getConnection()` escapes its query, execute, transaction and
 startTransaction functions as a rejected promise nobody awaits, so the caller is never answered: a
 Lua MySQL.*.await waits for ever and Node prints an unhandled rejection. Every other failure there
-answers through logError; this one was missed. Seen in Josh's outage test on 2 Oct 2026; upstream
+answers through logError; this one was missed. Seen in an outage test; upstream
 master (src/database/rawQuery.ts, connection.ts) had the same code that day.
 
 The patch answers that case as an error, the way oxmysql already answers a bad query. Safe: the

@@ -1207,7 +1207,7 @@ end)
 AddEventHandler('playerDropped', function() npcDebug[source] = nil end)
 
 --- Back to step `seq` (where the run reached `node`), on from its `pin`. What cards after it made goes from the world
---- (Josh: the run can make it again); variables, what was handed out and the player stay. { ok, removed }.
+--- (the run can make it again); variables, what was handed out and the player stay. { ok, removed }.
 cb('testRewind', { { 'seq', 'int', 1, 1000000000, 1 }, { 'node', 'key', 64 }, { 'pin', 'string', 32, '' } },
 function(source, _, seq, node, pin)
     local t = tests[source]

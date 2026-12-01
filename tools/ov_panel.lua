@@ -128,7 +128,7 @@ local OPTIONS = {
     { key = 'veh.delete', group = 'garage', how = 'page', page = 'confirm', danger = true, when = savedCar,
       label = 'Delete from whip database', hint = 'Gone for good: the car, its record, its trunk and glovebox.' },
     -- (`adminWhen`: a full admin's only on this thing, as ADMIN_ONLY. Fix on a saved car writes its record; drive and
-    -- ride on a locked one pass its lock: Josh, 1 Nov.)
+    -- ride on a locked one pass its lock.)
     { key = 'veh.fix', group = 'condition', how = 'act', when = savedCar, label = 'Fix', adminWhen = anything,
       hint = 'Engine, body and dirt as new, and its saved damage cleared.' },
     { key = 'veh.stat', group = 'condition', how = 'page', page = 'vstats', when = savedCar, label = 'Set stat',
@@ -682,7 +682,7 @@ end
 --- Into a seat of the car: the driver's (-1), or the first free passenger seat.
 local function takeSeat(veh, driver, admin)
     local ped = PlayerPedId()
-    -- Past a player's car's lock is a full admin's (Josh, 1 Nov): getting out of it unlocks it. Read again now.
+    -- Past a player's car's lock is a full admin's: getting out of it unlocks it. Read again now.
     if not admin and Vehicles.isLocked(veh) then return false, 'It is locked: only an admin can get in past its lock' end
     local seat
     if driver then

@@ -42,7 +42,7 @@
 --   timed    lasts `sec` seconds
 --   until    waits for the owner to say it is done (it got there), giving up after `giveUp` seconds
 --   either   the designer picks: `next` = 'done' (as until) or 'time' (as timed)
--- A TIME OF 0 IS NO END (Josh, 14 Nov 2026: a Shoot At shot for 3 seconds and stopped, its 3 greyed in the box as if
+-- A TIME OF 0 IS NO END (a Shoot At shot for 3 seconds and stopped, its 3 greyed in the box as if
 -- nothing were set). It goes on shooting, aiming, wandering until its list is stopped or the run ends. A NEW step that
 -- can go on like that is added at 0 (`startSec`); a designer who wants it on a timer sets one. A step with no time saved
 -- plays its type's `sec` (and `giveUp`), as it always did, so a scenario saved before plays as it was built. One that

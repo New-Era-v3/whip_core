@@ -247,7 +247,7 @@ function ItemOptions.cleanOptions(list, where)
     return out
 end
 
---- GROUND OPTIONS (Josh, 1 Nov): what the 3D prompt on a pile of this item offers after Pick up. Each names one of the
+--- GROUND OPTIONS: what the 3D prompt on a pile of this item offers after Pick up. Each names one of the
 --- item's own options (a contextOptions action, or its defaultAction): choosing it picks the item up exactly as Pick
 --- up does and, only once it is in the pockets, runs that option on the slot it landed in, as the inventory would.
 ---

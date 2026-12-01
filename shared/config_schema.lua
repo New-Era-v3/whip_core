@@ -106,7 +106,7 @@ local EXPERIMENTAL_WARNING = {
     title = 'An unfinished prototype',
     text = 'This feature is in an unfinished prototype state. It is extremely broken and unusable, and is here only '
         .. 'so upcoming features can be looked at while they are being built. It is recommended to leave it off. '
-        -- Josh, 9 Nov: "Turn it on" read as done, and the switch was never saved
+        -- Without this line, "Turn it on" read as done, and the switch was never saved
         .. 'It is a change like any other here: press Apply to save it.',
     confirm = 'Turn it on',
 }

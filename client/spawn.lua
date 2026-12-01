@@ -229,7 +229,7 @@ local function CompleteJoinSpawn()
     -- Black under the loading screen first, and only then the loading screen away. DoScreenFadeOut(0)
     -- is not black in the frame it is called, so fading in the same frame the loading screen went (as
     -- this did, in the playerSpawned handler) put one frame of the spawn point on screen: the flash
-    -- Josh saw on joining. Waits for the fade to report black, and one frame more for it to be drawn;
+    -- seen on joining. Waits for the fade to report black, and one frame more for it to be drawn;
     -- bounded, so a fade that never reports still finishes the join.
     DoScreenFadeOut(0)
     local frames = 0

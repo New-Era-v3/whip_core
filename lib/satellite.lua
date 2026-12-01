@@ -1890,7 +1890,7 @@ end
 -- target: { kind, entity, netId, whip, vehicleId, serverId, model, name, coords = { x, y, z, heading } }. The id is
 -- '<your namespace>.<name>'; tint is blue, teal, green, amber, red, violet or slate. Called again, it changes the
 -- option; it goes by itself when your resource stops. Shown to someone with dev tools on, and to a Dungeon Master in
--- Dungeon Mode (director.live: Josh, 1 Nov), so anything your select does on the server checks for itself (HasDevTools,
+-- Dungeon Mode (director.live), so anything your select does on the server checks for itself (HasDevTools,
 -- or the permission it needs).
 if not IsDuplicityVersion() then
     local _options, _optionSenders = {}, {}

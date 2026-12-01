@@ -5,7 +5,7 @@
 -- A satellite whose manifest says `dependency 'whip_core'` is stopped by FiveM when whip_core stops, and nothing
 -- started it again: a `restart whip_core` left every one of them stopped. Started straight back WITH whip_core (a tool
 -- restarting them all at once), they came up in the players' games before whip_core had, and whip_core was left
--- started but half working there: no exports, no HUD (Josh, 31 Oct; up first, it came up whole every time).
+-- started but half working there: no exports, no HUD (up first, it came up whole every time).
 --
 -- So whip_core brings them back itself, once it is up in every game:
 --   its stop    the satellites that stopped with it (FiveM stops them first, in the same moment) are written down
