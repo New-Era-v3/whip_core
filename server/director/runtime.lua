@@ -3,7 +3,8 @@
 --   * A pulse is "enter card X at input pin P", carrying the trigger (who started this branch). Each run has a queue.
 --   * An instant card (If, Set Variable) runs and names the output pins to follow; their pulses go to the front.
 --   * A latent card (Wait, Spawn, Dialog) opens an activation and registers waits: a timer, an event, or a call
---     (a thread running something that yields). The first wait to fire wins and ends the activation.
+--     (a thread running something that yields). The first wait to fire wins and ends the activation. A gather
+--     (Wait for All) waits for the card's own next pulse: it never fires.
 --   * An event card (Scenario Enabled, NPC Killed) has no inputs and listens for the whole run.
 -- One scheduler pass steps every run round-robin under hard limits (unbounded code on the server thread stops the server):
 --   chain    500 cards in a row without a real pause faults the run (a wait answering within 100 ms, or an event the
@@ -381,15 +382,16 @@ end
 local CTX = {}
 CTX.__index = CTX
 
-local function newWait(ctx, kind)
+--- `uncounted`: a wait that keeps no run going (CTX:gather), so a run left with only those still ends.
+local function newWait(ctx, kind, uncounted)
     local tok = ctx.token
     if not tok then error('only a waiting card can wait (mark the card type latent)', 3) end
     if tok.dead or ctx.run.status ~= 'running' then return nil end   -- it already went on
     nextWaitId = nextWaitId + 1
     local w = { id = nextWaitId, run = ctx.run, node = ctx.node.id, kind = kind, token = tok,
-                depth = ctx.depth, made = Ports.now(), counts = true }
+                depth = ctx.depth, made = Ports.now(), counts = not uncounted }
     tok.waits[#tok.waits + 1] = w
-    ctx.run.live = ctx.run.live + 1
+    if w.counts then ctx.run.live = ctx.run.live + 1 end
     return w
 end
 
@@ -638,6 +640,15 @@ function CTX:hold()
     if not w then return nil end
     holds[w.id] = w
     return w.id
+end
+
+--- Stay waiting for more pulses into the card itself (Wait for All, inputs still to come): waiting as far as the test
+--- window is concerned (its ring and time, and the tester may take an outcome), but it never answers by itself and keeps
+--- no run going (what feeds the card waits on its own). The next pulse starts the card again, as it does any waiting
+--- card; a pulse while it gathers is never dropped as busy.
+function CTX:gather()
+    local w = newWait(self, 'gather', true)
+    return w and w.id or nil
 end
 
 --- Answer a hold (CTX:hold): its card goes on from `pin`, `data` the trigger for what follows. False

@@ -322,6 +322,13 @@ K('glyph', { card = true,
         if type(v) ~= 'string' or #v > 32 or not v:match('^[%w_]*$') then return name(f) .. ' must be an icon\'s name' end
     end })
 
+-- A stage of the task lists of the things its card's `of` field names (STAGES: shared/director/steps.lua), by its name:
+-- '' is their first. The card's own check says when one of them has none of that name.
+K('taskStage', { card = true,
+    check = function(f, v)
+        if type(v) ~= 'string' or #v > 32 then return name(f) .. ' must be a stage\'s name' end
+    end })
+
 -- An /e name: typed, or picked from the emote menu.
 K('emote', { card = true, step = true,
     check = function(f, v)

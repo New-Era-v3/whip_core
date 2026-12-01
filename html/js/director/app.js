@@ -25,7 +25,7 @@ import { groupName, expandThings } from './refs.js';
 import { TABS, isTab, ICON, renderTab, writeField, writeSeg, writeValue, refreshMenuUnder, growRows,
          tasksOf, pointNumbers, taskPoints, sliderPct, sliderText, renderCards, takesOf, rollLoot, worldsOf,
          dhmsChoices, carModels, MAX_CAR_MODELS, problemsFor, outfitRandom, defaultLore, FREEMODE, lookOf, repeatShown,
-         MANY, multiThings, sharedOf, lootContainer, thingTabText } from './panels.js';
+         MANY, multiThings, sharedOf, lootContainer, thingTabText, isStage, taskCount, FIRST_STAGE } from './panels.js';
 import { initTutorial, tutorialOpened, tutorialKey, tutorialMenu, tutorialRunning } from './tutorial.js';
 import { initPad, padAnalog, padNav, padHints, padHide } from './pad.js';
 import { trySkillCheck, tryProgress } from './try.js';
@@ -63,6 +63,7 @@ const ed = {
     tasks: null,           // what a placed thing's Tasks can hold (readTasks): { groups, types, order, max }
     taskOpen: null,        // the task row open on a thing's page: '<worldId>~<step key>'
     taskPick: null,        // the thing whose + Task picker is up, over its page
+    taskPickStage: null,   // + Task inside a stage: the stage it goes at the end of (panels.js FIRST_STAGE, or its Stage's key)
     taskCopy: null,        // Copy existing, over a thing's page: { id, from } (from: the thing whose tasks are shown, or null)
     voicePick: null,       // a GTA Speech step's voice picker, over its thing's page: { id, k, query, group }
     cardPickFor: null,     // a Wait step picking its card: { id, k } (the next card clicked on the grid: ed.select)
@@ -2338,7 +2339,7 @@ async function onAct(act, el) {
             return;
         }
         // ---- a placed thing's tasks (panels.js tasksGroup) ----
-        case 'task-add': commitField(); ed.taskPick = el.dataset.id; ed.taskOpen = null; return drawColumn();
+        case 'task-add': commitField(); ed.taskPick = el.dataset.id; ed.taskPickStage = el.dataset.stage || null; ed.taskOpen = null; return drawColumn();
         case 'task-pick-back': commitField(); ed.taskPick = null; ed.taskCopy = null; return drawColumn();
         // Copy existing (panels.js taskCopier): another thing of its kind, its tasks looked at, then copied onto this one.
         case 'task-copy': commitField(); ed.taskCopy = { id: el.dataset.id, from: null }; ed.taskOpen = null; return drawColumn();
@@ -2354,7 +2355,7 @@ async function onAct(act, el) {
             window.dispatchEvent(new CustomEvent('director-builder-select', { detail: { ids } }));
             return;
         }
-        case 'multi-task-add': commitField(); ed.taskPick = MANY; ed.taskCopy = null; ed.taskOpen = null; return drawColumn();
+        case 'multi-task-add': commitField(); ed.taskPick = MANY; ed.taskPickStage = null; ed.taskCopy = null; ed.taskOpen = null; return drawColumn();
         case 'multi-task-copy': commitField(); ed.taskCopy = { id: MANY, from: null }; ed.taskPick = null; ed.taskOpen = null; return drawColumn();
         case 'multi-task-clear': return clearTasksOfMany();
         // A step sharing another's point: a point of its own from now on, where the shared one is.
@@ -2376,12 +2377,18 @@ async function onAct(act, el) {
         case 'task-pick': {
             const w = findWorld(ed.doc, el.dataset.id);
             const def = ed.tasks && ed.tasks.types.get(el.dataset.type);
-            if (ed.taskPick === MANY && ed.multi) return taskForAll(def);
+            if (def && !def.stage && ed.taskPick === MANY && ed.multi) return taskForAll(def);
             if (!w || !def) return;
             if (!w.def.tasks || typeof w.def.tasks !== 'object') w.def.tasks = { list: [] };
             if (!Array.isArray(w.def.tasks.list)) w.def.tasks.list = [];
             const k = stepKey(w.def.tasks.list, w);
-            w.def.tasks.list.push(newStep(k, def));
+            const step = newStep(k, def);
+            // (+ Stage: a name none of its stages has yet, "Stage 2" on: the tasks before any Stage are stage 1.)
+            if (def.stage) step.name = freeStageName(w.def.tasks.list);
+            // (+ Task inside a stage: at the end of that stage; a Stage, and the + Task under the list, at the end.)
+            const list = w.def.tasks.list;
+            list.splice(def.stage || ed.taskPick !== w.id ? list.length : stageEnd(list, ed.taskPickStage), 0, step);
+            ed.taskPickStage = null;
             ed.taskPick = null;
             ed.taskCopy = null;
             ed.taskOpen = w.id + '~' + k;
@@ -3106,6 +3113,28 @@ function newStep(k, def) {
     return s;
 }
 
+/** Where a task added to stage `k` goes: after that stage's last task (`k`: panels.js FIRST_STAGE, a Stage's key, or
+ *  null for the end of the list; a Stage since removed: the end). */
+function stageEnd(list, k) {
+    if (!k) return list.length;
+    let i = 0;
+    if (k !== FIRST_STAGE) {
+        i = list.findIndex((s) => s.k === k) + 1;
+        if (i === 0) return list.length;
+    }
+    while (i < list.length && !isStage(ed, list[i])) i++;
+    return i;
+}
+
+/** A new Stage's name: "Stage <its number>" (the first stage, before any Stage, is 1), on to one none is called. */
+function freeStageName(list) {
+    const stages = list.filter((s) => isStage(ed, s));
+    const taken = new Set(stages.map((s) => String(s.name || '').trim().toLowerCase()));
+    let n = stages.length + 2;
+    while (taken.has(`stage ${n}`)) n++;
+    return `Stage ${n}`;
+}
+
 /** Copy existing: `fromId`'s tasks become `id`'s, their points where `fromId`'s are, asked first when `id` has tasks of
  *  its own (they are replaced). Each step gets a key of its own, so none is taken for one of the old steps' points. */
 async function copyTasks(id, fromId) {
@@ -3205,7 +3234,7 @@ async function copyTasksToMany(fromId) {
 async function clearTasksOfMany() {
     const things = multiThings(ed).filter((w) => tasksOf(w).list.length);
     if (!things.length) return;
-    const n = things.reduce((sum, w) => sum + tasksOf(w).list.length, 0);
+    const n = things.reduce((sum, w) => sum + taskCount(ed, w), 0);
     const go = await ask(`Clear the tasks of ${things.length}?`, `${plural(n, 'task')} between them go.`, [
         { label: 'Clear them', value: true, tone: 'danger' }, { label: 'Cancel', value: null }]);
     if (!go) return;
@@ -4167,6 +4196,7 @@ export const builder = {
         if (!builder.configure(id)) return 'It is not one of the scenario\'s things yet';
         ed.thingTab = 'tasks';
         ed.taskPick = id;
+        ed.taskPickStage = null;
         ed.taskOpen = null;
         drawColumn();
         return null;

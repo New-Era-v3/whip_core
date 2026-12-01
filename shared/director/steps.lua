@@ -20,6 +20,7 @@
 --                   (server/task_seq.lua sends the next one with it as `ahead`; client/npcs.lua)
 --   leftByDrives    car state a recorded drive sets too: a drive on a car whose list sets it leaves it alone
 --   internal        played, never saved: the brain's own (an emote played as an animation, a route's look round)
+--   stage           never played: where a stage of the list starts (STAGES, below); not in the + Task picker
 --   length          its time is how long it lasts as one action (a prop's slide, a throw, the horn): 0 is at once,
 --                   never no end
 --   startSec        a NEW one of it is added with this time (the editor's + Task): 0, no end, for one that can go on
@@ -323,6 +324,18 @@ T('fade', { label = 'Fade', group = 'body', kinds = PROP, timing = 'timed', sec 
     fields = { { key = 'pct', kind = 'number', label = 'Seen', hint = '% (0: gone)', min = 0, max = 100, default = 0 } } })
 T('look', { label = 'Change Look', group = 'body', kinds = PROP, timing = 'instant',
     fields = { { key = 'variant', kind = 'number', label = 'Look', hint = 'its texture variation', min = 0, max = 15, default = 0 } } })
+
+-- ---- Stage ----
+-- STAGES. A list can be cut into stages, each started by its own Start Tasks card at its own moment of the run: the tasks
+-- before the first Stage are the first stage, and the tasks after a Stage, up to the next one, are a stage of that
+-- Stage's name (server/director/tasks.lua DirectorTasks.stage). A stage plays to its last task and ends there, as the
+-- list says for the first (When the last one ends) and as its Stage says for the others. An NPC keeps where its last
+-- stage left it (in a car: still in it) until the next starts.
+S.STAGE_AFTER = { 'it stops', 'it starts again' }
+T('stage', { label = 'Stage', group = 'stage', kinds = ALL, timing = 'instant', stage = true,
+    fields = { { key = 'name', kind = 'text', label = 'Name', hint = 'Getaway', max = 32, required = true },
+               { key = 'after', kind = 'select', look = 'seg', label = 'When its last task ends', options = S.STAGE_AFTER,
+                 default = S.STAGE_AFTER[1] } } })
 
 -- ---- Wait ----
 -- For a time, or for a card of the run to give one of the outcomes picked (`outs`: its output pins) since the Wait

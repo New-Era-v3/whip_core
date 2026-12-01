@@ -46,6 +46,29 @@ SetRelationshipBetweenGroups(3, `PLAYER`, FOE_GROUP)
 local FOE_HOLD_MS = 2000
 local foeUntil = {}   -- [netId] = GetGameTimer() until which a fight on this game holds that NPC in FOE_GROUP
 
+-- RIDING WITH PLAYERS. A player taking the driver's seat of a car one of whip's NPCs sits in has GTA tell a passenger
+-- it is not friendly with to get out: a task GTA gives it (EVENT_GIVE_PED_TASK, then ExitVehicle), which neither the
+-- blocking of events nor SetPedStayInVehicleWhenJacked stops; its ride's watch
+-- then seated it again, over and over, until the car moved. So an NPC in a car with nobody to fight (riding, or sat in
+-- one by its tasks: a Get In, then a Wait) is in RIDER_GROUP: players and it respect each other (GTA's friendly), and
+-- whip's other NPCs too, as one group's do. One with someone to fight, or out of the car, is in NPC_GROUP again
+-- (groupFor: as a brain is applied, and every look of the watch, as a step gets it in or out).
+local _, RIDER_GROUP = AddRelationshipGroup('WHIP_NPC_RIDER')
+SetRelationshipBetweenGroups(1, RIDER_GROUP, `PLAYER`)   -- 1 = respect
+SetRelationshipBetweenGroups(1, `PLAYER`, RIDER_GROUP)
+SetRelationshipBetweenGroups(1, RIDER_GROUP, NPC_GROUP)
+SetRelationshipBetweenGroups(1, NPC_GROUP, RIDER_GROUP)
+SetRelationshipBetweenGroups(3, RIDER_GROUP, FOE_GROUP)
+SetRelationshipBetweenGroups(3, FOE_GROUP, RIDER_GROUP)
+
+--- The group an NPC this game runs is in: held as a foe (a fight here), in a car with nobody to fight, or its own.
+local function groupFor(w, ped)
+    if (foeUntil[w.netId] or 0) > GetGameTimer() then return FOE_GROUP end
+    local b = w.brain or {}
+    if (b.ride or IsPedInAnyVehicle(ped, false)) and #(b.targets or {}) == 0 and not b.attack then return RIDER_GROUP end
+    return NPC_GROUP
+end
+
 local SETTLE_MS    = 2000
 local RETARGET_MS  = 2000    -- a ped not fighting but with targets looks again this often
 local HOME_RANGE   = 2.0     -- further than this from its post, it walks back before standing / guarding
@@ -123,11 +146,21 @@ local function rideCar(ride)
     return type(ride) == 'table' and DirectorKit.entityOfNet(ride.net, 2) or nil
 end
 
---- Sat in its seat, and kept there (a take's driver or passenger): seated again if it is out of it.
+--- The seat a step or a ride names: -2 is the first one free.
+local function seatOf(car, n)
+    if n ~= -2 then return n end
+    for s = -1, GetVehicleMaxNumberOfPassengers(car) - 1 do
+        if IsVehicleSeatFree(car, s) then return s end
+    end
+    return -1
+end
+
+--- Sat in its seat, and kept there (a take's driver or passenger, one whose tasks ended in the car): seated again if
+--- it is out of it.
 local function seat(ped, ride)
     local car = rideCar(ride)
     if not car then return end
-    if GetVehiclePedIsIn(ped, false) ~= car then SetPedIntoVehicle(ped, car, ride.seat) end
+    if GetVehiclePedIsIn(ped, false) ~= car then SetPedIntoVehicle(ped, car, seatOf(car, ride.seat)) end
 end
 
 -- ---- on a car players can stand on ----
@@ -397,7 +430,7 @@ end
 local function holdFoe(target)
     if IsPedAPlayer(target) or not NetworkGetEntityIsNetworked(target) then return end
     local g = GetPedRelationshipGroupHash(target)
-    if g ~= NPC_GROUP and g ~= FOE_GROUP then return end
+    if g ~= NPC_GROUP and g ~= FOE_GROUP and g ~= RIDER_GROUP then return end
     foeUntil[PedToNet(target)] = GetGameTimer() + FOE_HOLD_MS
     if g ~= FOE_GROUP then SetPedRelationshipGroupHash(target, FOE_GROUP) end
 end
@@ -551,15 +584,6 @@ end
 local function carOf(p)
     if p.carEnt and DoesEntityExist(p.carEnt) and GetEntityType(p.carEnt) == 2 then return p.carEnt end
     return DirectorKit.entityOfNet(p.carNet, 2)
-end
-
---- The seat a step names: -2 is the first one free.
-local function seatOf(car, n)
-    if n ~= -2 then return n end
-    for s = -1, GetVehicleMaxNumberOfPassengers(car) - 1 do
-        if IsVehicleSeatFree(car, s) then return s end
-    end
-    return -1
 end
 
 --- Play an animation once its dictionary is here (a thread: loading waits), while the job is still this one.
@@ -1122,8 +1146,8 @@ local function applyBrain(ped, w)
     local b = w.brain
     local c = b.conditions or {}
     local flees = c.flees == true or b.flee ~= nil         -- by nature, or told to run (NPC Runs Away)
-    -- (One a fight on this game holds as its foe stays so: see FOE_GROUP.)
-    SetPedRelationshipGroupHash(ped, (foeUntil[w.netId] or 0) > GetGameTimer() and FOE_GROUP or NPC_GROUP)
+    -- (One a fight on this game holds as its foe stays so: see FOE_GROUP. One riding with nobody to fight: RIDER_GROUP.)
+    SetPedRelationshipGroupHash(ped, groupFor(w, ped))
     SetBlockingOfNonTemporaryEvents(ped, not c.reacts)    -- blocked, it reacts to nothing (fleeing too)
     SetPedCombatAttributes(ped, 5, not flees)             -- CA_ALWAYS_FIGHT
     SetPedCombatAttributes(ped, 17, flees)                -- CA_ALWAYS_FLEE
@@ -1157,6 +1181,9 @@ local function applyBrain(ped, w)
     SetPedCanBeKnockedOffVehicle(ped, riding and 1 or 0)
     SetPedConfigFlag(ped, 32, not riding)
     SetPedCanBeDraggedOut(ped, not riding)
+    -- Jacked from its seat: one that rides, or reacts to nothing, stays in it. (A player getting into the empty driver's
+    -- seat is another matter, which this does not stop: RIDER_GROUP, above.)
+    SetPedStayInVehicleWhenJacked(ped, riding or not c.reacts)
     -- What it holds: a Hold a Weapon step's choice (b.held, server state: '' put away), else its own gun. A brain sent
     -- again keeps the step's, and every game that takes it over puts it in its hands.
     local rounds = 250
@@ -1269,12 +1296,12 @@ local function look(netId, w, now)
     if IsEntityPositionFrozen(ped) ~= want then FreezeEntityPosition(ped, want) end
 
     -- The NPC it fights stays its foe while the fight is on; held as one by a fight here that has ended,
-    -- it has its own group back (see FOE_GROUP).
+    -- it has its own group back (see FOE_GROUP). Got into a car or out of one, or someone to fight now: the group
+    -- for that (RIDER_GROUP).
     if w.foe and DoesEntityExist(w.foe) and IsPedInCombat(ped, w.foe) then holdFoe(w.foe) end
-    if foeUntil[netId] and foeUntil[netId] <= now then
-        foeUntil[netId] = nil
-        if GetPedRelationshipGroupHash(ped) == FOE_GROUP then SetPedRelationshipGroupHash(ped, NPC_GROUP) end
-    end
+    if foeUntil[netId] and foeUntil[netId] <= now then foeUntil[netId] = nil end
+    local group = groupFor(w, ped)
+    if GetPedRelationshipGroupHash(ped) ~= group then SetPedRelationshipGroupHash(ped, group) end
 
     local b = w.brain
     -- Its tasks' step: a step that waits for something is said done (again every two seconds, until

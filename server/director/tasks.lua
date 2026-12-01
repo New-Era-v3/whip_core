@@ -19,7 +19,8 @@
 --
 -- THE SAVED SHAPE (the scenario's world thing): def.tasks = { list = { step, ... }, after = 'stop' |
 -- 'loop', fight = true|false }. A step is { k = '<key>', t = '<type>', <its fields> }: `k` is a short
--- key that stays put while steps move up and down (the world builder names a step's point by it).
+-- key that stays put while steps move up and down (the world builder names a step's point by it). A Stage step in the
+-- list cuts it into stages, each started on its own by a Start Tasks card that names it (STAGES: shared/director/steps.lua).
 --
 -- THE STEPS THEMSELVES (their fields, timing, and how each behaves) are shared/director/steps.lua's DirectorSteps,
 -- read on both sides. This file adds other resources' steps (Whip.task), hands the editor the catalogue, and reads a
@@ -100,7 +101,8 @@ local function wireType(d)
     return { t = d.t, label = d.label, group = d.group, kinds = kinds, timing = d.timing,
              next = d.next, sec = d.sec, giveUp = d.giveUp, lasting = d.lasting == true,
              fields = d.fields, untilWhen = d.untilWhen, owner = d.owner, desc = d.desc,
-             doneText = d.doneText, secLabel = d.secLabel, length = d.length == true, startSec = d.startSec }
+             doneText = d.doneText, secLabel = d.secLabel, length = d.length == true, startSec = d.startSec,
+             stage = d.stage == true or nil }
 end
 
 --- The catalogue for the editor: plain data, in picker order (whip_core's, then other resources' by name, each in
@@ -185,20 +187,39 @@ function DirectorTasks.compile(kind, tasks, world, owner)
     local problems = {}
     if type(tasks) ~= 'table' or type(tasks.list) ~= 'table' then return nil, problems end
     local steps = {}
+    -- (Its tasks are numbered as the editor numbers them: a Stage is not one. A stage's own list says each task's
+    -- number in the whole list: `nums`.)
+    local n, stageN, named = 0, 1, {}
     for i, raw in ipairs(tasks.list) do
         if i > MAX_STEPS then
-            problems[#problems + 1] = { i = i, label = 'Task', why = ('a list is at most %d tasks'):format(MAX_STEPS) }
+            problems[#problems + 1] = { i = n + 1, label = 'Task', why = ('a list is at most %d tasks'):format(MAX_STEPS) }
             break
         end
         local d = type(raw) == 'table' and DirectorTasks.get(raw.t) or nil
-        if not d then
+        local num = i
+        if not (d and d.stage) then
+            n = n + 1
+            num = type(tasks.nums) == 'table' and tasks.nums[i] or n
+        end
+        if d and d.stage then
+            -- Where a stage starts (STAGES: shared/director/steps.lua): never played. Its name is how a card picks it.
+            stageN = stageN + 1
+            local name = DirectorTasks.stageName(raw.name)
+            if not name then
+                problems[#problems + 1] = { stage = stageN, why = 'it has no name' }
+            elseif named[name:lower()] then
+                problems[#problems + 1] = { stage = stageN, why = ('another stage is called "%s"'):format(name) }
+            else
+                named[name:lower()] = true
+            end
+        elseif not d then
             local t = tostring(type(raw) == 'table' and raw.t)
             -- (Another resource's, by its dotted name: it may only be stopped.)
-            problems[#problems + 1] = { i = i, label = 'Task', why = t:find('.', 1, true)
+            problems[#problems + 1] = { i = num, label = 'Task', why = t:find('.', 1, true)
                 and ('"%s" is not on this server now (the resource that adds it may be stopped)'):format(t)
                 or ('"%s" is not a task this server has'):format(t) }
         elseif not d.kinds[kind] then
-            problems[#problems + 1] = { i = i, label = d.label, why = ('a %s cannot do it'):format(kind) }
+            problems[#problems + 1] = { i = num, label = d.label, why = ('a %s cannot do it'):format(kind) }
         else
             local p, bad = {}, nil
             local cx = { world = world, owner = owner }
@@ -220,7 +241,7 @@ function DirectorTasks.compile(kind, tasks, world, owner)
                 if plan then walk = plan.steps else bad = 'Route: ' .. tostring(why) end
             end
             if bad then
-                problems[#problems + 1] = { i = i, label = d.label, why = bad }
+                problems[#problems + 1] = { i = num, label = d.label, why = bad }
             elseif walk then
                 local key = type(raw.k) == 'string' and raw.k:sub(1, 8) or tostring(i)
                 for _, s in ipairs(walk) do
@@ -268,6 +289,54 @@ end
 function DirectorTasks.has(w)
     local t = type(w) == 'table' and type(w.def) == 'table' and w.def.tasks or nil
     return type(t) == 'table' and type(t.list) == 'table' and #t.list > 0
+end
+
+-- ============================================
+-- Stages (STAGES: shared/director/steps.lua)
+-- ============================================
+
+--- A stage's name as it is saved: trimmed, at most 32 characters, or nil for none.
+function DirectorTasks.stageName(v)
+    local s = type(v) == 'string' and v:match('^%s*(.-)%s*$') or ''
+    return s ~= '' and s:sub(1, 32) or nil
+end
+
+--- A saved list's stages, in order: the first (`name` nil: the tasks before any Stage) and one for each Stage.
+--- { { name, after = 'stop' | 'loop', items = { { raw, num = its task number in the whole list } } } }
+function DirectorTasks.stages(tasks)
+    local first = { after = type(tasks) == 'table' and tasks.after == 'loop' and 'loop' or 'stop', items = {} }
+    local out, n = { first }, 0
+    for _, raw in ipairs(type(tasks) == 'table' and type(tasks.list) == 'table' and tasks.list or {}) do
+        if type(raw) == 'table' and DirectorSteps.is(raw.t, 'stage') then
+            out[#out + 1] = { name = DirectorTasks.stageName(raw.name),
+                              after = raw.after == DirectorSteps.STAGE_AFTER[2] and 'loop' or 'stop', items = {} }
+        else
+            n = n + 1
+            local cur = out[#out]
+            cur.items[#cur.items + 1] = { raw = raw, num = n }
+        end
+    end
+    return out
+end
+
+--- One stage of a saved list (`name`: a Stage's, any case; nil or '': the first), as a list of its own for compile:
+--- { list, nums, after, fight }. nil and why when it has none of that name.
+function DirectorTasks.stage(tasks, name)
+    local want = DirectorTasks.stageName(name)
+    for i, s in ipairs(DirectorTasks.stages(tasks)) do
+        if (not want and i == 1) or (want and s.name and s.name:lower() == want:lower()) then
+            local list, nums = {}, {}
+            for j, it in ipairs(s.items) do list[j], nums[j] = it.raw, it.num end
+            return { list = list, nums = nums, after = s.after, fight = type(tasks) == 'table' and tasks.fight or nil }
+        end
+    end
+    return nil, ('it has no stage called "%s"'):format(tostring(want))
+end
+
+--- A compile problem as Check and the console say it, `name` the thing's.
+function DirectorTasks.problemText(name, pr)
+    if pr.stage then return ('"%s", stage %d: %s'):format(tostring(name), pr.stage, pr.why) end
+    return ('"%s", task %d (%s): %s'):format(tostring(name), pr.i or 0, tostring(pr.label), pr.why)
 end
 
 --- The longest a list takes once through, in ms, when every step has a fixed length (a prop's always

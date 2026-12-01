@@ -176,7 +176,8 @@ define({
 })
 
 --- Goes on once every wired input has been reached (any order), then resets.
---- Latent for Check (it holds pulses); it registers no waits, so the runtime ends its activation at once.
+--- From its first input to its last it gathers (CTX:gather): it shows as waiting, never as done, and the tester can
+--- take its Done.
 define({
     type = 'flow.waitAll', v = 1, category = 'flow', title = 'Wait for All',
     desc = 'Goes on once every input with a wire into it has been reached, in any order: the safe is open AND the guards are down.',
@@ -195,7 +196,13 @@ define({
         s.seen = s.seen or {}
         s.seen[ctx.pin] = ctx.seq or 0
         for _, p in ipairs({ 'a', 'b', 'c', 'd' }) do
-            if ctx:wired(p) and not s.seen[p] then return nil end
+            if ctx:wired(p) and not s.seen[p] then
+                -- Inputs still to come: it waits till the next one starts it again. Its Done taken by the tester
+                -- resets it, as going on does.
+                ctx:gather()
+                ctx:onEnd(function(pin) if pin then s.seen = {} end end)
+                return nil
+            end
         end
         s.seen = {}
         return 'done'

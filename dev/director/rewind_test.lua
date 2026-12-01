@@ -166,6 +166,53 @@ if okCore then
     R.rewind(r9, w9.n, 'w', 'b')
     ok(r9.state.all and r9.state.all.seen.a ~= nil and r9.state.all.seen.b == nil, 'Wait for All: A kept, B forgotten',
        r9.state.all and tostring(r9.state.all.seen.a) .. '/' .. tostring(r9.state.all.seen.b))
+
+    -- A Wait for All with its A in and its B to come (an NPC /me into A, a wait into B) is waiting, not done: the test
+    -- window shows it so, nothing waiting for its Done (an NPC's task) hears it, and the tester can take it.
+    -- (A start that hears once and is done listening, so only waits keep these runs going.)
+    def({ type = 't.startOnce', v = 1, category = 'events', title = 'Start', outputs = { 'out' },
+          event = { name = 'scenario.started', once = true } })
+    local function graph11()
+        local n = {}
+        local function node(id, ty) n[id] = { id = id, type = ty, def = DirectorNodes.get(ty), props = {} } end
+        node('s', 't.startOnce'); node('me', 't.mark'); node('w', 't.wait'); node('all', 'flow.waitAll'); node('done', 't.mark')
+        return { nodes = n, vars = {}, settings = {}, events = { ['scenario.started'] = { 's' } },
+                 out = { s = { out = { { node = 'me', pin = 'in' }, { node = 'w', pin = 'in' } } },
+                         me = { out = { { node = 'all', pin = 'a' } } },
+                         w = { a = { { node = 'all', pin = 'b' } } },
+                         all = { done = { { node = 'done', pin = 'in' } } } },
+                 wiredIn = { all = { a = 1, b = 1 }, me = { ['in'] = 1 }, w = { ['in'] = 1 }, done = { ['in'] = 1 } } }
+    end
+    local r11 = assert(R.start(graph11(), { scenarioId = 'eleven', test = true, starter = 1 }))
+    settle()
+    ok(r11.active.all ~= nil, 'Wait for All with only its A is waiting')
+    ok(R.firedCount(r11, 'all', 'done') == 0 and stepOf(r11, 'done') == nil, 'and has not gone on')
+    ok(r11.live == 1, 'its wait keeps no run going (only the Wait card counts)', r11.live)
+    ok(R.take(r11, 'w', 'a') == true, 'B comes')
+    settle()
+    ok(R.firedCount(r11, 'all', 'done') == 1 and stepOf(r11, 'done') ~= nil, 'with A and B it went on')
+    ok(r11.active.all == nil and next(r11.state.all.seen) == nil, 'and is over, its inputs reset')
+    local busy = steps(r11, 'busy')
+    ok(#busy == 0, 'B was not dropped as busy', #busy)
+
+    -- Its Done taken by the tester: on, and reset (a later B alone does not set it off).
+    local r12 = assert(R.start(graph11(), { scenarioId = 'twelve', test = true, starter = 1 }))
+    settle()
+    ok(R.take(r12, 'all', 'done') == true, 'the tester takes its Done')
+    settle()
+    ok(stepOf(r12, 'done') ~= nil and next(r12.state.all.seen) == nil, 'it went on, its inputs reset')
+    R.take(r12, 'w', 'a')
+    settle()
+    ok(R.firedCount(r12, 'all', 'done') == 1 and r12.state.all.seen.a == nil and r12.state.all.seen.b ~= nil,
+       'a B after that does not set it off: it needs an A again')
+
+    -- Nothing else left to wait for: the run still ends (a Wait for All alone keeps no run going).
+    local r13 = assert(R.start(graph11(), { scenarioId = 'thirteen', test = true, starter = 1 }))
+    settle()
+    ok(R.take(r13, 'w', 'late') == true, 'its B will never come')
+    settle()
+    ok(r13.status == 'failed' and tostring(r13.reason):find('nothing left to wait for', 1, true) ~= nil,
+       'the run ends: nothing left to wait for', tostring(r13.status) .. ': ' .. tostring(r13.reason))
 end
 
 -- THE LEDGER (CTX:own): what a card put out is given back once, newest first: at a rewind, what came after the step;

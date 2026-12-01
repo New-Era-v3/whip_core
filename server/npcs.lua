@@ -62,7 +62,9 @@
 --   flee    a player's server id: it runs from them, and fights nobody meanwhile
 --   anim    { dict, clip } or { scenario }: what it does where it stands, instead of standing still
 --   ride    { net, seat }: it sits in that car's seat (a take's driver and passengers), seated again by every
---           game that takes it over, and never knocked out
+--           game that takes it over, and never knocked out. A list of TASKS that ends with it sat in a car (a Get In,
+--           a Drive To) gives it this ride too: it stays in the car until its next tasks get it out or the car's
+--           Everyone Out lets it off (and gets out where the car is)
 --   job     the step of its TASKS it is on (Npcs.runTasks; the Director's Tasks, server/director/tasks.lua), or
 --           of its patrol (Npcs.setIdleTasks: IDLE TASKS, below)
 --
@@ -351,6 +353,21 @@ end
 
 local idleReady, startIdle   -- (below: its patrol, which the end of a list can go back to)
 
+--- The seat it sits in now, as the server reads its ped: { net = its car's netId, seat }, or nil in none. A seat the
+--- read does not show is -2: whichever is free (client/npcs.lua seatOf), so one already in the car stays where it is.
+local function seatNow(rec)
+    local ent = rec.ent
+    if not ent or not DoesEntityExist(ent) then return nil end
+    local veh = GetVehiclePedIsIn(ent, false)
+    if not veh or veh == 0 then return nil end
+    local net = NetworkGetNetworkIdFromEntity(veh)
+    if not net or net == 0 then return nil end
+    for seat = -1, 14 do
+        if GetPedInVehicleSeat(veh, seat) == ent then return { net = net, seat = seat } end
+    end
+    return { net = net, seat = -2 }
+end
+
 --- How an NPC plays its tasks (server/task_seq.lua): its brain carries the job, and its death matters.
 local TASK_HOOKS = {
     bump = function(rec, why) bump(rec, why) end,
@@ -363,6 +380,12 @@ local TASK_HOOKS = {
             -- brain sent again, or a game taking it over, keeps the step's gun ('' put away).
             if s.t == 'weapon' and type(s.p) == 'table' and type(s.p.weapon) == 'string' then rec.held = s.p.weapon end
         end
+        -- A job that ends on a Get In or a Sit In: the seat it names, for a list that ends right there (ended).
+        local last = list[#list]
+        local d = last and DirectorSteps.get(last.t)
+        local p = last and type(last.p) == 'table' and last.p or nil
+        rec.seq.seated = d and d.seatsIn and p and p.carNet
+            and { net = p.carNet, seat = p.seatN or -1, instant = last.timing == 'instant' } or nil
     end,
     -- Done with "it stops" (or stopped with `stay`), it stays where it got to: that is its post now, so it
     -- does not walk back to where it was made (not after a look round: `keepPost`). Then its patrol again, if
@@ -375,6 +398,20 @@ local TASK_HOOKS = {
             local c = GetEntityCoords(rec.ent)
             rec.x, rec.y, rec.z, rec.h = c.x, c.y, c.z, GetEntityHeading(rec.ent)
             rec.gate = nil
+            -- Sat in a car where it got to (a Get In, a Drive To), it stays sat: it rides that car (the header's ride)
+            -- until its next tasks get it out (a step that ends a ride) or the car's Everyone Out lets it off. Without
+            -- the ride, its brain would stand it at its post: out of the car. The server's read of the ped can be a
+            -- moment behind its game's, so a list that ended right on a Get In or a Sit In goes by that step's seat.
+            if rec.alive and not rec.ride then
+                local s = seq.seated
+                local ride = seatNow(rec)
+                    or (s and (s.instant or seq.reported == 'done') and { net = s.net, seat = s.seat } or nil)
+                if ride then
+                    rec.ride = ride
+                    rec.why = rec.why or {}
+                    rec.why.ride = 'its tasks ended with it in the car'
+                end
+            end
         end
         if seq.idle and why == 'done' and rec.idle then rec.idle.done = true end   -- a round walked once: over
         -- One with nothing it can play now (every step passed over: no player near it, say) is tried again a while
@@ -1105,6 +1142,12 @@ function Npcs.leaveRide(netId)
     for _, rec in pairs(recs) do
         if rec.ride and rec.ride.net == netId and not rec.gone then
             rec.ride = nil
+            -- It gets out where the car is now: that is its post, so it does not walk back to where it got in.
+            if rec.ent and DoesEntityExist(rec.ent) then
+                local c = GetEntityCoords(rec.ent)
+                rec.x, rec.y, rec.z, rec.h = c.x, c.y, c.z, GetEntityHeading(rec.ent)
+                rec.gate = nil
+            end
             bump(rec, 'ride over')
         end
     end

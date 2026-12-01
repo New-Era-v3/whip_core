@@ -233,7 +233,7 @@ function worldsField(ed, node, f, lab) {
             continue;
         }
         const placed = w.def && w.def.coords && typeof w.def.coords.x === 'number';
-        const n = tasksOf(w).list.length;
+        const n = taskCount(ed, w);
         const pool = car && w.def && w.def.random ? (Array.isArray(w.def.models) ? w.def.models.length : 0) : -1;
         // (An interaction point: its words, as the prompt says them.)
         const model = point ? `"${(w.def && typeof w.def.text === 'string' && w.def.text.trim()) || 'Use'}"`
@@ -833,6 +833,23 @@ function fieldHtml(ed, node, f, t, v, lab) {
             return selectField(t, f.key, v == null ? '' : String(v), takes.map((k) => [String(k.id), takeText(k)]),
                 { label: lab, hint, none: '— pick a driving event —' });
         }
+        case 'taskStage': {
+            // A stage of the task lists of the things the field named by `of` picks (their Stage rows), by its name; none
+            // picked: their first. One none of them has now is still shown, as Check says it.
+            const ids = node && f.of && Array.isArray(node.props[f.of]) ? node.props[f.of] : [];
+            const names = [], seen = new Set();
+            for (const id of ids) {
+                const w = findWorld(ed.doc, id);
+                for (const name of w ? stageNames(ed, tasksOf(w).list) : []) {
+                    if (!seen.has(name.toLowerCase())) { seen.add(name.toLowerCase()); names.push(name); }
+                }
+            }
+            const cur = v == null ? '' : String(v);
+            const opts = names.map((name) => [name, name]);
+            if (cur && !seen.has(cur.toLowerCase())) opts.unshift([cur, `${cur} (none of them has it)`]);
+            const hint = names.length ? '' : 'their tasks have no stages: + Stage on their page';
+            return selectField(t, f.key, cur, opts, { label: lab, hint, none: 'Stage 1' });
+        }
         default:
             return `<div class="dr-row">${label(lab)}<div class="dr-none">${e(String(v))}</div></div>`;
     }
@@ -1153,7 +1170,8 @@ function worldRow(ed, w) {
 // On an NPC's, a car's and a prop's page: its list, each step a numbered row (the open one shows its fields),
 // + Task (the picker: only what this kind can do), what happens after the last, and an NPC's Stops to fight.
 // Saved in w.def.tasks = { list: [ { k, t, ...fields } ], after, fight }; `k` is a step's own key (its point in
-// the world builder is named by it). The catalogue comes from the server with the cards (ed.tasks).
+// the world builder is named by it). The catalogue comes from the server with the cards (ed.tasks). A Stage step cuts the
+// list into stages (shared/director/steps.lua STAGES): drawn as a heading over its tasks, never counted as one.
 
 // (The kinds with tasks: their tasks, things-data.js.)
 const TARGET_TEXT = { nearest: 'The nearest player', trigger: 'Who set the card off', thing: 'A placed thing', point: 'A point' };
@@ -1165,6 +1183,11 @@ const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 export function tasksOf(w) {
     const t = w && w.def && w.def.tasks && typeof w.def.tasks === 'object' ? w.def.tasks : null;
     return { list: t && Array.isArray(t.list) ? t.list : [], after: t ? t.after : undefined, fight: t ? t.fight : undefined };
+}
+
+/** How many tasks a thing has, as its page counts them (its Stages are not). */
+export function taskCount(ed, w) {
+    return tasksOf(w).list.filter((s) => !isStage(ed, s)).length;
 }
 
 /** Which of a list's steps have a point, numbered in order: { [k]: n } (the world builder's marks say the same). */
@@ -1417,7 +1440,7 @@ function previewBlock(ed, w, list) {
             + others.map((x) => {
                 const on = withIds.includes(x.id);
                 return `<button class="dr-sw" role="switch" aria-checked="${on}" data-act="preview-with" data-id="${e(w.id)}" data-with="${e(x.id)}">`
-                    + `<span class="dr-sw-name">${e(x.label || x.id)}<small>${e(worldInfo(ed, x).kindText)} · ${plural(tasksOf(x).list.length, 'task')}</small></span>`
+                    + `<span class="dr-sw-name">${e(x.label || x.id)}<small>${e(worldInfo(ed, x).kindText)} · ${plural(taskCount(ed, x), 'task')}</small></span>`
                     + `<span class="dr-switch${on ? ' on' : ''}"></span></button>`;
             }).join('');
     }
@@ -1427,22 +1450,82 @@ function previewBlock(ed, w, list) {
 /** "NPC" / "car" / "prop": what a thing is called in a sentence (its noun, things-data.js). */
 const nounOf = (kind) => thingIs(kind, 'noun') || 'thing';
 
-/** A placed thing's Tasks (its page's Tasks tab: `inTab`, no head over it). */
+/** Is this saved step a Stage (where a stage of the list starts: shared/director/steps.lua STAGES)? */
+export function isStage(ed, s) {
+    const def = s && ed.tasks && ed.tasks.types.get(s.t);
+    return !!(def && def.stage);
+}
+
+/** A list's stages by name, in order (the first, before any Stage, is not one of them). */
+export function stageNames(ed, list) {
+    return list.filter((s) => isStage(ed, s)).map((s) => String(s.name || '').trim()).filter(Boolean);
+}
+
+/** The first stage's key in ed.taskOpen and + Task's data-stage (the tasks above any Stage: no step of its own). */
+export const FIRST_STAGE = '^';
+
+/** A stage as the picker says it: "Stage 1", or a Stage's name (`k`: FIRST_STAGE or its step's key). */
+function stageTitle(ed, w, k) {
+    if (k === FIRST_STAGE) return 'Stage 1';
+    const s = tasksOf(w).list.find((x) => x.k === k);
+    return (s && String(s.name || '').trim()) || 'its stage';
+}
+
+/** + Task inside an open stage: one more at the end of that stage (app.js task-add, ed.taskPickStage). */
+function stageAdd(w, k, room) {
+    return room ? `<div class="dr-btns"><button class="dr-btn primary" data-act="task-add" data-id="${e(w.id)}" data-stage="${e(k)}" title="A task at the end of this stage">+ Task</button></div>` : '';
+}
+
+/** A Stage's row: its name over the tasks after it, and (open) + Task for this stage and its fields. Check names it
+ *  by its number (the first stage is 1). */
+function stageRow(ed, w, def, s, i, count, bad, room) {
+    const open = ed.taskOpen === w.id + '~' + s.k;
+    return `<div class="dr-item dr-stage${open ? ' open' : ''}">`
+        + `<div class="dr-item-head" data-act="task-open" data-id="${e(w.id)}" data-k="${e(s.k)}">`
+        + `<div class="dr-item-main"><b>${e(String(s.name || '').trim() || 'A stage with no name')}</b></div>`
+        + (bad ? '<div class="dr-pills"><span class="dr-pill err">Needs work</span></div>' : '')
+        + '</div>'
+        + (open ? `<div class="dr-world-edit">${stageAdd(w, s.k, room)}${taskFields(ed, w, def, s, i, count, null)}`
+            + '<div class="dr-hint">A Start Tasks card that picks this stage starts the tasks under it, up to the next stage.</div></div>' : '')
+        + '</div>';
+}
+
+/** A placed thing's Tasks (its page's Tasks tab: `inTab`, no head over it). Its stages (a Stage row over the tasks it
+ *  starts) are numbered from 2: the tasks above the first are stage 1. Its tasks are numbered on through them, as
+ *  Check says them. */
 function tasksGroup(ed, w, inTab) {
     if (!ed.tasks || !thingIs(w.kind, 'tasks')) return '';
     const tasks = tasksOf(w);
     const list = tasks.list;
     const numbers = pointNumbers(ed, list);
-    const mine = ed.problemList.filter((p) => p.world === w.id && /, task \d+ \(/.test(p.message || ''));
+    const mine = ed.problemList.filter((p) => p.world === w.id && /, (task \d+ \(|stage \d+:)/.test(p.message || ''));
+    const staged = list.some((s) => isStage(ed, s));
+    const room = list.length < (ed.tasks.max || 40);
     let html = previewBlock(ed, w, list) + (inTab ? '' : groupHead('Tasks'));
+    if (staged) {
+        // Stage 1 (the tasks above the first Stage) has no step of its own: open, it has only its + Task.
+        const open = ed.taskOpen === w.id + '~' + FIRST_STAGE;
+        html += `<div class="dr-item dr-stage${open ? ' open' : ''}">`
+            + `<div class="dr-item-head" data-act="task-open" data-id="${e(w.id)}" data-k="${FIRST_STAGE}"><div class="dr-item-main"><b>Stage 1</b></div></div>`
+            + (open ? `<div class="dr-world-edit">${stageAdd(w, FIRST_STAGE, room)}</div>` : '')
+            + '</div>';
+    }
+    let n = 0, stageN = 1;
     list.forEach((s, i) => {
         const def = ed.tasks.types.get(s.t);
+        if (def && def.stage) {
+            stageN++;
+            const bad = mine.some((p) => (p.message || '').includes(`, stage ${stageN}:`));
+            html += stageRow(ed, w, def, s, i, list.length, bad, room);
+            return;
+        }
+        n++;
         const key = w.id + '~' + s.k;
         const open = ed.taskOpen === key;
-        const bad = !def || mine.some((p) => (p.message || '').includes(`, task ${i + 1} (`));
+        const bad = !def || mine.some((p) => (p.message || '').includes(`, task ${n} (`));
         html += `<div class="dr-item${open ? ' open' : ''}">`
             + `<div class="dr-item-head" data-act="task-open" data-id="${e(w.id)}" data-k="${e(s.k)}">`
-            + `<span class="dr-task-n${open ? ' on' : ''}">${i + 1}</span>`
+            + `<span class="dr-task-n${open ? ' on' : ''}">${n}</span>`
             + `<div class="dr-item-main"><b>${e(def ? def.label : s.t)}</b><span>${e(def ? taskSummary(ed, w, def, s, numbers[s.k]) : 'not a task this server has')}</span></div>`
             + (bad ? '<div class="dr-pills"><span class="dr-pill err">Needs work</span></div>' : '')
             + '</div>'
@@ -1450,13 +1533,16 @@ function tasksGroup(ed, w, inTab) {
             + '</div>';
     });
     if (!list.length) html += `<div class="dr-none">There are no tasks for this ${e(nounOf(w.kind))}</div>`;
+    const stageDef = ed.tasks.order.map((t) => ed.tasks.types.get(t)).find((d) => d && d.stage && d.kinds.includes(w.kind));
     html += '<div class="dr-btns">'
-        + (list.length < (ed.tasks.max || 40) ? `<button class="dr-btn" data-act="task-add" data-id="${e(w.id)}">+ Task</button>` : '')
+        + (room ? `<button class="dr-btn" data-act="task-add" data-id="${e(w.id)}">+ Task</button>` : '')
+        // A stage of its own, started by its own Start Tasks card: the tasks added after it are its.
+        + (room && stageDef && list.length ? `<button class="dr-btn" data-act="task-pick" data-id="${e(w.id)}" data-type="${e(stageDef.t)}" title="The tasks added after it are a stage of their own, which a Start Tasks card starts by its name">+ Stage</button>` : '')
         + `<button class="dr-btn" data-act="task-copy" data-id="${e(w.id)}" title="Another ${e(nounOf(w.kind))}'s tasks, copied onto this one">Copy existing</button>`
         + '</div>';
     if (list.length) {
         const t = 'tasks:' + w.id;
-        html += segField(t, 'after', tasks.after, [['stop', 'It stops'], ['loop', 'It starts again']], { label: 'When the last one ends', fallback: 'stop' });
+        html += segField(t, 'after', tasks.after, [['stop', 'It stops'], ['loop', 'It starts again']], { label: staged ? 'When stage 1 ends' : 'When the last one ends', fallback: 'stop' });
         if (w.kind === 'npc') {
             html += switchField(t, 'fight', tasks.fight, { label: 'Stops to fight', fallback: true,
                 hint: 'Attacked, or someone to fight: it fights, and its tasks end' });
@@ -1521,14 +1607,17 @@ function voicePicker(ed, w) {
  *  of `w`'s kind), and it goes on the end of each one's (app.js task-pick). */
 function taskPicker(ed, w, many) {
     const kind = w.kind;
+    // (A Stage is not a task: its own button, + Stage, under the list.)
     const groups = ed.tasks.groups.map((g) => ({ ...g, types: ed.tasks.order.map((t) => ed.tasks.types.get(t))
-        .filter((d) => d.group === g.key && d.kinds.includes(kind)) })).filter((g) => g.types.length);
+        .filter((d) => d.group === g.key && d.kinds.includes(kind) && !d.stage) })).filter((g) => g.types.length);
     const TINT = { move: 'c-blue', look: 'c-teal', fight: 'c-red', act: 'c-violet', car: 'c-amber', body: 'c-green', wait: 'c-slate' };
     // Back to its page, at the top (in the world builder too: under a long list it was out of sight).
     const back = `<button class="dr-back" data-act="task-pick-back">${ICON.back}${e(many ? `${many.length} selected` : w.label || w.id)}</button>`;
     // (In the world builder the panel's own title says "Add a task": the head names the thing instead.)
+    // (+ Task inside a stage: at the end of that stage, ed.taskPickStage.)
+    const where = !many && ed.taskPickStage ? `one at the end of ${stageTitle(ed, w, ed.taskPickStage)}` : 'one at the end of its list';
     const head = many ? [e(kindCount(kind, many.length)), 'one at the end of each list']
-        : ed.inBuilder ? [e(w.label || w.id), 'one at the end of its list'] : ['Add a task', 'one at the end of its list'];
+        : ed.inBuilder ? [e(w.label || w.id), e(where)] : ['Add a task', e(where)];
     return back
         + `<div class="dr-page-head">${many ? '' : worldArt(w)}<div class="dr-item-main"><b>${head[0]}</b><span>${head[1]}</span></div></div>`
         + '<div class="dr-chips">' + groups.map((g) => `<button class="dr-chip kind-${TINT[g.key] || 'c-slate'}" data-act="task-jump" data-cat="${e(g.key)}">${e(g.title)} <em>${g.types.length}</em></button>`).join('') + '</div>'
@@ -1548,7 +1637,7 @@ function taskCopier(ed, w, many) {
     if (!from) {
         const others = ed.doc.world.filter((x) => x.kind === w.kind && (many || x.id !== w.id) && tasksOf(x).list.length);
         const rows = others.map((x) => {
-            const n = tasksOf(x).list.length;
+            const n = taskCount(ed, x);
             return `<div class="dr-item"><div class="dr-item-head" data-act="task-copy-from" data-from="${e(x.id)}">${worldArt(x)}`
                 + `<div class="dr-item-main"><b>${e(x.label || x.id)}</b><span>${plural(n, 'task')}</span></div></div></div>`;
         }).join('');
@@ -1570,7 +1659,7 @@ function taskCopier(ed, w, many) {
     const had = onto.filter((x) => tasksOf(x).list.length);
     const replaced = !had.length ? ''
         : many ? `Copied, they replace the tasks ${had.length === 1 ? e(had[0].label || had[0].id) + ' has' : `${had.length} of them have`} now.`
-        : `Copied, they replace the ${plural(tasksOf(w).list.length, 'task')} ${e(w.label || w.id)} has now.`;
+        : `Copied, they replace the ${plural(taskCount(ed, w), 'task')} ${e(w.label || w.id)} has now.`;
     return back
         + `<div class="dr-page-head">${worldArt(from)}<div class="dr-item-main"><b>${e(from.label || from.id)}</b>`
         + `<span>${plural(tasks.list.length, 'task')} · when the last one ends, ${tasks.after === 'loop' ? 'it starts again' : 'it stops'}</span></div></div>`
@@ -2041,8 +2130,8 @@ export function thingTabText(ed, w) {
 /** What a tab's chip says beside its name: how many tasks or takes, Eye sight on, a task that needs work. */
 function tabBadge(ed, w, k, mine) {
     if (k === 'tasks') {
-        const n = tasksOf(w).list.length;
-        const bad = mine.some((p) => /, task \d+ \(/.test(p.message || ''));
+        const n = taskCount(ed, w);
+        const bad = mine.some((p) => /, (task \d+ \(|stage \d+:)/.test(p.message || ''));
         return (n ? `<em>${n}</em>` : '') + (bad ? '<i class="dr-ptab-dot" title="A task needs work"></i>' : '');
     }
     if (k === 'takes') { const n = takesOf(w).length; return n ? `<em>${n}</em>` : ''; }

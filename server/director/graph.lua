@@ -287,11 +287,18 @@ local function checkWorld(doc, world, problems)
         if DirectorTasks.has(w) then
             local _, probs = DirectorTasks.compile(w.kind, def.tasks, world, w)
             for _, pr in ipairs(probs) do
-                worldProblem(problems, 'error', ('"%s", task %d (%s): %s'):format(name, pr.i, pr.label, pr.why), id, uses, 'world')
+                worldProblem(problems, 'error', DirectorTasks.problemText(name, pr), id, uses, 'world')
+            end
+            -- (Each task with its number as the editor shows it: a Stage is not one. STAGES: shared/director/steps.lua.)
+            local stages = DirectorTasks.stages(def.tasks)
+            local numbered = {}
+            for _, s in ipairs(stages) do
+                for _, it in ipairs(s.items) do numbered[#numbered + 1] = it end
             end
             -- A Wait for a card: its card is one of the scenario's, each outcome picked is one that card has, and
             -- the NPC is one a run makes (a standing one has no run to wait on: it passes the Wait over).
-            for i, raw in ipairs(type(def.tasks.list) == 'table' and def.tasks.list or {}) do
+            for _, it in ipairs(numbered) do
+                local i, raw = it.num, it.raw
                 if type(raw) == 'table' and DirectorSteps.waitsOnCard(raw.t, raw) and type(raw.card) == 'string' then
                     local node = cardsById[raw.card]
                     local ndef = node and DirectorNodes.get(node.type)
@@ -318,8 +325,14 @@ local function checkWorld(doc, world, problems)
                 worldProblem(problems, 'warning', ('"%s" has tasks, but it is standing: a prop\'s tasks play on what a run makes (Show Prop)')
                     :format(name), id, uses, 'world')
             elseif w.layer == 'standing' and w.kind == 'npc' then
-                -- (A standing NPC plays its list by itself, passing over what needs a run: nodes_tasks.lua playStanding.)
-                for i, raw in ipairs(type(def.tasks) == 'table' and type(def.tasks.list) == 'table' and def.tasks.list or {}) do
+                -- (A standing NPC plays its list by itself, passing over what needs a run: nodes_tasks.lua playStanding.
+                -- Only its first stage: no card of a run starts another.)
+                if #stages > 1 then
+                    worldProblem(problems, 'warning', ('"%s" has stages, but it is standing: only its first stage plays (a Start Tasks card starts the others on what a run makes)')
+                        :format(name), id, uses, 'world')
+                end
+                for _, it in ipairs(stages[1].items) do
+                    local i, raw = it.num, it.raw
                     local skip = type(raw) == 'table' and DirectorTasks.standingSkip(raw.t) or nil
                     if skip then
                         local d = DirectorTasks.get(raw.t)

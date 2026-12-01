@@ -1922,6 +1922,16 @@ textarea.dr-field { resize: vertical; line-height: 1.45; }
 }
 .dr-task-n.on { background: var(--ui-pill); color: var(--ui-pill-ink); }
 .dr-task-pal { max-height: none; }
+/* A stage of a task list (panels.js stageRow, and Stage 1's row): a heavier rule over the tasks it starts, its name in
+   the pill's colour. */
+.dr-item.dr-stage { border-top: 3px solid var(--ui-pill); margin-top: 6px; }
+.dr-item.dr-stage:first-child { margin-top: 0; }
+.dr-stage > .dr-item-head .dr-item-main b {
+    color: var(--ui-pill);
+    font-size: var(--ui-fs-md);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
 .dr-item-main b {
     position: relative;
     display: inline-block;

@@ -85,7 +85,12 @@ function placeOf(ed, w, x, y, namers) {
     const t = d.tasks;
     if (t && Array.isArray(t.list) && t.list.length) {
         const types = ed.tasks && ed.tasks.types;
-        const steps = t.list.map((s) => { const td = types && s && types.get(s.t); return td ? td.label : null; }).filter(Boolean);
+        // (A Stage by its name: where the next stage starts.)
+        const steps = t.list.map((s) => {
+            const td = types && s && types.get(s.t);
+            if (!td) return null;
+            return td.stage ? `Stage: ${String(s.name || '').trim()}` : td.label;
+        }).filter(Boolean);
         if (steps.length) p.tasks = { steps, loop: t.after === 'loop' };
     }
     return p;

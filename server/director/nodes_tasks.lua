@@ -279,18 +279,24 @@ end
 
 --- Start a placed thing's tasks on what the run made for it. Answers how many started and this start's own record
 --- (DirectorTasks.over reads it), or 0 and why when none did.
----@param opts table|nil  { fromStopped = true: each from the step it was stopped at }
+---@param opts table|nil  { stage = a Stage's name (nil: its first stage), fromStopped = true: each from the step it was
+---                        stopped at, when that stage is the one stopped }
 function DirectorTasks.start(ctx, worldId, opts)
     opts = opts or {}
     local run = ctx.run
     local w = ctx:place(worldId)
     if type(w) ~= 'table' then return 0, 'it is not placed' end
-    local plan, problems = DirectorTasks.compile(w.kind, type(w.def) == 'table' and w.def.tasks or nil, run.graph.world, w)
-    for _, pr in ipairs(problems) do ctx:log('%s, task %d (%s): %s', tostring(worldId), pr.i, pr.label, pr.why) end
-    if not plan then return 0, 'it has no tasks to play' end
+    local tasks, nowhy = DirectorTasks.stage(type(w.def) == 'table' and w.def.tasks or nil, opts.stage)
+    if not tasks then return 0, nowhy end
+    local plan, problems = DirectorTasks.compile(w.kind, tasks, run.graph.world, w)
+    for _, pr in ipairs(problems) do ctx:log('%s', DirectorTasks.problemText(worldId, pr)) end
+    if not plan then return 0, opts.stage and 'that stage has no tasks to play' or 'it has no tasks to play' end
     local all = tasksOf(run)
     local old = all[worldId]
-    local st = { live = 0, stoppedAt = {}, played = 0 }
+    -- (Which stage: "from where they stopped" picks up only the one that was stopped; another starts at its top.)
+    local stage = (DirectorTasks.stageName(opts.stage) or ''):lower()
+    if old and old.stage ~= stage then old = nil end
+    local st = { live = 0, stoppedAt = {}, played = 0, stage = stage }
     all[worldId] = st
     local function ended(why)
         st.live = math.max(0, st.live - 1)
@@ -467,8 +473,9 @@ end
 --- Give a standing NPC its list, played as its idle. `log(text)` says what is passed over and why.
 function DirectorTasks.playStanding(sc, worldId, w, npcId, log)
     if not DirectorTasks.has(w) then return false end
-    local plan, problems = DirectorTasks.compile('npc', w.def.tasks, sc.graph.world)
-    for _, pr in ipairs(problems) do log(('%s, task %d (%s): %s'):format(tostring(worldId), pr.i, pr.label, pr.why)) end
+    -- (Its first stage: no card of a run starts another.)
+    local plan, problems = DirectorTasks.compile('npc', DirectorTasks.stage(w.def.tasks), sc.graph.world)
+    for _, pr in ipairs(problems) do log(DirectorTasks.problemText(worldId, pr)) end
     if not plan then return false end
     local bucket = sc.bucket or 0
     -- (Who points at: the player nearest it in its world; another standing NPC, else where a thing was placed.)
@@ -623,9 +630,10 @@ end
 --- more: Finished, Stopped (one was stopped, or started again by another card), or Could not.
 local function startAll(ctx, list)
     local fromStopped = ctx:prop('from') == FROM[2]
+    local stage = DirectorTasks.stageName(ctx.node.props.stage)
     local started, mine = {}, {}
     for _, wid in ipairs(list) do
-        local n, st = DirectorTasks.start(ctx, wid, { fromStopped = fromStopped })   -- (st: why not, when none started)
+        local n, st = DirectorTasks.start(ctx, wid, { fromStopped = fromStopped, stage = stage })   -- (st: why not, when none started)
         if n == 0 then ctx:log('%s: %s', tostring(wid), tostring(st))
         else started[#started + 1] = wid; mine[wid] = st end
     end
@@ -661,7 +669,7 @@ end
 
 define({
     type = 'tasks.start', v = 1, category = 'world', title = 'Start Tasks',
-    desc = 'Starts the tasks of NPCs, vehicles and props this scenario made, all at once. Finished: all done. Stopped: something else took them first.',
+    desc = 'Starts the tasks of NPCs, vehicles and props this scenario made, all at once: their first stage, or the stage picked. Finished: all done. Stopped: something else took them first.',
     outputs = { 'out', 'done', 'failed', 'stopped' },
     labels = { out = 'Started', done = 'Finished', failed = 'Could not', stopped = 'Stopped' },
     -- (Stopped is the card that stopped them's to follow on from: it need not be wired.)
@@ -671,16 +679,20 @@ define({
     goesOn = 'out',
     -- Whose tasks it starts (Check: one wired after a card that starts them itself: nodes.lua `startsTasksFor`).
     startsTasksFor = function(props) return startList(props) end,
-    -- Finished never comes for tasks that start again when they end (its Tasks: When the last one ends, It starts again):
-    -- Check says so, and a run whose only way to Succeed is through it can never succeed (graph.lua).
+    -- Finished never comes for tasks that start again when they end (its Tasks: When the last one ends, It starts again;
+    -- a stage's own Stage: When its last task ends): Check says so, and a run whose only way to Succeed is through it can
+    -- never succeed (graph.lua).
     neverPin = function(props, pin, world)
         if pin ~= 'done' then return nil end
         for _, wid in ipairs(startList(props)) do
             local w = world[wid]
             local t = w and type(w.def) == 'table' and type(w.def.tasks) == 'table' and w.def.tasks or nil
-            if t and t.after == 'loop' then
-                return ('"%s"\'s tasks start again each time they end (its Tasks: When the last one ends, It starts again), so they never finish')
-                    :format(tostring(w.label or w.id))
+            local s = t and DirectorTasks.stage(t, props.stage)
+            if s and s.after == 'loop' then
+                local stage = DirectorTasks.stageName(props.stage)
+                return (stage and '"%s"\'s stage "%s" starts again each time it ends (its Stage: When its last task ends), so it never finishes'
+                    or '"%s"\'s tasks start again each time they end (its Tasks: When the last one ends, It starts again), so they never finish')
+                    :format(tostring(w.label or w.id), stage)
             end
         end
         return nil
@@ -688,12 +700,25 @@ define({
     props = {
         -- (`withTasks`: its list offers only the things whose tasks it can start: panels.js worldsField.)
         { key = 'things', kind = 'worlds', label = 'Whose tasks', max = MAX_STARTS, withTasks = true, check = eachHasTasks },
+        -- (Its list: the stages the things picked have, by name: panels.js.)
+        { key = 'stage', kind = 'taskStage', of = 'things', label = 'Which stage', default = '' },
         { key = 'from', kind = 'select', label = 'From', options = FROM, default = FROM[1] },
     },
-    check = function(props)
-        local n = #startList(props)
+    check = function(props, doc)
+        local list = startList(props)
+        local n = #list
         if n == 0 then return 'Pick whose tasks it starts' end
         if n > MAX_STARTS then return ('%d at most on one card'):format(MAX_STARTS) end
+        -- Each one it starts has the stage it names (a Stage of that name in its Tasks).
+        local stage = DirectorTasks.stageName(props.stage)
+        if stage then
+            for _, wid in ipairs(list) do
+                local w = worldOf(doc, wid)
+                if w and DirectorTasks.has(w) and not DirectorTasks.stage(w.def.tasks, stage) then
+                    return ('"%s" has no stage called "%s" (its page: Tasks, + Stage)'):format(tostring(w.label or w.id), stage)
+                end
+            end
+        end
         return nil
     end,
     run = function(ctx)

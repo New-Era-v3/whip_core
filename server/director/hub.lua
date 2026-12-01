@@ -498,7 +498,8 @@ local function placeOf(w, namers)
         local steps = {}
         for _, step in ipairs(t.list) do
             local d = type(step) == 'table' and DirectorTasks.get(step.t)
-            if d then steps[#steps + 1] = d.label end
+            -- (A Stage by its name: where the next stage starts.)
+            if d then steps[#steps + 1] = d.stage and ('Stage: ' .. (DirectorTasks.stageName(step.name) or '')) or d.label end
         end
         if #steps > 0 then p.tasks = { steps = steps, loop = t.after == 'loop' or nil } end
     end
