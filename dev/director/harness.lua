@@ -206,7 +206,7 @@ rawset(_G, 'PlayerFlags', { validName = function(n) return type(n) == 'string' a
 
 local files = { 'shared/emote_list.lua', 'shared/gta_weapons.lua', 'shared/gta_weapon_models.lua', 'shared/weapon_catalog.lua',
   'shared/skillcheck.lua', 'shared/take_track.lua', 'shared/director/kit.lua', 'shared/director/steps.lua', 'shared/director/things.lua',
-  'server/director/core.lua', 'server/director/fields.lua', 'server/director/effects.lua', 'server/director/nodes.lua', 'server/director/doc.lua', 'server/director/tasks.lua', 'server/director/refs.lua', 'server/director/routes.lua',
+  'shared/director/anim_props_data.lua', 'shared/director/anim_props.lua', 'server/director/core.lua', 'server/director/fields.lua', 'server/director/effects.lua', 'server/director/nodes.lua', 'server/director/doc.lua', 'server/director/tasks.lua', 'server/director/refs.lua', 'server/director/routes.lua',
   'server/director/graph.lua', 'server/director/runtime.lua', 'server/director/band.lua', 'server/director/spots.lua',
   'server/director/talk.lua', 'server/director/nodes_core.lua', 'server/director/nodes_world.lua', 'server/director/nodes_heist.lua',
   'server/director/nodes_talk.lua', 'server/director/nodes_props.lua', 'server/director/nodes_tasks.lua',

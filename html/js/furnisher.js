@@ -36,7 +36,10 @@ import { directorBuilder } from './director-loader.js';
    clicking one in the world (client/furnish_builder.lua), not put down. `flat`: no row of groups over its list, only
    its categories (Places; the session adds its firearms, furnishOpen: the Director's one Remote Control Firearm,
    Dungeon Mode's Pistols, SMGs...). `fit`: the prop a tile's picture is of (whip_media_props), fitted as a prop's is:
-   an item spot as the box an item with no prop of its own lies as (Config.DefaultGroundProp), a safe, a door. */
+   an item spot as the box an item with no prop of its own lies as (Config.DefaultGroundProp), a safe, a door.
+   THE DIRECTOR'S ANIMATED PROPS are one tile here (an `open` tile: ANIMS_TILE), which opens their own list, laid out
+   as the Props tab is (its group card, its categories, search): the 'anims' list, client/director.lua animSource. While
+   it is open the More tab stays lit, and pressing More goes back. */
 const MORE = {
     flat: true,
     clusters: [{ key: 'places', label: 'Places', glyph: 'pin' }],
@@ -52,6 +55,10 @@ const MORE = {
         { model: 'route', kind: 'route', category: 'marks', name: 'Route', glyph: 'pin' },
     ],
 };
+/* More's Animated props tile (furnishOpen adds it, after the firearm, when the session has any): it opens the 'anims'
+   list. Its picture is the list's first prop. */
+const ANIMS_TILE = { model: '', open: 'anims', category: 'marks', name: 'Animated props',
+                     hint: 'Props an NPC plays an animation with (Use Animated Prop): open the list' };
 
 let fzOpen = false;
 /* THE WORLD BUILDER (the Director's World tab): the same screen opened by
@@ -61,10 +68,12 @@ let fzOpen = false;
 let fzBuilder = null;
 /* What each of the builder's tabs places (a More tile names its own kind). A tab here can place a
    model by its name, too. */
-const TAB_KIND = { catalog: 'prop', npcs: 'npc', vehicles: 'vehicle' };
+const TAB_KIND = { catalog: 'prop', npcs: 'npc', vehicles: 'vehicle', anims: 'prop' };
+/* Lists opened from a tile of another tab, not a tab of their own: [list] = the tab that stays lit while it is open. */
+const OPENED_FROM = { anims: 'more' };
 /* The search's words, by tab: the builder's say that a model's name can be typed there too. */
 const SEARCH_HINT = { catalog: 'Search props…', npcs: 'Search people…', vehicles: 'Search vehicles…', more: 'Search places…',
-                      placed: 'Search what is placed…' };
+                      anims: 'Search animated props…', placed: 'Search what is placed…' };
 const SEARCH_HINT_BYNAME = { catalog: 'Search props, or type a model\'s name', vehicles: 'Search vehicles, or type a model\'s name' };
 /* Said over the by-name offer when nothing in the list matches the text. (A ped by its name: Input ped name.) */
 const BYNAME_NONE = { catalog: 'No prop in the catalog is called that.', vehicles: 'No vehicle in the list is called that.' };
@@ -247,15 +256,16 @@ function renderSubtabs() {
     const bar = $('fz-subtabs');
     if (!bar) return;
     const n = fzItems.length;
-    bar.innerHTML = tabsList().map((tab) => '<button class="fz-subtab' + (fzTab === tab ? ' active' : '')
+    bar.innerHTML = tabsList().map((tab) => '<button class="fz-subtab' + ((fzTab === tab || OPENED_FROM[fzTab] === tab) ? ' active' : '')
         + '" data-fz="tab" data-tab="' + escapeHtml(tab) + '">' + escapeHtml(tabLabel(tab))
         + (tab === 'placed' && n ? ' <span class="fz-subtab-n">' + n + '</span>' : '') + '</button>').join('');
 }
 
 /** Can the open tab place a model by its name (the world builder's tabs that place one)? */
 function byNameTab() {
-    // (Not the NPCs': a ped by its name is the Input ped name tile's, which says if it is not one.)
-    return !!(fzBuilder && fzBuilder.byName && TAB_KIND[fzTab] && fzTab !== 'npcs');
+    // (Not the NPCs': a ped by its name is the Input ped name tile's, which says if it is not one. Nor a list opened
+    // from a tile, the animated props': a model by its name would be a plain prop, not one of its list.)
+    return !!(fzBuilder && fzBuilder.byName && TAB_KIND[fzTab] && fzTab !== 'npcs' && !OPENED_FROM[fzTab]);
 }
 
 /** The search's text as a model's name, when it reads as one (letters, digits and _, as Lua takes
@@ -453,6 +463,14 @@ function fitAttrs(kind, model, head) {
 }
 
 function tileHtml(p) {
+    if (p.open) {
+        // A tile that opens a list of its own (More's Animated props): its picture, its name and how many it holds.
+        const n = (source(p.open).props || []).length;
+        return '<div class="fz-tile fz-tile-open" data-fz="open" data-open="' + escapeHtml(p.open) + '" title="' + escapeHtml(p.hint || '') + '">'
+             + '<img class="fz-tile-img" src="' + escapeHtml(propImageUrl(p.fit)) + '" alt=""' + fitAttrs('prop', p.fit) + '>'
+             + '<span class="fz-tile-count">' + n + '</span>'
+             + '<span class="fz-tile-name">' + escapeHtml(p.name) + '</span></div>';
+    }
     if (p.input) {
         return '<div class="fz-tile fz-tile-input" data-fz="pedname" data-kind="npc" title="Any ped, by its exact name">'
              + '<span class="fz-tile-art">' + glyph('keyboard') + '</span><span class="fz-tile-name">Input ped name</span></div>';
@@ -485,6 +503,7 @@ function tileHtml(p) {
          + ' data-model="' + model + '" data-kind="' + escapeHtml(kind) + '" data-name="' + escapeHtml(propLabel(p)) + '"'
          + (p.lore ? ' data-lore="' + escapeHtml(p.lore) + '"' : '')
          + (p.weapon ? ' data-weapon="' + escapeHtml(p.weapon) + '"' : '')
+         + (p.anim ? ' data-anim="' + escapeHtml(p.anim) + '"' : '')
          + ' title="' + (p.lore ? escapeHtml(propLabel(p)) + (p.model ? ' · ' + model : ' · no ped yet') : model) + '">'
          + art
          + '<span class="fz-tile-name">' + escapeHtml(propLabel(p)) + '</span>'
@@ -1057,13 +1076,22 @@ function show(d) {
         // Dungeon Mode's (fzBuilder.live, client/director_live.lua): More is its Weapons alone, a place being a
         // scenario's.
         const places = fzBuilder.live ? { categories: [], props: [] } : MORE;
+        // The Director's animated props (client/director.lua animSource): their own list, opened from one tile in
+        // Places (after the firearm), each placing a prop that names its animation.
+        const an = fzBuilder.anims && typeof fzBuilder.anims === 'object' && Array.isArray(fzBuilder.anims.props)
+            && fzBuilder.anims.props.length ? fzBuilder.anims : null;
+        const opens = an ? { categories: [], props: [{ ...ANIMS_TILE, fit: an.props[0].fit || an.props[0].model }] } : null;
+        const extra = [wp, opens].filter(Boolean);
         fzBuilder.sources = {
             npcs: { clusters: PED_GROUPS, categories: PED_CATEGORIES, props: PEDS },
             vehicles: { clusters: (v && v.clusters) || [], categories: (v && v.categories) || [], props: (v && v.props) || [] },
             // (One group, flat: any firearm categories beside Places, under the one row of chips.)
-            more: wp ? { flat: true, clusters: MORE.clusters,
-                         categories: places.categories.concat((wp.categories || []).map((c) => ({ ...c, cluster: 'places' }))),
-                         props: places.props.concat(wp.props) } : MORE,
+            more: extra.length ? { flat: true, clusters: MORE.clusters,
+                         categories: extra.reduce((cs, x) => cs.concat((x.categories || []).map((c) => ({ ...c, cluster: 'places' }))),
+                             places.categories.slice()),
+                         props: extra.reduce((ps, x) => ps.concat(x.props), places.props.slice()) } : MORE,
+            anims: an ? { clusters: an.clusters || [], categories: an.categories || [], props: an.props }
+                : { clusters: [], categories: [], props: [] },
         };
     }
     root.classList.toggle('fz-builder', !!fzBuilder);
@@ -1296,13 +1324,15 @@ function pickTile(el) {
         }
         return;
     }
-    // Change model: the selection's new model, not a new thing.
+    // Change model: the selection's new model, not a new thing. (Not an animated prop's: it is placed, with its
+    // animation and its parts, never a plain prop's model.)
     if (remodel) {
-        if (el.dataset.kind === remodel.kind && el.dataset.model) remodelTo(el);
+        if (el.dataset.kind === remodel.kind && el.dataset.model && !el.dataset.anim) remodelTo(el);
         return;
     }
     nuiCallback('furnishPick', { model: el.dataset.model, kind: el.dataset.kind || 'prop', name: el.dataset.name,
-                                 lore: el.dataset.lore || undefined, weapon: el.dataset.weapon || undefined, replace: heldFresh() });
+                                 lore: el.dataset.lore || undefined, weapon: el.dataset.weapon || undefined,
+                                 anim: el.dataset.anim || undefined, replace: heldFresh() });
 }
 
 /** Esc while a pick rides the mouse: a fresh one goes, as if it was never picked (a Place marker's stays put). */
@@ -1808,6 +1838,8 @@ function setExitLabel(armed) {
             renderGrid();
         }],
         ['tab',       (el) => setTab(el.dataset.tab)],
+        // A tile that opens a list of its own (More's Animated props): that list, as a tab is (More stays lit: OPENED_FROM).
+        ['open',      (el) => { if (OPENED_FROM[el.dataset.open]) setTab(el.dataset.open); }],
         // Picking a prop puts it in the room at once, in the middle of the view, selected with the
         // markers on it — see furnishPick. Clicking a prop IS the instruction to place it.
         ['tile',      (el) => pickTile(el)],

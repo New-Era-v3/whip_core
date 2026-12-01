@@ -34,6 +34,9 @@
 --   untilWhen       { key, is }: while it holds, it waits for a card of the run (its `card` and `outs`) to give an
 --                   outcome picked, not for a time; never on a prop's list (a timeline) or a standing NPC's
 --   route           the key of its field naming a route: it is that route's walks and stops, once round, in its place
+--   animProp        the key of its field naming an animated prop (shared/director/anim_props.lua): it is the walk onto
+--                   that prop's spot and its beat there, two of the brain's own steps (usePropWalk, usePropPlay)
+--   animPlay        the beat of an animated prop: its moment, and the prop's parts and item started on every game from it
 --   playsAs         { when, t }: while `when` holds it is played as step `t` (Play Emote set to an animation: 'anim')
 --   problem(p)      what is wrong with its values beyond each field's own check (a name the game must know), or nil
 --
@@ -223,6 +226,27 @@ T('emote', { label = 'Play Emote', group = 'act', kinds = NPC, timing = 'timed',
         end
         return ('"%s" is not an emote (see /e)'):format(tostring(p.emote))
     end })
+-- An animated prop of the World tab (the world builder's More, shared/director/anim_props.lua): it walks to the prop,
+-- onto the spot its animation plays from, and plays it with the prop: a dumpster's lid lifts and falls open, and a bag
+-- comes out in its hand. Not on its spot within its Lines up within (or stuck on the way), it is put there, faded out and
+-- in. Read as two of the brain's own (server/director/tasks.lua compile): usePropWalk, then usePropPlay. The prop is the
+-- run's (Show Prop) or Always present; the NPC is one a run made.
+T('useProp', { label = 'Use Animated Prop', group = 'act', kinds = NPC, timing = 'instant', moves = true, endsRide = true,
+    animProp = 'prop', previewSkip = 'the world builder\'s preview does not play animated props',
+    fields = { { key = 'prop', kind = 'world', worldKind = 'prop', animOnly = true, label = 'Animated prop', required = true },
+               PACE,
+               { key = 'lineUp', kind = 'number', label = 'Lines up within', hint = 'seconds; then it is put on its spot',
+                 min = 2, max = 120, default = 15 } } })
+T('usePropWalk', { label = 'Line Up With a Prop', group = 'act', kinds = NPC, timing = 'until', giveUp = 20, internal = true,
+    moves = true, endsRide = true,
+    standingSkip = 'an Always present NPC has no run to time an animated prop by',
+    previewSkip = 'the world builder\'s preview does not play animated props',
+    fields = {} })
+T('usePropPlay', { label = 'Play an Animated Prop', group = 'act', kinds = NPC, timing = 'until', giveUp = 15, internal = true,
+    animPlay = true,
+    standingSkip = 'an Always present NPC has no run to time an animated prop by',
+    previewSkip = 'the world builder\'s preview does not play animated props',
+    fields = {} })
 -- The brain's own: Play Emote as an animation, and a route's stop that looks round or plays a scenario.
 T('anim', { label = 'Play Animation', group = 'act', kinds = NPC, timing = 'timed', sec = 5, lasting = true, internal = true,
     fields = {} })

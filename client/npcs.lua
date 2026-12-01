@@ -683,6 +683,155 @@ STEP.wander = function(ped, _, s)
     TaskWanderInArea(ped, c.x, c.y, c.z, s.p.radius or 8.0, 0.0, 0.0)
 end
 
+-- USE ANIMATED PROP (shared/director/steps.lua useProp; its prop's side: client/anim_props.lua). Two steps:
+--   usePropWalk  onto the spot the prop's animation plays from: on the paths to a point a metre behind it, then straight
+--                on, facing its way. Not there within its line-up time, or no nearer for USE_STUCK_MS, it is put there:
+--                faded out, moved, faded in (seen so on every game: NetworkFadeOutEntity).
+--   usePropPlay  the beat: on its spot exactly, then each clip at its moment from the server's (p.startAt, the server's
+--                clock: client/clock.lua), the last one held at its end. A game that takes it over part-way starts the
+--                clip playing then, where it is. Done at the beat's end.
+local USE_ON_M, USE_FACE_DEG = 0.15, 12.0       -- on its spot: this near, facing its way to this
+local USE_STUCK_MS, USE_STUCK_M = 3000, 0.25    -- no nearer by this in this long: stuck
+local USE_SNAP_M, USE_FADE_M = 0.6, 1.5         -- the beat finds it this near its spot: moved there; this far: faded there
+
+--- Is the job this one still, with the ped this game's?
+local function stillJob(netId, jobId)
+    local w = watches[netId]
+    local ped = pedFor(netId)
+    if not w or not w.brain.job or w.brain.job.id ~= jobId or not mine(ped) then return nil end
+    return ped
+end
+
+--- Put a ped on a spot, faded out and in (every game sees the fade). Waits.
+local function fadeOnto(ped, at)
+    NetworkFadeOutEntity(ped, false, true)
+    Wait(350)
+    if not DoesEntityExist(ped) then return end
+    ClearPedTasksImmediately(ped)
+    SetEntityCoordsNoOffset(ped, at.x + 0.0, at.y + 0.0, at.z + 0.0, false, false, false)
+    SetEntityHeading(ped, (at.heading or 0.0) + 0.0)
+    NetworkFadeInEntity(ped, true)
+end
+
+local function flatTo(ped, at)
+    local c = GetEntityCoords(ped)
+    local dx, dy = c.x - at.x, c.y - at.y
+    return math.sqrt(dx * dx + dy * dy)
+end
+
+local function headingOff(ped, h)
+    return math.abs((GetEntityHeading(ped) - h + 540.0) % 360.0 - 180.0)
+end
+
+STEP.usePropWalk = function(ped, w, s, left)
+    local p = s.p
+    local at, pre = p.at, p.pre
+    local look = {}
+    local netId, jobId = w.netId, w.brain.job.id
+    local deadline = GetGameTimer() + math.max(500, math.min(left, tonumber(p.lineUpMs) or left))
+    look.check = function() return look.state end
+    CreateThread(function()
+        local gait = GAIT[p.pace] or 1.0
+        local leg = flatTo(ped, at) > 2.0 and 'pre' or 'onto'
+        local best, bestAt = math.huge, GetGameTimer()
+        local issued = nil
+        while true do
+            local me = stillJob(netId, jobId)
+            if not me then return end
+            ped = me
+            local now = GetGameTimer()
+            local target = leg == 'pre' and pre or at
+            local d = flatTo(ped, target)
+            if d < best - USE_STUCK_M then best, bestAt = d, now end
+            if now >= deadline or (leg ~= 'turn' and now - bestAt >= USE_STUCK_MS) then
+                fadeOnto(ped, at)
+                look.state = 'done'
+                return
+            end
+            if leg == 'pre' then
+                if issued ~= 'pre' then
+                    TaskFollowNavMeshToCoord(ped, pre.x, pre.y, pre.z, gait, -1, 0.3, 0, at.heading or 0.0)
+                    issued = 'pre'
+                end
+                if d < 0.6 or flatTo(ped, at) < 1.2 then leg, best, bestAt = 'onto', math.huge, now end
+            elseif leg == 'onto' then
+                if issued ~= 'onto' then
+                    TaskGoStraightToCoord(ped, at.x, at.y, at.z, 1.0, -1, at.heading or 0.0, 0.05)
+                    issued = 'onto'
+                end
+                if d <= USE_ON_M then
+                    TaskAchieveHeading(ped, at.heading or 0.0, 1000)
+                    leg, issued = 'turn', 'turn'
+                end
+            elseif headingOff(ped, at.heading or 0.0) <= USE_FACE_DEG then
+                look.state = 'done'
+                return
+            end
+            Wait(100)
+        end
+    end)
+    return look
+end
+
+STEP.usePropPlay = function(ped, w, s, left)
+    local p = s.p
+    local e = DirectorAnimProps.get(p.anim)
+    local look = {}
+    if not e or not DirectorAnimProps.plays(p.anim) then
+        look.failed = true
+        return look
+    end
+    local at = p.at
+    if not Clock.synced() then Clock.sync() end   -- (the beat is timed by the server's clock)
+    local startAt = tonumber(p.startAt) or Clock.now()
+    local endAt = startAt + DirectorAnimProps.lengthMs(p.anim)
+    local netId, jobId = w.netId, w.brain.job.id
+    look.check = function() return Clock.now() >= endAt and 'done' or nil end
+    CreateThread(function()
+        if not LoadAnimDict(e.dict, 3000) then look.failed = true return end
+        ped = stillJob(netId, jobId)
+        if not ped then return end
+        -- On its spot exactly, before it starts (one taking it over part-way leaves it where the clip has it).
+        if Clock.now() < startAt then
+            local d = flatTo(ped, at)
+            if d > USE_FADE_M then
+                fadeOnto(ped, at)
+            elseif d > 0.02 or headingOff(ped, at.heading or 0.0) > 1.0 then
+                ClearPedTasks(ped)
+                if d > USE_SNAP_M then
+                    SetEntityCoordsNoOffset(ped, at.x + 0.0, at.y + 0.0, at.z + 0.0, false, false, false)
+                else
+                    local c = GetEntityCoords(ped)
+                    SetEntityCoordsNoOffset(ped, at.x + 0.0, at.y + 0.0, c.z, false, false, false)
+                end
+                SetEntityHeading(ped, (at.heading or 0.0) + 0.0)
+            end
+        end
+        for i, c in ipairs(e.clips) do
+            local from = startAt + math.floor((tonumber(c.at) or 0) * 1000)
+            local nxt = e.clips[i + 1]
+            local to = nxt and startAt + math.floor((tonumber(nxt.at) or 0) * 1000) or endAt
+            if Clock.now() < to then
+                while Clock.now() < from do
+                    if not stillJob(netId, jobId) then return end
+                    Wait(0)
+                end
+                ped = stillJob(netId, jobId)
+                if not ped then return end
+                local len = math.max(1, (tonumber(c.len) or 1) * 1000)
+                local ph = math.max(0.0, math.min(0.99, (Clock.now() - from) / len))
+                -- (Held at its end, AF_HOLD_LAST_FRAME: the next clip takes over from there, the last stays till the next step.)
+                TaskPlayAnim(ped, e.dict, c.clip, i == 1 and 8.0 or (tonumber(e.blendIn) or 4.0), -4.0, -1, 2, ph, false, false, false)
+                if ph > 0.02 then
+                    Wait(0)
+                    if stillJob(netId, jobId) then SetEntityAnimCurrentTime(ped, e.dict, c.clip, ph) end
+                end
+            end
+        end
+    end)
+    return look
+end
+
 STEP.teleport = function(ped, _, s)
     local a = s.p.at
     ClearPedTasksImmediately(ped)
@@ -1093,6 +1242,7 @@ local function jobDone(ped, look)
     if not look then return nil end
     if look.failed then return 'failed' end
     if look.sat then return DirectorTaskSteps.done(ped, look) end
+    if look.check then return look.check() end   -- (a step that says itself: Use Animated Prop's)
     if look.arrive then
         local a = look.arrive
         local c = GetEntityCoords(ped)

@@ -65,6 +65,7 @@ function DirectorNodes.physicsOff(w, piece)
     local d = type(w) == 'table' and type(w.def) == 'table' and w.def or {}
     if d.physics == false then return 'switched to static' end
     if piece.weapon then return 'a Remote Control Firearm' end
+    if piece.anim then return 'an animated prop' end
     if piece.attachTo then return 'attached to something' end
     if piece.interior then return 'inside an interior' end
     if not piece.collision then return 'not solid' end
@@ -221,14 +222,53 @@ local function sendSet(ctx, id)
     end
     -- An isolated tester's props are theirs alone (main.lua startRun); everyone's otherwise.
     local ok, why = PropSets.show(CORE, id, { props = list, tag = ctx:tag(), audience = ctx.run.propAudience })
-    -- The set is sent as a new one: the props playing tasks in it go on where their timelines are.
-    local moving = ctx.run.propMotions
-    if ok and moving then
+    -- The set is sent as a new one: the props playing tasks in it go on where their timelines are, and an animated
+    -- prop's beat where it is (DirectorNodes.playAnimProp).
+    local moving, acting = ctx.run.propMotions, ctx.run.propActs
+    if ok and (moving or acting) then
         for i, wid in ipairs(wids) do
-            if moving[wid] then PropSets.move(CORE, id, i, moving[wid]) end
+            if moving and moving[wid] then PropSets.move(CORE, id, i, moving[wid]) end
+            if acting and acting[wid] then PropSets.act(CORE, id, i, acting[wid]) end
         end
     end
     return ok, why
+end
+
+-- AN ANIMATED PROP'S BEAT (shared/director/anim_props.lua; Use Animated Prop, nodes_tasks.lua): its parts and its item
+-- played on every game from one moment, by the NPC whose clips they follow (server/prop_sets.lua PropSets.act). The
+-- prop is the run's (Show Prop), or the scenario's Always present one; the beat is kept with the run (run.propActs), so
+-- a set sent again carries it, and an Always present prop goes back as it was placed when the run ends (runEnded).
+
+--- Play an animated prop's beat: `act` = { a = its animation, at = server ms, net = the NPC's network id }. Answers
+--- true, or false and why (it is not in the world).
+---@return boolean ok
+---@return string|nil why
+function DirectorNodes.playAnimProp(ctx, wid, act)
+    local run = ctx.run
+    local setId, index = DirectorTasks.propSlot(run, wid)
+    local standing = false
+    if not setId then
+        -- An Always present one: its own set, one prop (main.lua makeStanding).
+        local h = Director.handleOf(run, wid)
+        if type(h) == 'table' and h.propSet then setId, index, standing = h.propSet, 1, true end
+    end
+    if not setId then return false, 'it is not in the world (Show Prop shows it, or make it Always present)' end
+    local ok, why = PropSets.act(CORE, setId, index, act)
+    if not ok then return false, why end
+    run.propActs = run.propActs or {}
+    run.propActs[wid] = act
+    if standing then
+        run.standingActs = run.standingActs or {}
+        run.standingActs[setId] = true
+    end
+    return true
+end
+
+--- A run is over: the Always present animated props it played go back as they were placed (the run's own props go with
+--- their sets). From Director.runEnded.
+function DirectorNodes.animPropsRunEnded(run)
+    for setId in pairs(run.standingActs or {}) do PropSets.act(CORE, setId, 1, false) end
+    run.standingActs, run.propActs = nil, nil
 end
 
 --- Where a run's prop is: its set's id and its place in the set's list (as sendSet sends it), or nil.
@@ -260,6 +300,7 @@ local function takeOut(ctx, wids, handles, touched)
         elseif type(h) == 'table' and h.propSet then
             ctx:remember(wid, nil)
             if ctx.run.propMotions then ctx.run.propMotions[wid] = nil end   -- (its tasks go with it)
+            if ctx.run.propActs then ctx.run.propActs[wid] = nil end         -- (and an animated prop's beat)
             local pieces = sets[h.propSet]
             if pieces then
                 pieces[wid] = nil

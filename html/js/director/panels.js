@@ -654,12 +654,14 @@ function cardsTab(ed) {
 
 /** The scenario's placed things for a picker: each its picture (an NPC's ped, a lore character's own, a car) and a line
  *  under it (its model). A car is named by its model alone ("sultan"), with its name under it only
- *  when another car has that model too. `weaponsOnly`: only its Fixed Weapons (props that are a gun: Fire Weapon's). */
-function worldOptions(ed, worldKind, weaponsOnly) {
+ *  when another car has that model too. `weaponsOnly`: only its Fixed Weapons (props that are a gun: Fire Weapon's).
+ *  `animOnly`: only its animated props (props with an animation: Use Animated Prop's). */
+function worldOptions(ed, worldKind, weaponsOnly, animOnly) {
     const modelOf = (w) => (w.def && typeof w.def.model === 'string' ? w.def.model : '');
     const carsOf = {};
     for (const w of ed.doc.world) if (w.kind === 'vehicle' && modelOf(w)) carsOf[modelOf(w)] = (carsOf[modelOf(w)] || 0) + 1;
-    return ed.doc.world.filter((w) => (!worldKind || w.kind === worldKind) && (!weaponsOnly || (w.def && w.def.weapon))).map((w) => {
+    return ed.doc.world.filter((w) => (!worldKind || w.kind === worldKind) && (!weaponsOnly || (w.def && w.def.weapon))
+        && (!animOnly || (w.def && w.def.anim))).map((w) => {
         const model = modelOf(w);
         const c = w.kind === 'npc' && w.def.lore ? (ed.lore || []).find((x) => x.key === w.def.lore) : null;
         // (c.portrait: the headshot of a look made in the character editor, lore-faces.js)
@@ -1111,6 +1113,13 @@ function weaponValue(ed, v) {
     return (ed.weapons || []).some((x) => x.name === up) ? up : name;
 }
 
+/** An animated prop's animation as More names it (client/director.lua sends them: shared/director/anim_props.lua), or
+ *  its id with what is wrong when this server has no such one (Check says so too). */
+function animText(ed, id) {
+    const a = (ed.anims || []).find((x) => x.id === id);
+    return a ? a.label : `${id} (not on this server)`;
+}
+
 /** The lore character an empty lore field means (server/director/lore.lua defaultOf): the NPC that starts the
  *  scenario when it is one, else its only lore NPC. null when there is none. */
 export function defaultLore(ed) {
@@ -1135,8 +1144,10 @@ function worldInfo(ed, w) {
     // (A route is its points: where it is, is its first placed one.)
     const first = w.kind === 'route' && Array.isArray(w.def.points) ? w.def.points.find((p) => p && p.at && typeof p.at.x === 'number') : null;
     const placed = w.kind === 'route' ? (first ? coordsText(first.at) : null) : coordsText(w.def.coords);
-    // (Its kind's title, things-data.js; a prop with a gun is a Remote Control Firearm.)
-    const kindText = w.kind === 'prop' && w.def.weapon ? 'Remote Control Firearm' : thingIs(w.kind, 'title') || w.kind;
+    // (Its kind's title, things-data.js; a prop with a gun is a Remote Control Firearm, one with an animation an animated
+    // prop.)
+    const kindText = w.kind === 'prop' && w.def.weapon ? 'Remote Control Firearm'
+        : w.kind === 'prop' && w.def.anim ? 'Animated prop' : thingIs(w.kind, 'title') || w.kind;
     // Always the run's (its kind's runOnly): Spawn Car makes a car, Lock / Unlock Door holds a door, Create Container
     // makes a container, and the run's end puts each away. A spot and a route are only places (place).
     const place = thingIs(w.kind, 'place');
@@ -1386,7 +1397,10 @@ function taskFields(ed, w, def, s, i, count, n) {
                 ? selectField(t, f.key, weaponValue(ed, v), ed.weapons.map((x) => [x.name, weaponText(x)]), { label: f.label, none: '— put it away —' })
                 : textField(t, f.key, v, { label: f.label, max: 64, placeholder: f.hint || 'WEAPON_PISTOL' });
         } else if (f.kind === 'world') {
-            html += selectField(t, f.key, v, worldOptions(ed, f.worldKind), { label: f.label, none: '— pick a placed thing —' });
+            // (`animOnly`: Use Animated Prop's prop, one of the animated props placed from the world builder's More.)
+            const opts = worldOptions(ed, f.worldKind, false, f.animOnly === true);
+            html += selectField(t, f.key, v, opts, { label: f.label, none: '— pick a placed thing —',
+                hint: f.animOnly && !opts.length ? 'place one from the world builder\'s More, Animated props' : '' });
         } else if (f.kind === 'take') {
             const takes = takesOf(w);
             html += selectField(t, f.key, v == null ? '' : String(v), takes.map((k) => [String(k.id), takeText(k)]),
@@ -2417,7 +2431,10 @@ function generalFields(ed, w, i) {
                 + '<div class="dr-hint">Selected in the world builder, a red line shows where it fires. Fire Weapon fires it.</div>';
         } else if (w.kind === 'prop') {
             const still = propStillWhy(w);
-            html += picked('Prop', w.def.model, 'none yet')
+            // (An animated prop, from the world builder's More: its animation, its model and parts that animation's.)
+            html += (w.def.anim ? picked('Animation', animText(ed, w.def.anim), 'none')
+                    + '<div class="dr-hint">Placed with its parts (a dumpster\'s lids). An NPC plays its animation with it: give the NPC a Use Animated Prop task. Its model is its animation\'s: to change it, place another from the world builder\'s More.</div>'
+                : picked('Prop', w.def.model, 'none yet'))
                 + textField(d, 'group', w.def.group, { label: 'Group', max: 40, placeholder: 'none',
                     hint: w.layer === 'standing' ? '' : 'Show Prop can bring a whole group in' })
                 + switchField(d, 'collision', w.def.collision, { label: 'Solid', fallback: true, hint: 'Players bump into it' })
@@ -2620,6 +2637,8 @@ function mergePages(htmls) {
 /** Why a prop stays where it is placed in a run whatever its Physics says (server/director/nodes_props.lua physicsOff),
  *  or ''. (A Fixed Weapon has a page of its own, and only it can be attached.) */
 function propStillWhy(w) {
+    // (As the server has it: nodes_props.lua physicsOff.)
+    if (w.def.anim) return 'an animated prop, it stays where it is placed';
     if (w.def.interior) return 'inside an interior, it stays where it is placed';
     if (w.def.collision === false) return 'not solid, it stays where it is placed';
     if (tasksOf(w).list.length) return 'its tasks move it, so it goes only where they take it';

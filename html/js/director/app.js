@@ -2890,6 +2890,8 @@ function builderExtras(w) {
     if (w.kind === 'route') return { loops: (d.order || 'loop') === 'loop' };
     // A Fixed Weapon: the gun it is (its aim line in the builder: client/furnish_builder.lua drawAim).
     if (w.kind === 'prop' && typeof d.weapon === 'string' && d.weapon) return { weapon: d.weapon };
+    // An animated prop: its animation, whose parts its copy is made with (client/furnish_builder.lua dressAnim).
+    if (w.kind === 'prop' && typeof d.anim === 'string' && d.anim) return { anim: d.anim };
     // A random vehicle: the models its copy goes through (client/furnish_builder.lua).
     if (w.kind === 'vehicle' && d.random) return { random: true, models: carModels(w).map((m) => m.model) };
     // A spot's marker, drawn where it stands (client/director_spots.lua): its look and size, and the symbol in its
@@ -2924,6 +2926,7 @@ function markOf(w, uses) {
                  pic: itemImageUrl(d.item) };
     }
     if (w.kind === 'prop' && d.weapon) return { detail: 'Remote Control Firearm' + (d.attach && d.attach.to ? ' · attached' : '') + used };
+    if (w.kind === 'prop' && d.anim) return { detail: 'Animated prop' + used };
     return { detail: (MARK_KIND[w.kind] || 'Thing') + used };
 }
 
@@ -3459,6 +3462,8 @@ function newWorldThing(kind, t, id) {
     // An interaction point: Use, facing the player (its page: panels.js promptGroup; a run: nodes_heist.lua promptSpec).
     else if (kind === 'prompt') w.def = { text: 'Use', billboard: true };
     else if (kind === 'door' || kind === 'prop') w.def = { model: t.model };
+    // An animated prop (the builder's More): a prop that names its animation (shared/director/anim_props.lua).
+    if (kind === 'prop' && typeof t.anim === 'string' && /^[a-z0-9_]{1,64}$/.test(t.anim)) w.def.anim = t.anim;
     // A Remote Control Firearm (the builder's More): a prop that is that gun, and fires as it (Fire Weapon).
     if (kind === 'prop' && typeof t.weapon === 'string' && /^WEAPON_[A-Z0-9_]+$/.test(t.weapon)) w.def.weapon = t.weapon;
     else if (kind === 'route') w.def = { points: [], order: 'loop', pace: 'walk' };
@@ -3626,6 +3631,8 @@ function applyBuilt(things, took, stay) {
         if (kind === 'npc' && typeof t.lore === 'string' && t.lore && w.def.lore !== t.lore) { w.def.lore = t.lore; applyLore(w); }
         // A Fixed Weapon without its gun (put down before the gun was kept with it): the builder knows it by its model.
         if (kind === 'prop' && !w.def.weapon && typeof t.weapon === 'string' && /^WEAPON_[A-Z0-9_]+$/.test(t.weapon)) w.def.weapon = t.weapon;
+        // (An animated prop keeps the animation it was placed with.)
+        if (kind === 'prop' && !w.def.anim && typeof t.anim === 'string' && /^[a-z0-9_]{1,64}$/.test(t.anim)) w.def.anim = t.anim;
         w.def.coords = coords;
         // Only a prop is tilted; the rest stand upright.
         const rx = kind === 'prop' && t.rot ? +t.rot.x || 0 : 0, ry = kind === 'prop' && t.rot ? +t.rot.y || 0 : 0;
@@ -4081,6 +4088,8 @@ export const builder = {
         const w = building && ed.doc && findWorld(ed.doc, id);
         if (!w || !thingIs(w.kind, 'remodel')) return 'That cannot change its model';
         if (w.kind === 'vehicle' && w.def.random) return 'A vehicle pool\'s models are on its page';
+        // (Its model and parts are its animation's: shared/director/anim_props.lua.)
+        if (w.kind === 'prop' && w.def.anim) return 'An animated prop is its animation\'s model: place another from More';
         const model = pick && typeof pick.model === 'string' ? pick.model : '';
         const lore = w.kind === 'npc' && pick && typeof pick.lore === 'string' && pick.lore ? pick.lore : null;
         if (!model) return 'Pick a model';
@@ -4904,6 +4913,8 @@ function roomApplied() {
 export async function open(d) {
     // GTA's weapons this game has, for an NPC's weapon (client/director.lua).
     if (d && Array.isArray(d.weapons)) ed.weapons = d.weapons;
+    // The animated props, by name (shared/director/anim_props.lua), for what an animated prop's row and page say.
+    if (d && Array.isArray(d.anims)) ed.anims = d.anims;
     if (!root) build();
     const world = !!(d && d.world === true);
     shown = true;
@@ -5131,7 +5142,7 @@ export function message(d) {
         // has it at once, so every card's picker lists it before a Save; and one taken out again since the last Save.
         case 'directorThingPlaced': {
             const id = builder.adopt({ kind: d.kind, model: d.model, label: d.label, lore: d.lore, random: d.random === true,
-                                       weapon: d.weapon, coords: d.coords });
+                                       weapon: d.weapon, anim: d.anim, coords: d.coords });
             if (id && Number.isInteger(d.index)) nuiCallback('directorBuilderId', { index: d.index, id });
             break;
         }

@@ -45,7 +45,9 @@ local function open(key, world)
     end
     DirectorEditorOpen, hidden = true, false
     Focus.take('director', { screen = true })
-    SendNUIMessage({ action = 'directorOpen', weapons = weapons(), openKey = type(key) == 'string' and key or nil,
+    -- (`anims`: the animated props, by name, for what an animated prop's row and page say: shared/director/anim_props.lua.)
+    SendNUIMessage({ action = 'directorOpen', weapons = weapons(), anims = DirectorAnimProps.list(),
+                     openKey = type(key) == 'string' and key or nil,
                      world = world == true, tutorial = GetResourceKvpInt(TUTORIAL_KVP) })
 end
 
@@ -569,8 +571,9 @@ local function modelOf(t)
     if t.kind == 'container' then return type(t.model) == 'string' and t.model or '' end
     if t.kind == 'spot' or t.kind == 'groundItem' or t.kind == 'point' or t.kind == 'route' or t.kind == 'prompt' then return '' end
     if t.kind == 'vehicle' and t.random == true and (type(t.model) ~= 'string' or t.model == '') then return '' end
-    -- A Fixed Weapon is its gun's own model, whatever the page last saved.
+    -- A Fixed Weapon is its gun's own model, whatever the page last saved; an animated prop its animation's.
     if t.kind == 'prop' and WeaponCatalog.modelOf(t.weapon) then return WeaponCatalog.modelOf(t.weapon) end
+    if t.kind == 'prop' and DirectorAnimProps.modelOf(t.anim) then return DirectorAnimProps.modelOf(t.anim) end
     return type(t.model) == 'string' and t.model ~= '' and t.model or nil
 end
 
@@ -627,6 +630,8 @@ local function extraOf(t)
     if t.kind == 'prop' then
         local wpn = WeaponCatalog.modelOf(t.weapon) and t.weapon:upper() or WeaponCatalog.weaponOf(t.model)
         if wpn then x.weapon = wpn end
+        -- An animated prop: its copy is made with its parts (furnish_builder.lua dressAnim).
+        if not wpn and DirectorAnimProps.get(t.anim) then x.anim = t.anim end
     end
     -- An NPC's lore character, weapon and outfit (furnish_builder.lua dressNpc).
     if t.kind == 'npc' then
@@ -794,6 +799,33 @@ local function weaponTiles()
     return weaponTileList
 end
 
+-- THE ANIMATED PROPS LIST (shared/director/anim_props.lua): More has one Animated props tile, which opens this list as
+-- the Props tab is laid out (html/js/furnisher.js): its group card, a category for each entry's group ('Bins'), and a
+-- tile for each this game has the model of. One placed is a prop that names its animation (def.anim), its model the
+-- animation's. { clusters, categories, props }; no props, and More has no Animated props tile.
+
+local animSourceList
+local function animSource()
+    if animSourceList then return animSourceList end
+    local props, categories, seen = {}, {}, {}
+    for _, a in ipairs(DirectorAnimProps.list()) do
+        if IsModelInCdimage(GetHashKey(a.model)) then
+            local cat = 'anim_' .. a.group:lower():gsub('[^%w]+', '_')
+            if not seen[cat] then
+                seen[cat] = true
+                categories[#categories + 1] = { key = cat, label = a.group, cluster = 'anims', glyph = 'box' }
+            end
+            props[#props + 1] = { model = a.model, kind = 'prop', anim = a.id, category = cat, name = a.label,
+                                  hasImage = true, fit = a.model }
+        end
+    end
+    table.sort(categories, function(x, y) return x.label < y.label end)
+    -- (Its group card shows the first one's picture, as a cluster card of the Props tab shows one of its props.)
+    local clusters = #props > 0 and { { key = 'anims', label = 'Animated props', glyph = 'box', model = props[1].model } } or {}
+    animSourceList = { clusters = clusters, categories = categories, props = props }
+    return animSourceList
+end
+
 --- Where a car's wheels touch, from where the builder's copy stands as the model it shows now.
 local function groundOf(p)
     local lift = liftOf(p.model, true)
@@ -819,6 +851,7 @@ local function builtRows(payload, was)
             lore = kind == 'npc' and type(x.lore) == 'string' and x.lore or nil,
             random = kind == 'vehicle' and x.random == true or nil,
             weapon = isProp and type(x.weapon) == 'string' and x.weapon or nil,
+            anim = isProp and type(x.anim) == 'string' and x.anim or nil,
             coords = { x = p.x, y = p.y, z = p.z, heading = (tonumber(p.rz) or 0.0) % 360.0,
                        ground = kind == 'vehicle' and groundOf(p) or nil },
             rot = isProp and { x = tilt(p.rx), y = tilt(p.ry) } or nil,
@@ -899,7 +932,7 @@ RegisterNUICallback('directorBuild', function(d, cb)
         -- `director`: the page's Configure and Blueprint window. `autosave`: the page saves every five minutes
         -- while there is something to save. `configure`: the thing whose Configure opens first.
         page = { tabs = { 'catalog', 'npcs', 'vehicles', 'more', 'placed' }, done = 'Save', byName = true, vehicles = vehicles(),
-                 weapons = firearmTile(),
+                 weapons = firearmTile(), anims = animSource(),
                  director = true, autosave = d.autosave ~= false, configure = view and d.focus or nil },
         onDone = function(payload)
             SendNUIMessage({ action = 'directorBuilt', things = builtRows(payload, held and held.was or was), took = held and held.took or took })

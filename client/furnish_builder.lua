@@ -251,11 +251,59 @@ function FurnishBuilder.spawn(it)
     return true, ent
 end
 
+-- AN ANIMATED PROP'S COPY (its extra.anim: shared/director/anim_props.lua) is made with its parts, as a run makes it
+-- (client/prop_sets.lua): a dumpster's lids on their hinges, attached to the copy, so they follow it as it is dragged
+-- and turned. Kept by the copy: those of a copy that has gone are deleted on the next frame (FurnishBuilder.frame),
+-- and every one as the builder closes.
+local animParts = {}   -- [copy entity] = { part entity, ... }
+
+local function dropAnimParts(parent)
+    for _, e in ipairs(animParts[parent] or {}) do
+        if DoesEntityExist(e) then DeleteEntity(e) end
+    end
+    animParts[parent] = nil
+end
+
+--- The parts of copies that have gone (deleted, or made again as another model), every frame.
+local function sweepAnimParts()
+    for parent in pairs(animParts) do
+        if not DoesEntityExist(parent) then dropAnimParts(parent) end
+    end
+end
+
+local function dressAnim(it, ent)
+    local x = it.extra
+    if type(x) ~= 'table' or ed.kindOf(it) ~= 'prop' or not DirectorAnimProps.get(x.anim) or animParts[ent] then return end
+    local list = {}
+    animParts[ent] = list
+    local parts = DirectorAnimProps.parts(x.anim)
+    CreateThread(function()
+        for _, q in ipairs(parts) do
+            local hash = GetHashKey(q.model)
+            -- (Loading waits: a copy that went meanwhile gets none.)
+            if IsModelInCdimage(hash) and LoadModel(hash) and animParts[ent] == list and DoesEntityExist(ent) then
+                local o, r = q.offset, q.rot
+                local c = GetOffsetFromEntityInWorldCoords(ent, o.x, o.y, o.z)
+                local e = CreateObjectNoOffset(hash, c.x, c.y, c.z, false, false, false)
+                if e and e ~= 0 then
+                    SetEntityCollision(e, false, false)   -- (as the copy: it would block the placement ray)
+                    SetEntityAsMissionEntity(e, true, true)
+                    AttachEntityToEntity(e, ent, 0, o.x, o.y, o.z, r.x, r.y, r.z, false, false, false, false, 2, true)
+                    list[#list + 1] = e
+                end
+            end
+            SetModelAsNoLongerNeeded(hash)
+        end
+    end)
+end
+
 --- A copy of one of the Director's things was made (ped, car or prop, from the furnisher's spawnWorking): the
 --- resources that keep something on it hear, so it can look as a run makes it (whip_autos: a car's Whiplash look).
 --- A local event, whip_core:director:builderCopy { id, kind, model, entity, data = { [resource] = what it keeps } };
---- the copy is this game's own (not networked), made again whenever its model or that data changes.
+--- the copy is this game's own (not networked), made again whenever its model or that data changes. An animated
+--- prop's gets its parts (dressAnim).
 function FurnishBuilder.dress(it, ent)
+    if ent and ent ~= 0 then dressAnim(it, ent) end
     local x = it.extra
     if not ent or ent == 0 or type(x) ~= 'table' or type(x.id) ~= 'string' or type(x.ext) ~= 'table' or not next(x.ext) then return end
     TriggerEvent('whip_core:director:builderCopy', { id = x.id, kind = x.kind, model = it.model, entity = ent, data = x.ext })
@@ -835,6 +883,7 @@ function FurnishBuilder.placed(it, index)
                      lore = type(x) == 'table' and x.lore or nil,
                      random = type(x) == 'table' and x.random == true or nil,
                      weapon = type(x) == 'table' and x.weapon or nil,   -- (a Fixed Weapon: the gun it is)
+                     anim = type(x) == 'table' and x.anim or nil,       -- (an animated prop: its animation)
                      coords = { x = it.x, y = it.y, z = it.z, heading = (it.rz or 0.0) % 360.0 } })
 end
 
@@ -894,6 +943,7 @@ function FurnishBuilder.frame()
     WorldMarks.begin()
     local items, selected = ed.items(), ed.selected()
     cycleRandom(items, selected)
+    sweepAnimParts()
     -- A thing's task points only while it (or one of them) is selected, with the line through them. A route's points
     -- always, with theirs: a route is only its points.
     local owner = pointsOwner(items, selected)
@@ -1120,6 +1170,10 @@ function FurnishBuilder.pick(data)
         end
         -- A Fixed Weapon (More, Weapons): a prop that is that gun, its model the gun's own.
         if kind == 'prop' and WeaponCatalog.modelOf(data.weapon) == model then x.weapon = data.weapon:upper() end
+        -- An animated prop (More, Animated props): a prop that names its animation, its model the animation's.
+        if kind == 'prop' and not x.weapon and type(data.anim) == 'string' and DirectorAnimProps.modelOf(data.anim) == model then
+            x.anim = data.anim
+        end
         ed.placeNew(model, extraFor(x), PICKED)
         return
     end
@@ -1260,6 +1314,7 @@ end
 function FurnishBuilder.stop()
     previewStop()
     ghostGone()
+    for parent in pairs(animParts) do dropAnimParts(parent) end
     DirectorRoom.stopDrawing()
     WorldMarks.stop()
     FurnishBuilder.reset()

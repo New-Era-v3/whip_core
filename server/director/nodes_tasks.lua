@@ -68,6 +68,7 @@ end
 local emoteAnim = DirectorTasks.emoteAnim
 
 local TAKE_LEAD_MS = 600   -- a take starts this far ahead, so the game playing it has it in hand
+local PLAY_LEAD_MS = 600   -- an animated prop's beat starts this far ahead, so the NPC's game and the prop's have it
 
 --- The game a run's takes play on (server/actors.lua's pin): ONE for all of them, so cars that hit each other
 --- do so on one game and the recorded crash happens again. The player the card is about, else the run player
@@ -199,8 +200,9 @@ local function stepResolver(src)
 end
 
 --- A run's: its players, its placed things as the run made them, and its own steps. `car`: the car the list plays on
---- (its trailers' takes play beside it).
-local function resolverFor(ctx, here, car)
+--- (its trailers' takes play beside it). `selfNet()`: the network id of the NPC playing the list (an animated prop's
+--- beat hangs its item in that NPC's hand).
+local function resolverFor(ctx, here, car, selfNet)
     local run = ctx.run
     local trigger = Director.playerOf(ctx)
     local function thing(id) return thingNow(run, id) end
@@ -234,6 +236,12 @@ local function resolverFor(ctx, here, car)
                 p.pin = takePin(ctx, here())
                 -- (Its trailers, each on its own recorded track from the same moment.)
                 towTracks(ctx, p, car)
+            elseif d and d.animPlay then
+                -- An animated prop's beat (Use Animated Prop, its NPC on its spot now): its moment, the NPC's clips
+                -- played from it by the NPC's game, the prop's lid and bag by every game (nodes_props.lua).
+                p.startAt = GetGameTimer() + PLAY_LEAD_MS
+                local ok, why = DirectorNodes.playAnimProp(ctx, p.prop, { a = p.anim, at = p.startAt, net = selfNet and selfNet() or nil })
+                if not ok then ctx:log('%s: its animation plays without the prop moving: %s', tostring(p.prop), tostring(why)) end
             elseif DirectorSteps.waitsOnCard(step.t, p) then
                 -- A Wait for a card: done once the card gives one of the outcomes picked, counted from now (its game
                 -- just waits: server/task_seq.lua asks this).
@@ -318,9 +326,13 @@ function DirectorTasks.start(ctx, worldId, opts)
                 local info = Npcs.get(npc)
                 return info and info.coords or nil
             end
+            local selfNet = function()
+                local info = Npcs.get(npc)
+                return info and info.netId or nil
+            end
             st.live = st.live + 1
-            local ok, why = Npcs.runTasks(CORE, npc, plan, { resolve = resolverFor(ctx, here), onEnd = ended, log = log,
-                                                             from = from('npc:' .. npc) })
+            local ok, why = Npcs.runTasks(CORE, npc, plan, { resolve = resolverFor(ctx, here, nil, selfNet), onEnd = ended,
+                                                             log = log, from = from('npc:' .. npc) })
             if ok then
                 started = started + 1
             else

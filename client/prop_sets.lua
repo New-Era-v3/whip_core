@@ -144,6 +144,75 @@ local function release(model)
     if not held[model] then SetModelAsNoLongerNeeded(model) end
 end
 
+-- A prop's parts (server/prop_sets.lua WITH PARTS: a dumpster's lids): made with it and attached to it, so they go
+-- where it goes, and deleted with it. Kept by the prop's object, not its key, so a prop handed over to its
+-- replacement (takeOver) keeps its parts. (One inside an MLO: its parts are not filed in its room.)
+local partEnts = {}   -- [prop object] = { part entity, ... }
+
+local function partHash(m)
+    local hash = m:match('^%d+$') and tonumber(m) or GetHashKey(m)
+    if hash > 0x7FFFFFFF then hash = hash - 0x100000000 end
+    return hash
+end
+
+--- A piece's parts as they came: { { m, x, y, z, rx, ry, rz, k } } and what they are as one string (samePiece), or nil.
+local function partsOf(list)
+    if type(list) ~= 'table' then return nil end
+    local out, sig = {}, {}
+    for _, q in ipairs(list) do
+        if type(q) == 'table' and type(q.m) == 'string' and q.m ~= '' then
+            local w = { m = q.m, x = tonumber(q.x) or 0.0, y = tonumber(q.y) or 0.0, z = tonumber(q.z) or 0.0,
+                        rx = tonumber(q.rx) or 0.0, ry = tonumber(q.ry) or 0.0, rz = tonumber(q.rz) or 0.0,
+                        k = type(q.k) == 'string' and q.k or nil }
+            out[#out + 1] = w
+            sig[#sig + 1] = ('%s@%.3f,%.3f,%.3f,%.1f,%.1f,%.1f'):format(w.m, w.x, w.y, w.z, w.rx, w.ry, w.rz)
+        end
+    end
+    if #out == 0 then return nil end
+    return out, table.concat(sig, ';')
+end
+
+--- Make a just-made prop's parts on it. Loading waits: one whose prop went meanwhile is not made.
+local function makeParts(obj, p)
+    if not p.parts then return end
+    local list = { byKey = {} }   -- (byKey: [its key] = the part, for what plays it: client/anim_props.lua)
+    partEnts[obj] = list
+    for _, q in ipairs(p.parts) do
+        local hash = partHash(q.m)
+        if not IsModelInCdimage(hash) then
+            if not missing[q.m] then
+                missing[q.m] = true
+                print(('[whip_core:propsets] %s (a part) is not a model this game has: left out'):format(q.m))
+            end
+        else
+            local model = LoadModel(hash)
+            if model and partEnts[obj] == list and DoesEntityExist(obj) then
+                local c = GetOffsetFromEntityInWorldCoords(obj, q.x + 0.0, q.y + 0.0, q.z + 0.0)
+                local e = CreateObjectNoOffset(model, c.x, c.y, c.z, false, false, false)
+                if e and e ~= 0 then
+                    SetEntityAsMissionEntity(e, true, true)
+                    if p.nocol then SetEntityCollision(e, false, false) end
+                    AttachEntityToEntity(e, obj, 0, q.x + 0.0, q.y + 0.0, q.z + 0.0, q.rx + 0.0, q.ry + 0.0, q.rz + 0.0,
+                        false, false, not p.nocol, false, 2, true)
+                    if p.dd then SetEntityLodDist(e, p.dd) end
+                    list[#list + 1] = e
+                    if q.k then list.byKey[q.k] = e end
+                end
+            end
+            if model then release(model) end
+        end
+    end
+end
+
+--- A prop's parts see-through as it is (a fade), or solid again at 255.
+local function partsAlpha(obj, alpha)
+    for _, e in ipairs(partEnts[obj] or {}) do
+        if DoesEntityExist(e) then
+            if alpha >= 255 then ResetEntityAlpha(e) else SetEntityAlpha(e, alpha, false) end
+        end
+    end
+end
+
 local placeMoving   -- defined below
 local watchAttached -- defined below
 local parentOf, ride -- defined below, with the attached props
@@ -184,9 +253,21 @@ local function spawn(p)
         startWatch()
     end
     handedOver(key)
+    -- Last: its parts' models may have to load.
+    makeParts(obj, p)
 end
 
 local function deleteObj(obj)
+    local list = obj and partEnts[obj]
+    if list then
+        partEnts[obj] = nil
+        for _, e in ipairs(list) do
+            if DoesEntityExist(e) then
+                SetEntityAsMissionEntity(e, true, true)
+                DeleteEntity(e)
+            end
+        end
+    end
     if obj and DoesEntityExist(obj) then
         SetEntityAsMissionEntity(obj, true, true)
         DeleteEntity(obj)
@@ -226,7 +307,7 @@ local sweeping = false
 local function samePiece(a, b)
     return a.m == b.m and math.abs(a.x - b.x) < 0.01 and math.abs(a.y - b.y) < 0.01 and math.abs(a.z - b.z) < 0.01
         and math.abs(a.rx - b.rx) < 0.1 and math.abs(a.ry - b.ry) < 0.1 and math.abs(a.rz - b.rz) < 0.1
-        and a.interior == b.interior and a.light == b.light and a.nocol == b.nocol and a.dd == b.dd
+        and a.interior == b.interior and a.light == b.light and a.nocol == b.nocol and a.dd == b.dd and a.pk == b.pk
 end
 
 local function nearPiece(a, b)
@@ -320,20 +401,14 @@ end
 -- set goes.
 local readyPieces = {}   -- [key] = piece, replaced by a new table on every change
 local holding = {}       -- [key] = the model hash this ready piece holds
+local holdingParts = {}  -- [key] = { the model hashes its parts hold }
 
-local function hold(p)
-    if holding[p.key] or missing[p.m] then return end
-    local hash = modelOf(p)
-    if not hash then return end
+local function holdHash(hash)
     RequestModel(hash)   -- not waited for
-    holding[p.key] = hash
     held[hash] = (held[hash] or 0) + 1
 end
 
-local function unhold(key)
-    local hash = holding[key]
-    if not hash then return end
-    holding[key] = nil
+local function unholdHash(hash)
     local n = (held[hash] or 1) - 1
     if n > 0 then
         held[hash] = n
@@ -341,6 +416,32 @@ local function unhold(key)
         held[hash] = nil
         SetModelAsNoLongerNeeded(hash)
     end
+end
+
+local function hold(p)
+    if holding[p.key] or missing[p.m] then return end
+    local hash = modelOf(p)
+    if not hash then return end
+    holdHash(hash)
+    holding[p.key] = hash
+    -- (Its parts' models too: made with it, they are there the moment it is.)
+    if p.parts then
+        local list = {}
+        for _, q in ipairs(p.parts) do
+            local h = partHash(q.m)
+            if IsModelInCdimage(h) then holdHash(h); list[#list + 1] = h end
+        end
+        holdingParts[p.key] = list
+    end
+end
+
+local function unhold(key)
+    local hash = holding[key]
+    if not hash then return end
+    holding[key] = nil
+    unholdHash(hash)
+    for _, h in ipairs(holdingParts[key] or {}) do unholdHash(h) end
+    holdingParts[key] = nil
 end
 
 StreamProps.addStream({
@@ -394,10 +495,12 @@ local function add(wireId, w)
     for i, p in ipairs(w.props) do
         if type(p) == 'table' and type(p.m) == 'string' and tonumber(p.x) and tonumber(p.y) and tonumber(p.z) then
             local key = wireId .. ':' .. i
+            local parts, pk = partsOf(p.parts)
             nextPieces[key] = { key = key, set = wireId, m = p.m, x = p.x + 0.0, y = p.y + 0.0, z = p.z + 0.0,
                                 rx = tonumber(p.rx) or 0.0, ry = tonumber(p.ry) or 0.0, rz = tonumber(p.rz) or 0.0,
                                 interior = p.interior == true, light = p.light == true, nocol = p.nocol == true,
                                 wpn = type(p.wpn) == 'string' and p.wpn or nil, att = type(p.att) == 'table' and p.att or nil,
+                                parts = parts, pk = pk,
                                 hx = p.x + 0.0, hy = p.y + 0.0, hz = p.z + 0.0 }
             -- Seen from further (drawDistance): made out to it (the streamer adds `reach` to the range) and drawn
             -- that far (spawn).
@@ -495,6 +598,7 @@ local function apply(obj, p, m, now)
     SetEntityCoordsNoOffset(obj, x, y, z, false, false, false)
     SetEntityRotation(obj, p.rx + 0.0, p.ry + 0.0, h + 0.0, 2, false)
     if alpha >= 255 then ResetEntityAlpha(obj) else SetEntityAlpha(obj, alpha, false) end
+    partsAlpha(obj, alpha)
     if look then SetObjectTextureVariation(obj, look) end
     return moving
 end
@@ -553,6 +657,7 @@ RegisterNetEvent('whip_core:client:propMotions', function(wireId, ver, list)
                 SetEntityCoordsNoOffset(obj, p.x, p.y, p.z, false, false, false)
                 SetEntityRotation(obj, p.rx + 0.0, p.ry + 0.0, p.rz + 0.0, 2, false)
                 ResetEntityAlpha(obj)
+                partsAlpha(obj, 255)
             end
         end
     end
@@ -668,6 +773,19 @@ function PropSets.pieceOf(wireId, index)
     local key = tostring(wireId) .. ':' .. tostring(index)
     local obj = ents[key]
     return obj and DoesEntityExist(obj) and obj or nil, pieces[key]
+end
+
+--- One of a made prop's parts by its key (WITH PARTS: server/prop_sets.lua): the part's object and how it sits on the
+--- prop ({ m, x, y, z, rx, ry, rz, k }), or nil while it is not made here.
+function PropSets.partOf(wireId, index, key)
+    local obj, p = PropSets.pieceOf(wireId, index)
+    local list = obj and partEnts[obj]
+    local e = list and list.byKey[key]
+    if not e or not DoesEntityExist(e) then return nil end
+    for _, q in ipairs(p and p.parts or {}) do
+        if q.k == key then return e, q, obj end
+    end
+    return nil
 end
 
 --- Which set's piece an object is: wireId, index, or nil.

@@ -285,13 +285,16 @@ local coordsOf = DirectorKit.place
 
 --- A placed prop as a prop set piece (server/prop_sets.lua): where it is, how it is turned, and what
 --- its game needs to know (an interior to wait for, a lamp, no collision). A Fixed Weapon (def.weapon) is its gun's
---- world model; one attached (def.attach.to) carries what it is on (`attachTo`), resolved as its set is sent
+--- world model; an animated prop (def.anim, shared/director/anim_props.lua) is its entry's model with its parts
+--- (`anim` says which); one attached (def.attach.to) carries what it is on (`attachTo`), resolved as its set is sent
 --- (nodes_props.lua). Nil when it is not placed.
 ---@return table|nil piece
 function Director.propPiece(def)
     local c = coordsOf(type(def) == 'table' and def.coords or nil)
     local weapon = type(def) == 'table' and WeaponCatalog.modelOf(def.weapon) and def.weapon:upper() or nil
-    local model = weapon and WeaponCatalog.modelOf(weapon) or (type(def) == 'table' and def.model)
+    local anim = not weapon and type(def) == 'table' and DirectorAnimProps.get(def.anim) and def.anim or nil
+    local model = weapon and WeaponCatalog.modelOf(weapon) or anim and DirectorAnimProps.modelOf(anim)
+        or (type(def) == 'table' and def.model)
     if not c or type(model) ~= 'string' or model == '' then return nil end
     local r = type(def.rot) == 'table' and def.rot or {}
     -- A lamp: the one catalog's Lighting (the Director's props are the furnisher's).
@@ -304,6 +307,8 @@ function Director.propPiece(def)
         light = def.light == true or (row ~= nil and row.category == 'lighting'),
         collision = def.collision ~= false,
         weapon = weapon,
+        anim = anim,
+        parts = anim and DirectorAnimProps.parts(anim) or nil,
         attachTo = attach,
     }
 end
@@ -1457,6 +1462,9 @@ function Director.runEnded(run, outcome, reason)
     end
     DirectorTalk.runEnded(run)
     DirectorSpeakers.runEnded(run)   -- the songs it plays on speakers stop with it
+    -- Its Always present animated props back as they were placed (nodes_props.lua).
+    local okA, errA = pcall(DirectorNodes.animPropsRunEnded, run)
+    if not okA then say('^1run %d: its animated props could not be put back: %s^0', run.id, tostring(errA)) end
     if run.scenario then refreshStart(run.scenario) end
     -- A test's own end goes to its strip (server/director/hub.lua), not to a notification.
     if run.test then

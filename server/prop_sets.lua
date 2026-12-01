@@ -46,6 +46,14 @@
 --   * SEEN FROM FURTHER (`drawDistance = metres`, up to MAX_DRAW): each game makes it out to that distance (not just
 --     the usual 150 m) and draws it that far (SetEntityLodDist), past its model's own draw distance. For a thing that
 --     must be seen from afar (a speaker heard from 300 m); a little more drawing per prop, nothing on the network.
+--   * WITH PARTS (`parts = { { model, offset = { x, y, z }, rot = { x, y, z } }, ... }`, up to MAX_PARTS): models each
+--     game makes with the prop and attaches to it, each one's origin at that offset and turn from the prop's: one
+--     thing of several models (a dumpster and its two lids: the Director's animated props,
+--     shared/director/anim_props.lua). They go where the prop goes, fade as it fades, and go with it. A part's `key`
+--     names it for what plays it.
+--   * PLAYING AN ANIMATED PROP'S BEAT (PropSets.act): a prop with parts plays its entry's beat from a moment (the server's
+--     milliseconds), following the clips of the NPC who uses it: each game turns its parts and hangs its item in that
+--     NPC's hand (client/anim_props.lua). Kept with the set, so a game that comes near later, or logs in, is sent it too.
 
 PropSets = {}
 
@@ -60,6 +68,7 @@ PropSets.maxProps = maxProps   -- the Director's run readying keeps to it too (n
 local nextWire = 0
 local live = {}   -- [wireId] = the record up now
 local MAX_DRAW = 500   -- metres: the furthest a prop's drawDistance may be
+local MAX_PARTS = 8    -- models made with one prop (`parts`)
 
 local function num(v) return type(v) == 'number' and v == v and v ~= math.huge and v ~= -math.huge end
 
@@ -73,6 +82,29 @@ end
 
 --- One prop as each game makes it, or nil and why.
 local readAttach   -- (below)
+
+--- A prop's parts as each game takes them: { { m, x, y, z, rx, ry, rz } }. Answers them, or nil and why.
+local function readParts(list)
+    if type(list) ~= 'table' or #list > MAX_PARTS then return nil, ('parts is a list of at most %d { model, offset, rot }'):format(MAX_PARTS) end
+    local out = {}
+    for j, q in ipairs(list) do
+        if type(q) ~= 'table' or type(q.model) ~= 'string' or #q.model == 0 or #q.model > 64 or not q.model:match('^[%w_]+$') then
+            return nil, ('part %d: model is a prop\'s name (letters, digits and _)'):format(j)
+        end
+        local w = { m = q.model:lower(), x = 0.0, y = 0.0, z = 0.0, rx = 0.0, ry = 0.0, rz = 0.0,
+                    k = type(q.key) == 'string' and q.key:match('^[%w_]+$') and q.key:sub(1, 16) or nil }
+        if q.offset ~= nil then
+            w.x, w.y, w.z = readVec(q.offset)
+            if not w.x then return nil, ('part %d: offset is { x, y, z }: metres from the prop\'s origin'):format(j) end
+        end
+        if q.rot ~= nil then
+            w.rx, w.ry, w.rz = readVec(q.rot)
+            if not w.rx then return nil, ('part %d: rot is { x, y, z }: degrees, turned from the prop'):format(j) end
+        end
+        out[j] = w
+    end
+    return out
+end
 
 local function readProp(p, i, owner)
     if type(p) ~= 'table' then return nil, ('prop %d is { model, coords, rot }'):format(i) end
@@ -111,6 +143,11 @@ local function readProp(p, i, owner)
         local a, why = readAttach(p, owner)
         if not a then return nil, ('prop %d: %s'):format(i, why) end
         w.att = a
+    end
+    if p.parts ~= nil then
+        local parts, why = readParts(p.parts)
+        if not parts then return nil, ('prop %d: %s'):format(i, why) end
+        if #parts > 0 then w.parts = parts end
     end
     return w
 end
@@ -184,10 +221,16 @@ local function sendMotions(rec, src)
     TriggerClientEvent('whip_core:client:propMotions', src, rec.wireId, rec.mver, rec.motions)
 end
 
+--- A set's animated props' beats to one game (PropSets.act), when it has any.
+local function sendActs(rec, src)
+    if rec.acts and next(rec.acts) then TriggerClientEvent('whip_core:client:propActs', src, rec.wireId, rec.acts) end
+end
+
 local function send(rec, src, on)
     if on then
         rec.sentTo[src] = true
         TriggerClientEvent('whip_core:client:propSet', src, rec.wireId, rec.wire)
+        sendActs(rec, src)
         if rec.mver then rec.mAcked[src] = nil; sendMotions(rec, src) end
     elseif rec.sentTo[src] then
         rec.sentTo[src] = nil
@@ -293,6 +336,31 @@ function PropSets.move(owner, id, index, motion)
     return true
 end
 
+--- Play an animated prop's beat on one prop of a set (PLAYING AN ANIMATED PROP'S BEAT, above), or put it back still.
+---@param index number|nil  the prop's place in the set's list (1, 2, ...)
+---@param act table|false   { a = its animated prop's entry (shared/director/anim_props.lua), at = server ms, net = the
+---                         network id of the NPC playing it (nil: none, its parts alone) } | false (as placed)
+---@return boolean ok
+---@return string|nil why
+function PropSets.act(owner, id, index, act)
+    local rec = reg:get(reg:keyOf(owner, id))
+    if not rec or rec.gone then return false, 'no such set of yours' end
+    index = math.tointeger(tonumber(index))
+    if not index or not rec.wire.props[index] then return false, 'no such prop in that set' end
+    local a = nil
+    if act then
+        if type(act) ~= 'table' or type(act.a) ~= 'string' or #act.a > 64 or not num(tonumber(act.at)) then
+            return false, 'an act is { a = an animated prop\'s entry, at = server ms, net }'
+        end
+        local net = math.tointeger(tonumber(act.net))
+        a = { a = act.a, at = math.floor(tonumber(act.at) --[[@as number]]), net = net and net > 0 and net or nil }
+    end
+    rec.acts = rec.acts or {}
+    rec.acts[index] = a
+    for src in pairs(rec.sentTo) do TriggerClientEvent('whip_core:client:propActs', src, rec.wireId, rec.acts) end
+    return true
+end
+
 --- Every game a set went to has its latest motions? (Sent again each second until each says so.)
 Every('prop motions', 1000, function()
     local now = GetGameTimer()
@@ -360,8 +428,9 @@ Character.onLife('loaded', function(e)
         end
     end
     TriggerClientEvent('whip_core:client:propSets', src, list)
-    -- ...and the ones moving, where they are by now.
+    -- ...and the ones moving, where they are by now, and the animated props' beats.
     for _, rec in pairs(live) do
+        if rec.sentTo[src] then sendActs(rec, src) end
         if rec.sentTo[src] and rec.mver then
             rec.mAcked[src], rec.mSent[src] = nil, nil
             sendMotions(rec, src)
@@ -390,7 +459,7 @@ end)
 -- ============================================
 
 --- Props made by each player's game: ShowPropSet(id, { props = { { model, coords, rot | heading,
---- interior, light, collision, drawDistance } }, audience, tag }) -> true | false, why. The same id again replaces it.
+--- interior, light, collision, drawDistance, parts } }, audience, tag }) -> true | false, why. The same id again replaces it.
 exports('ShowPropSet', function(id, spec)
     local owner = Registry.caller()
     return PropSets.show(owner, id, spec)

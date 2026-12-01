@@ -59,6 +59,9 @@ shared_script 'shared/throw_aim.lua'
 shared_script 'shared/director/kit.lua'
 shared_script 'shared/director/steps.lua'
 shared_script 'shared/director/things.lua'
+-- The animated props (data first: anim_props.lua reads it as it loads).
+shared_script 'shared/director/anim_props_data.lua'
+shared_script 'shared/director/anim_props.lua'
 
 server_scripts {
     '@oxmysql/lib/MySQL.lua',
@@ -399,6 +402,7 @@ client_scripts {
     'client/systems_editor.lua',
     'client/blips.lua',
     'client/prop_sets.lua',
+    'client/anim_props.lua',    -- after prop_sets.lua: it plays animated props' beats on its props
     'client/emotes.lua',
     'client/emote_place.lua',   -- after emotes.lua: it adds to the Emotes table
     'client/death.lua',

@@ -178,6 +178,33 @@ local function targetExtra(raw, p, world)
     return nil
 end
 
+-- USE ANIMATED PROP (shared/director/steps.lua useProp): the walk onto the prop's spot, then its beat there.
+local USE_BACK_M    = 1.0    -- the walk heads first for a point this far behind the spot, to come onto it walking forwards
+local USE_GRACE_MS  = 3000   -- the walk's own give-up is its line-up time and this: its game puts it on the spot before
+local PLAY_SPARE_MS = 8000   -- the beat's give-up beyond its length (a slow game, a late start)
+
+--- Use Animated Prop's two steps for the prop `id` of `world` (p: its values): usePropWalk onto its spot, usePropPlay
+--- its beat. nil and why when that prop has no animation to play, or is not placed.
+local function animPropSteps(world, id, p)
+    local w = world and world[id]
+    local def = type(w) == 'table' and type(w.def) == 'table' and w.def or nil
+    local anim = def and def.anim
+    if not (def and w.kind == 'prop' and DirectorAnimProps.plays(anim)) then
+        return nil, 'Animated prop: that prop has no animation (place one from the world builder\'s More, Animated props)'
+    end
+    local c = coords(def.coords)
+    if not c then return nil, 'Animated prop: it is not placed in the world' end
+    local x, y, z, h = DirectorAnimProps.standAt(anim, c)
+    local at = { x = x, y = y, z = z, heading = h }
+    local lineUpMs = math.floor(math.max(2, math.min(120, tonumber(p.lineUp) or 15)) * 1000)
+    return {
+        { k = 'w', t = 'usePropWalk', timing = 'until', giveUpMs = lineUpMs + USE_GRACE_MS,
+          p = { at = at, pre = DirectorAnimProps.behind(at, USE_BACK_M), pace = p.pace or 'walk', lineUpMs = lineUpMs } },
+        { k = 'p', t = 'usePropPlay', timing = 'until', giveUpMs = DirectorAnimProps.lengthMs(anim) + PLAY_SPARE_MS,
+          p = { at = at, prop = id, anim = anim } },
+    }
+end
+
 --- A thing's task list as the server plays it: { steps, after, fight }, plus the problems found (a step
 --- with one is left out). `kind` is the thing's ('npc', 'vehicle', 'prop'); `world` the scenario's
 --- [id] = thing, for the fields that name one; `owner` the thing itself (a car's take is one of its own).
@@ -239,6 +266,11 @@ function DirectorTasks.compile(kind, tasks, world, owner)
                 -- Its route's walks and stops, once round, in its place.
                 local plan, why = DirectorRoutes.plan(world and world[p[d.route]], { once = true, loose = p.loose == true })
                 if plan then walk = plan.steps else bad = 'Route: ' .. tostring(why) end
+            end
+            if not bad and d.animProp then
+                -- The walk onto the animated prop's spot and its beat there, in its place.
+                local use, why = animPropSteps(world, p[d.animProp], p)
+                if use then walk = use else bad = why end
             end
             if bad then
                 problems[#problems + 1] = { i = num, label = d.label, why = bad }
