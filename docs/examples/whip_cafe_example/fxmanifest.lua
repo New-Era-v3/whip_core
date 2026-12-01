@@ -1,6 +1,6 @@
--- The café from whip's tutorial (docs.html: Your First Resource, then Your First Job), finished: a coffee item,
--- a counter that sells it, a job with baristas who clock on, brew under a bar the server times, and get paid.
--- Read it beside the docs; every line is explained there.
+-- The café from whip's tutorial (docs.html: Your First Resource, then Your First Job): a coffee item,
+-- a counter that sells it, and a job with baristas who clock on, brew coffee and get paid.
+-- Every line is explained in the docs.
 
 fx_version 'cerulean'
 game 'gta5'
@@ -20,8 +20,7 @@ shared_scripts {
 server_script 'server.lua'
 client_script 'client.lua'
 
--- The coffee's picture: whip shows an item's picture from html/img/items/<item key> in the resource that
--- registered it. Listed here, or the inventory cannot load it.
+-- The coffee's picture, at html/img/items/<item key>. The inventory shows only pictures listed here.
 files {
     'html/img/items/*.webp',
 }

@@ -1,5 +1,4 @@
--- A delivery job on whip, the way a qb-style delivery job is usually built, call by call
--- (docs.html: Coming from QBCore, ESX or ox -> A qb delivery job, call by call).
+-- A delivery job on whip (docs.html: Coming from QBCore, ESX or ox -> A qb delivery job, call by call).
 -- Sign on at the depot, clock on, take a van for a deposit, carry each package from the boot to the door
 -- on your map, get paid at the door, bring the van back for the deposit.
 
