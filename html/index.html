@@ -678,6 +678,10 @@
             <div id="capsuleBubble" class="sh-stat">
                 <div class="sh-disc"><div class="sh-fill"></div></div>
                 <div class="sh-icon"></div>
+                <!-- A notice's only (ui.js): the mark again in ink, draining with the fill, and the white rim drawn
+                     on (the corner cards' NOTIF_RING). -->
+                <div class="ui-notif-ink"><div class="sh-icon"></div></div>
+                <svg class="ui-notif-ring" viewBox="0 0 59 59" aria-hidden="true"><path pathLength="100" d="M29.5 2A27.5 27.5 0 1 1 29.5 57A27.5 27.5 0 1 1 29.5 2"></path><path pathLength="100" d="M29.5 57A27.5 27.5 0 1 1 29.5 2A27.5 27.5 0 1 1 29.5 57"></path></svg>
             </div>
 
             <input id="capsuleInput"
@@ -690,6 +694,7 @@
             <div id="capsuleCount"></div>
 
             <div id="capsuleNotifyText"><span class="cap-notify-line"></span></div>
+            <span id="capsuleNotifyCount" class="ui-notif-count"></span>
         </div>
     </div>
 

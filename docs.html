@@ -8761,7 +8761,7 @@ end</code></pre>
   <table class="param-table"><tr><th>Param</th><th>Type</th><th>Description</th></tr>
   <tr><td>text</td><td>string</td><td>The message</td></tr>
   <tr><td>type</td><td>string?</td><td><code>'success'</code>, <code>'error'</code>, <code>'info'</code> (default) or <code>'warning'</code></td></tr>
-  <tr><td>duration</td><td>number?</td><td>Milliseconds, default <code>3000</code>. A message too long for the capsule holds still for 2 seconds, scrolls to its end and rests there 2 seconds, so it can stay up longer than this</td></tr></table>
+  <tr><td>duration</td><td>number?</td><td>Milliseconds, default <code>3000</code>. A message too long for one line wraps onto more lines and stays 1 second longer for each line after the first</td></tr></table>
 <pre><code class="lang-lua">exports.whip_core:Notify('Inventory full', 'error', 5000)</code></pre>
 </div></div>
 

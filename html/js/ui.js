@@ -2,7 +2,7 @@ import { NuiRouter } from './router.js';
 import { nuiCallback, escapeHtml as esc, setItemImage } from './utils.js';
 import { inv } from './core/inv-state.js';            // the radial's hotkeys wheel: pocket slots 1-5
 import { invItemDefs } from './core/item-defs.js';
-import { setCapsuleMode, capsuleMode, capsuleAvailable, onCapsuleFree } from './capsule.js';
+import { setCapsuleMode, capsuleMode, capsuleAvailable, onCapsuleFree, onCapsuleMode } from './capsule.js';
 import { loadingNow, onLoadingEnd } from './curtain.js';   // §1: notices wait out a load
 import { headerNoticeAvailable, showHeaderNotice, setHeaderNoticeFallback } from './inv-notice.js';   // §1: the inventory's and /whip's headers
 import { talkNoticeAvailable, talkNotice, setTalkNoticeFallback } from './shop-talk.js';             // §1: the shop screen's talk row
@@ -46,13 +46,19 @@ import { openPadKeyboard } from './pad-keyboard.js';   // whip's keyboard (and, 
     // ========================================
 
     const notifContainer = document.getElementById('ui-notifications');
+    const statusHudEl    = document.getElementById('status-hud');
+    const capsuleBox     = document.getElementById('statusHudContainer');
     const capsuleBubble  = document.getElementById('capsuleBubble');
     // The glyph slot inside the bubble's disc. The disc, its white ring and its fill are static
     // markup — only the glyph and the tint are ever written. See renderToCapsule.
     const capsuleIcon    = capsuleBubble ? capsuleBubble.querySelector('.sh-icon') : null;
     const capsuleText    = document.getElementById('capsuleNotifyText');
-    // The line of words, which slides when a notice is too long.
+    // The line of words, measured for its width.
     const capsuleLine    = capsuleText ? capsuleText.querySelector('.cap-notify-line') : null;
+    // A notice's disc (status-hud.css): its fill and the ink copy of its mark, which drain together, and its count.
+    const capsuleWipes   = capsuleBubble ? [capsuleBubble.querySelector('.sh-fill'), capsuleBubble.querySelector('.ui-notif-ink')] : [];
+    const capsuleInkIcon = capsuleBubble ? capsuleBubble.querySelector('.ui-notif-ink .sh-icon') : null;
+    const capsuleCount   = document.getElementById('capsuleNotifyCount');
     const MAX_NOTIFS = 5;
 
     const NOTIF_ICONS = {
@@ -74,7 +80,7 @@ import { openPadKeyboard } from './pad-keyboard.js';   // whip's keyboard (and, 
        TWO SURFACES, AND ONLY ONE OF THEM IS OPTIONAL
 
        A notification prefers the PLAYER CAPSULE at the bottom left: the text replaces the gauges
-       and the mic bubble becomes a coloured status disc. The top-right stack is the fallback.
+       and the mic bubble becomes a coloured status disc. The stack in the top-right corner is the fallback.
 
        THE STACK IS NOT LEGACY. #status-hud \u2014 and so the capsule \u2014 fades out whenever a UI is open
        or the player is dead (WhipRefreshHudVisibility in client/hud.lua), and the inventory's own
@@ -92,17 +98,20 @@ import { openPadKeyboard } from './pad-keyboard.js';   // whip's keyboard (and, 
        Anything that arrives while the capsule is unavailable for some other reason never enters
        the queue at all.
 
-       EXCEPT A LOAD. While the screen is black for a load the capsule and the top-right stack are
+       EXCEPT A LOAD. While the screen is black for a load the capsule and the stack are
        both under the black (only the logo is over it: curtain.js). So a notice that arrives then
        WAITS in the queue, and the load's end drains it (onLoadingEnd, below) — which always
        happens, because the load's end is the curtain lifting. The staleness rule still applies: a
        notice older than NOTIF_MAX_STALE_MS by the time the picture is back is dropped.
        ======================================== */
 
-    /** Notifications waiting for the capsule. Each carries the time it arrived. */
+    /** Notifications waiting for the capsule. Each carries the time it arrived, its key and how many times it came. */
     const capsuleQueue = [];
     let capsuleShowing = false;
     let capsuleTimer   = null;
+    let capsuleKey     = null;   // the notice up: its type and text (notifKey)
+    let capsuleTimes   = 0;      // ...how many times it has come
+    let capsuleLinesN  = 1;      // ...and on how many lines
 
     /**
      * How late a queued notification may be before it is dropped instead of shown.
@@ -112,11 +121,25 @@ import { openPadKeyboard } from './pad-keyboard.js';   // whip's keyboard (and, 
      */
     const NOTIF_MAX_STALE_MS = 8000;
 
-    // A notice too long for the capsule holds still, scrolls to its end, then rests. A longer duration
-    // makes the rest longer.
-    const LONG_HOLD_MS  = 2000;
-    const LONG_REST_MS  = 2000;
-    const LONG_SPEED_EM = 3.5;   // about seven letters a second
+    // A notice too long for one line wraps once the capsule has opened to its widest: it grows upward onto more
+    // lines, the minimap going up with it, and comes back down before it leaves. It stays NOTIF_LINE_MS longer for
+    // each line after the first.
+    const CAP_OPEN_MS   = 400;    // #capsuleNotifyText's max-width transition (status-hud.css)
+    const CAP_GROW_MS   = 350;    // its max-height transition, and #minimap3d's (minimap.css)
+    const NOTIF_LINE_MS = 1000;
+
+    // A burst moves along: while another notice waits that will still be shown, the one up gets NOTIF_HURRY_MS (or
+    // NOTIF_HURRY_LAST_MS more, if it has been up that long already). The last keeps its whole time, and so does one
+    // on more than one line.
+    const NOTIF_HURRY_MS      = 1500;
+    const NOTIF_HURRY_LAST_MS = 400;
+    let capsuleShownAt = 0;         // the notice up: when its time started (performance.now())
+    let capsuleEndsAt  = 0;         // ...and when it ends
+
+    let capsuleWrapped   = false;   // the notice up is on more than one line
+    let capsuleShrinking = false;   // ...and on its way back down to one
+    let capsuleWrapGen   = 0;       // a grow or shrink still waiting belongs to this notice
+    let capsuleOneH      = 0;       // the words' box on one line (HUD px)
 
     /** Each type's drawn mark (js/glyphs.js): a tick, a cross, an i, a !, centred in their boxes. */
     const NOTIF_GLYPHS = { success: 'success', error: 'fail', info: 'info', warning: 'warning' };
@@ -134,39 +157,136 @@ import { openPadKeyboard } from './pad-keyboard.js';   // whip's keyboard (and, 
             || '<span class="cap-bubble-glyph">' + (NOTIF_ICONS[type] || NOTIF_ICONS.info) + '</span>';
     }
 
-    /** Render one notification into the top-right stack. The original behaviour, unchanged. */
+    /** The same notice is the same type and text. */
+    function notifKey(type, text) {
+        return type + '\u0000' + String(text || '');
+    }
+
+    /** A notice disc's white rim (css/ui.css .ui-notif-ring): from the top and from the bottom, each half the way
+     *  round. The numbers are the ring's own box, 59 px of the 67 px disc. index.html's bubble has the same. */
+    const NOTIF_RING = '<svg class="ui-notif-ring" viewBox="0 0 59 59" aria-hidden="true">'
+        + '<path pathLength="100" d="M29.5 2A27.5 27.5 0 1 1 29.5 57A27.5 27.5 0 1 1 29.5 2"></path>'
+        + '<path pathLength="100" d="M29.5 57A27.5 27.5 0 1 1 29.5 2A27.5 27.5 0 1 1 29.5 57"></path></svg>';
+
+    /* ========================================
+       THE STACK: the top-right corner, the newest on top.
+
+       Each notice is the HUD's capsule with its disc, the objective cards' markup (§10). The disc is
+       the type's colour and drains as the notice's time runs: the colour clips away from the top and
+       the glyph turns from ink on the colour to the colour on the dark core where it has gone
+       (.ui-notif-ink, css/ui.css §1). The same text and type again while it is up counts on its card
+       (×2) and restarts its time instead of stacking a copy.
+
+       Cards are absolutely placed and moved with transforms from their measured heights, so the stack
+       closes up and opens without a layout per frame.
+       ======================================== */
+
+    /** The cards on screen, the newest first: { slot, card, disc, countEl, wipes, key, count, h, y, out, timer }. */
+    const stack = [];
+    const STACK_GAP = 8;
+
+    function stackLayout() {
+        let y = 0;
+        for (const n of stack) {
+            if (n.out) continue;
+            n.h = n.slot.offsetHeight;
+            n.y = y;
+            n.slot.style.transform = 'translateY(' + y + 'px)';
+            n.slot.style.opacity = '1';
+            y += n.h + STACK_GAP;
+        }
+    }
+
+    /** Play a one-shot class again from its start. */
+    function replay(el, cls) {
+        el.classList.remove(cls);
+        void el.offsetWidth;
+        el.classList.add(cls);
+    }
+
+    /** Drain a notice's disc (its fill and ink, clipped away from the top) to empty over `ms`: from full, or with
+     *  `fromNow` from where it has got to. */
+    function drainDisc(wipes, ms, fromNow) {
+        for (const w of wipes) {
+            const at = fromNow && /inset\(\s*([\d.]+)%/.exec(getComputedStyle(w).clipPath);
+            w.style.transition = 'none';
+            w.style.clipPath = 'inset(' + (at ? at[1] : 0) + '% 0 0 0)';
+            void w.offsetWidth;
+            w.style.transition = 'clip-path ' + ms + 'ms linear';
+            w.style.clipPath = 'inset(100% 0 0 0)';
+        }
+    }
+
+    /** Start (or restart) a card's time: the timer that drops it and the disc's drain, both `ms` long. */
+    function stackArm(n, ms) {
+        clearTimeout(n.timer);
+        n.timer = setTimeout(function() { stackDrop(n); }, ms);
+        drainDisc(n.wipes, ms);
+    }
+
+    function stackDrop(n) {
+        if (n.out) return;
+        n.out = true;
+        clearTimeout(n.timer);
+        n.slot.style.transform = 'translateY(' + (n.y - 6) + 'px) scale(0.92)';
+        n.slot.style.opacity = '0';
+        setTimeout(function() {
+            n.slot.remove();
+            const i = stack.indexOf(n);
+            if (i >= 0) stack.splice(i, 1);
+        }, 350);
+        stackLayout();
+    }
+
+    /** Render one notification into the stack. */
     function renderToStack(data) {
-        const el = document.createElement('div');
-        el.className = 'ui-notif ui-notif-' + (data.type || 'info');
-
-        const icon = notifGlyph(data.type) || NOTIF_ICONS[data.type] || NOTIF_ICONS.info;
-        el.innerHTML =
-            '<span class="ui-notif-icon">' + icon + '</span>' +
-            '<span class="ui-notif-text">' + esc(data.text) + '</span>';
-
-        notifContainer.appendChild(el);
-
-        // Trigger entrance animation next frame
-        requestAnimationFrame(function() {
-            el.classList.add('visible');
-        });
-
+        const type = NOTIF_COLORS[data.type] ? data.type : 'info';
+        const text = String(data.text || '');
+        const key = notifKey(type, text);
         const duration = data.duration || 3000;
 
-        // Remove after duration
-        setTimeout(function() {
-            el.classList.remove('visible');
-            el.classList.add('exiting');
-            setTimeout(function() {
-                if (el.parentNode) el.parentNode.removeChild(el);
-            }, 300);
-        }, duration);
-
-        // Limit visible count
-        const children = notifContainer.children;
-        while (children.length > MAX_NOTIFS) {
-            notifContainer.removeChild(children[0]);
+        const same = stack.find(function(n) { return !n.out && n.key === key; });
+        if (same) {
+            same.count += 1;
+            same.countEl.textContent = '×' + same.count;
+            replay(same.countEl, 'ui-notif-bump');
+            replay(same.disc, 'ui-notif-draw');
+            if (type === 'error') replay(same.card, 'ui-notif-shake');
+            stackArm(same, duration);
+            stackLayout();   // the count can wrap the text onto another line
+            return;
         }
+
+        const glyph = notifIcon(type);
+        const slot = document.createElement('div');
+        slot.className = 'ui-notif-slot';
+        slot.innerHTML = '<div class="sh-capsule ui-notif ui-notif-' + type + '">'
+            + '<div class="sh-stat dt-disc ui-notif-icon ui-notif-draw"><div class="sh-disc"><div class="sh-fill"></div></div>'
+            + '<div class="sh-icon">' + glyph + '</div>'
+            + '<div class="ui-notif-ink"><div class="sh-icon">' + glyph + '</div></div>' + NOTIF_RING + '</div>'
+            + '<span class="ui-notif-text"></span><span class="ui-notif-count"></span></div>';
+        // textContent, not innerHTML: this string can carry an item name a player chose.
+        slot.querySelector('.ui-notif-text').textContent = text;
+        notifContainer.appendChild(slot);
+
+        const n = {
+            slot: slot, card: slot.firstChild, disc: slot.querySelector('.ui-notif-icon'),
+            countEl: slot.querySelector('.ui-notif-count'),
+            wipes: [slot.querySelector('.sh-fill'), slot.querySelector('.ui-notif-ink')],
+            key: key, count: 1, h: slot.offsetHeight, y: 0, out: false, timer: null,
+        };
+
+        // Entrance: from just above its place at the top, then the layout brings it (and the rest) in.
+        slot.style.transform = 'translateY(-10px) scale(0.9)';
+        slot.style.opacity = '0';
+        void slot.offsetWidth;
+        stack.unshift(n);
+        stackLayout();
+        if (type === 'error') setTimeout(function() { replay(n.card, 'ui-notif-shake'); }, 250);
+        stackArm(n, duration);
+
+        const live = stack.filter(function(m) { return !m.out; });
+        while (live.length > MAX_NOTIFS) stackDrop(live.pop());
     }
 
     /**
@@ -180,59 +300,145 @@ import { openPadKeyboard } from './pad-keyboard.js';   // whip's keyboard (and, 
      * would build a fresh .sh-fill with no previous value and the colour would cut instead.
      */
     function renderToCapsule(data) {
-        const type = data.type || 'info';
+        const type = NOTIF_COLORS[data.type] ? data.type : 'info';
+        capsuleUnwrap();   // the last one's lines, before this one's width is read
 
-        capsuleIcon.innerHTML = notifIcon(type);
-        capsuleBubble.style.setProperty('--cap-bubble-color', NOTIF_COLORS[type] || NOTIF_COLORS.info);
+        // The mark twice: in the colour, and in ink (the half still filled).
+        const glyph = notifIcon(type);
+        capsuleIcon.innerHTML = glyph;
+        capsuleInkIcon.innerHTML = glyph;
+        capsuleBubble.style.setProperty('--cap-bubble-color', NOTIF_COLORS[type]);
 
         // textContent, not innerHTML: this string can carry an item name a player chose.
         capsuleLine.textContent = String(data.text || '');
-        // Back to the start, unscrolled.
-        capsuleText.classList.remove('cap-long', 'cap-moving', 'cap-at-end');
 
         setCapsuleMode('notify');
         capsuleShowing = true;
 
-        const duration = data.duration || 3000;
-        if (capsuleTimer) clearTimeout(capsuleTimer);
-        if (capsuleOverflows()) {
-            capsuleText.classList.add('cap-long');
-            capsuleTimer = setTimeout(() => scrollCapsule(duration), LONG_HOLD_MS);
-        } else {
-            capsuleTimer = setTimeout(finishCapsule, duration);
+        // The words open to their own width, so the opening lasts the whole 0.4 s.
+        const cs = getComputedStyle(capsuleText);
+        capsuleText.style.setProperty('--cap-open', Math.min(parseFloat(cs.getPropertyValue('--cap-notify-max')),
+            capsuleLine.offsetWidth + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)) + 'px');
+
+        // Its count (it came again while it waited: uiNotify), its rim drawn on, an error shaken.
+        capsuleKey = notifKey(type, data.text);
+        capsuleTimes = data.count > 1 ? data.count : 1;
+        capsuleCount.textContent = capsuleTimes > 1 ? '×' + capsuleTimes : '';
+        replay(capsuleBubble, 'ui-notif-draw');
+        if (type === 'error') setTimeout(() => { if (capsuleMode() === 'notify') replay(capsuleBox, 'ui-notif-shake'); }, 250);
+
+        capsuleLinesN = capsuleLines();
+        capsuleStart(data);
+        capsuleWrapped = capsuleLinesN > 1;
+        if (capsuleWrapped) {
+            const gen = capsuleWrapGen;
+            setTimeout(() => { if (gen === capsuleWrapGen && capsuleMode() === 'notify') capsuleGrow(); }, CAP_OPEN_MS);
         }
     }
 
-    /** Is the notice too long for the capsule? Uses --cap-notify-max, as the box is still opening. */
-    function capsuleOverflows() {
+    /** The notice's time from now, its disc draining over it: its duration, and NOTIF_LINE_MS for each line after
+     *  the first. */
+    function capsuleStart(data) {
+        const whole = (data.duration || 3000) + (capsuleLinesN - 1) * NOTIF_LINE_MS;
+        const ms = capsuleLinesN > 1 ? whole : capsuleHurried(whole);
+        if (capsuleTimer) clearTimeout(capsuleTimer);
+        capsuleTimer = setTimeout(capsuleTimeUp, ms);
+        capsuleShownAt = performance.now();
+        capsuleEndsAt = capsuleShownAt + ms;
+        drainDisc(capsuleWipes, ms);
+    }
+
+    /** `ms`, or NOTIF_HURRY_MS while another waits that will still be shown by then (pumpCapsule drops one older than
+     *  NOTIF_MAX_STALE_MS: cutting this one short for it would be for nothing). */
+    function capsuleHurried(ms) {
+        const short = Math.min(ms, NOTIF_HURRY_MS), goesAt = Date.now() + short;
+        return capsuleQueue.some((q) => goesAt - q.at <= NOTIF_MAX_STALE_MS) ? short : ms;
+    }
+
+    /** Another is waiting now: the notice up (on one line) goes NOTIF_HURRY_MS after it came, or NOTIF_HURRY_LAST_MS
+     *  from now if that has passed; never later than it would have. */
+    function capsuleHurry() {
+        if (!capsuleShowing || !capsuleTimer || capsuleMode() !== 'notify' || capsuleLinesN > 1) return;
+        const now = performance.now();
+        const end = Math.min(capsuleEndsAt, Math.max(capsuleShownAt + NOTIF_HURRY_MS, now + NOTIF_HURRY_LAST_MS));
+        if (end >= capsuleEndsAt - 1) return;
+        clearTimeout(capsuleTimer);
+        capsuleTimer = setTimeout(capsuleTimeUp, end - now);
+        capsuleEndsAt = end;
+        drainDisc(capsuleWipes, end - now, true);
+    }
+
+    /** The notice up came again: counted, its rim drawn on again, an error shaken, and its time from now. */
+    function capsuleAgain(data) {
+        capsuleTimes += 1;
+        capsuleCount.textContent = '×' + capsuleTimes;
+        replay(capsuleCount, 'ui-notif-bump');
+        replay(capsuleBubble, 'ui-notif-draw');
+        if (data.type === 'error') replay(capsuleBox, 'ui-notif-shake');
+        if (capsuleShrinking) { capsuleWrapGen++; capsuleGrow(); }   // on its way back down: back up
+        capsuleStart(data);
+    }
+
+    /** How many lines the notice needs at the capsule's widest (--cap-notify-max: the box is still opening). */
+    function capsuleLines() {
         const cs = getComputedStyle(capsuleText);
         const room = parseFloat(cs.getPropertyValue('--cap-notify-max'))
             - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-        return capsuleLine.offsetWidth > room;
+        return Math.max(1, Math.ceil(capsuleLine.offsetWidth / room));
     }
 
-    /** Slide a long notice to its end, then rest it there. */
-    function scrollCapsule(duration) {
-        if (capsuleMode() !== 'notify') { finishCapsule(); return; }
+    /** The minimap up by `px` on screen (css/minimap.css), or back. It sits right above the capsule in both skins. */
+    function setHudLift(px) {
+        document.documentElement.style.setProperty('--hud-lift', (px > 0.5 ? px.toFixed(1) : 0) + 'px');
+    }
 
+    /** The words onto every line they need. The capsule is placed by its bottom, so it grows upward, and the
+     *  minimap goes up as far (nothing while the lines still fit beside the disc). */
+    function capsuleGrow() {
+        capsuleShrinking = false;
+        capsuleText.classList.add('cap-wrap');
+        capsuleText.style.setProperty('--cap-lines-h', 'none');
+        const full = capsuleText.offsetHeight, grown = capsuleBox.offsetHeight;
         const cs = getComputedStyle(capsuleText);
-        const room = capsuleText.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-        const over = capsuleLine.offsetWidth - room;
-        if (over <= 0) {
-            capsuleTimer = setTimeout(finishCapsule, Math.max(0, duration - LONG_HOLD_MS));
-            return;
-        }
-
-        const ms = Math.round(over / (parseFloat(cs.fontSize) * LONG_SPEED_EM) * 1000);
-        capsuleText.style.setProperty('--cap-scroll-x', -over + 'px');
-        capsuleText.style.setProperty('--cap-scroll-ms', ms + 'ms');
-        capsuleText.classList.add('cap-moving');
-
-        capsuleTimer = setTimeout(() => {
-            capsuleText.classList.add('cap-at-end');
-            capsuleTimer = setTimeout(finishCapsule, Math.max(LONG_REST_MS, duration - LONG_HOLD_MS - ms));
-        }, ms);
+        capsuleOneH = parseFloat(cs.lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+        capsuleText.style.setProperty('--cap-lines-h', capsuleOneH + 'px');
+        const one = capsuleBox.offsetHeight;   // (read, so the growing starts from one line)
+        capsuleText.style.setProperty('--cap-lines-h', full + 'px');
+        setHudLift((grown - one) * (parseFloat(getComputedStyle(statusHudEl).zoom) || 1));
     }
+
+    /** Back down to one line, the minimap with it, then `then`: if this is still the notice up. */
+    function capsuleShrink(then) {
+        const gen = capsuleWrapGen;
+        capsuleShrinking = true;
+        capsuleText.style.setProperty('--cap-lines-h', capsuleOneH + 'px');
+        setHudLift(0);
+        setTimeout(() => {
+            if (gen !== capsuleWrapGen) return;
+            capsuleUnwrap();
+            then();
+        }, CAP_GROW_MS);
+    }
+
+    /** One line and the minimap in its place, at once. */
+    function capsuleUnwrap() {
+        capsuleWrapGen++;
+        capsuleWrapped = false;
+        capsuleShrinking = false;
+        capsuleText.classList.remove('cap-wrap');
+        capsuleText.style.removeProperty('--cap-lines-h');
+        setHudLift(0);
+    }
+
+    /** The notice's time is up: a wrapped one comes back down to one line first. */
+    function capsuleTimeUp() {
+        capsuleTimer = null;
+        if (capsuleWrapped && capsuleMode() === 'notify') capsuleShrink(finishCapsule);
+        else finishCapsule();
+    }
+
+    // The capsule taken from a notice (the chat field outranks it): one line and the map back, now.
+    onCapsuleMode((mode) => { if (mode !== 'notify' && capsuleWrapped) capsuleUnwrap(); });
 
     /** The current capsule notification's time is up. */
     function finishCapsule() {
@@ -280,6 +486,8 @@ import { openPadKeyboard } from './pad-keyboard.js';   // whip's keyboard (and, 
             capsuleTimer = null;
             capsuleShowing = false;
         }
+        capsuleKey = null;
+        capsuleCount.textContent = '';
         pumpCapsule();
     });
 
@@ -311,12 +519,28 @@ import { openPadKeyboard } from './pad-keyboard.js';   // whip's keyboard (and, 
             return;
         }
 
+        // The same notice again counts instead of waiting its turn twice: on the capsule while it is up, or on its
+        // place in the queue (as news again, so not dropped as stale for the first one's wait).
+        const key = notifKey(NOTIF_COLORS[data.type] ? data.type : 'info', data.text);
+        if (capsuleShowing && capsuleMode() === 'notify' && key === capsuleKey) {
+            capsuleAgain(data);
+            return;
+        }
+
         // Waiting behind another notification, or out a load: queue it, timestamped, and let the
         // running timer (or the load ending) pull it through.
         if (capsuleShowing || loadingNow()) {
+            const waiting = capsuleQueue.find((q) => q.key === key);
+            if (waiting) {
+                waiting.count += 1;
+                waiting.at = Date.now();
+                waiting.duration = data.duration;
+                return;
+            }
             capsuleQueue.push({
-                text: data.text, type: data.type, duration: data.duration, at: Date.now(),
+                text: data.text, type: data.type, duration: data.duration, at: Date.now(), key: key, count: 1,
             });
+            capsuleHurry();
             return;
         }
 

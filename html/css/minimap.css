@@ -61,7 +61,9 @@
     width: 330px;
     height: 179px;
     opacity: 0;
-    transition: opacity 0.5s ease;
+    /* Up out of the way of a notice wrapped onto more lines in the capsule under it (--hud-lift, ui.js). */
+    transform: translateY(calc(-1 * var(--hud-lift, 0px)));
+    transition: opacity 0.5s ease, transform 0.35s var(--ui-ease);
     /* Under the HUD's own layer (7500): the gauges sit under the box, the vehicle dial to the right. */
     z-index: 7400;
 }

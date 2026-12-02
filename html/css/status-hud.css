@@ -676,6 +676,12 @@
     transform: scale(1) !important;
 }
 
+/* Under a notice it fades, keeping its slot: the notice's ring is see-through, and the microphone's level would
+   show through it. */
+.mode-notify #statusHudStats > .sh-stat:first-child {
+    opacity: 0 !important;
+}
+
 /* The bubble needs a slot even before any stat has registered — during the first seconds of a
    session, or if a satellite opens a composer on a fresh client. Without this the disc would
    have nothing to sit on and would land on top of the text. */
@@ -746,12 +752,34 @@
     height: 55%;
 }
 
-/* FULL, ALWAYS. A stat's fill is its value; this one is not a reading, it is the object's
-   colour. --cap-bubble-color is written by composer.js and ui.js, and .sh-fill already carries
-   `transition: background 0.4s ease`, so changing type re-tints the core rather than cutting. */
+/* FULL: this fill is the object's colour, not a reading. --cap-bubble-color is written by composer.js
+   and ui.js, and .sh-fill already carries `transition: background 0.4s ease`, so changing type
+   re-tints the core rather than cutting. */
 #capsuleBubble .sh-fill {
     height: 100%;
     background: var(--cap-bubble-color);
+}
+
+/* A notice's disc is the corner cards' (css/ui.css §1). Its colour drains from the top over its time (ui.js), and its
+   mark is drawn twice so it reads on both halves: in the colour here, on the dark core, and in ink in .ui-notif-ink,
+   which drains with the fill. Its white rim draws itself on (.ui-notif-ring). None of it in the chat field's bubble. */
+#statusHudContainer:not(.mode-composer) #capsuleBubble > .sh-icon {
+    color: var(--cap-bubble-color);
+}
+
+#capsuleBubble .ui-notif-ink .sh-icon {
+    width: calc(var(--sh-ring-size) * 0.55);
+    height: calc(var(--sh-ring-size) * 0.55);
+}
+
+.mode-composer #capsuleBubble .ui-notif-ink,
+.mode-composer #capsuleBubble .ui-notif-ring,
+#statusHudContainer:not(.mode-notify) #capsuleNotifyCount {
+    display: none;
+}
+
+.mode-composer #capsuleBubble .sh-fill {
+    clip-path: none !important;   /* a notice's drain, left on the fill (ui.js) */
 }
 
 /* ---- the field ---- */
@@ -788,19 +816,6 @@
 
 /* ---- the notification ---- */
 
-/* A long notice's edge fades, registered so they ease in and out. */
-@property --cap-fade-l {
-    syntax: '<length>';
-    inherits: false;
-    initial-value: 0px;
-}
-
-@property --cap-fade-r {
-    syntax: '<length>';
-    inherits: false;
-    initial-value: 0px;
-}
-
 #capsuleNotifyText {
     /* The widest it opens to; ui.js reads it. */
     --cap-notify-max: 520px;
@@ -821,47 +836,38 @@
     color: var(--ui-text);
     text-shadow: var(--ui-shadow-text);
 
-    /* MAX-WIDTH RATHER THAN WIDTH, so a long notice makes a longer capsule. The element is
-       content-sized underneath, so this animates 0 → whatever the text actually needs and then
-       stops. A SHORT notice does not make a SHORTER capsule, though — the capsule's min-width
-       holds it at the stats width. See setCapsuleMode in html/js/capsule.js. */
+    /* MAX-WIDTH RATHER THAN WIDTH, so a long notice makes a longer capsule: it opens from 0 to
+       the words' own width (--cap-open, ui.js). A SHORT notice does not make a SHORTER capsule,
+       though — the capsule's min-width holds it at the stats width. See setCapsuleMode in
+       html/js/capsule.js. */
     transition:
         max-width 0.4s var(--ui-ease),
         margin 0.4s var(--ui-ease),
-        --cap-fade-l 0.4s var(--ui-ease),
-        --cap-fade-r 0.4s var(--ui-ease);
+        max-height 0.35s var(--ui-ease);
 }
 
 .mode-notify #capsuleNotifyText {
     /* Raised with the font size above. At the 1.25 zoom this reaches ~650 real pixels from the
        capsule's left edge, well clear of anything on the other side of the screen. */
-    max-width: var(--cap-notify-max);
+    max-width: var(--cap-open, var(--cap-notify-max));
     padding: 0 4px;
     margin-left: 4px;
 }
 
-/* A long notice slides along to its end (ui.js scrollCapsule sets the distance and time). */
+/* Inline-block, so ui.js can measure the line's width. */
 .cap-notify-line {
     display: inline-block;
 }
 
-#capsuleNotifyText.cap-long {
-    --cap-fade-r: 1em;
-    -webkit-mask-image: linear-gradient(to right,
-        transparent, #000 var(--cap-fade-l), #000 calc(100% - var(--cap-fade-r)), transparent);
-}
-
-#capsuleNotifyText.cap-moving {
-    --cap-fade-l: 1em;
-}
-
-#capsuleNotifyText.cap-at-end {
-    --cap-fade-r: 0px;
-}
-
-.cap-moving .cap-notify-line {
-    transform: translateX(var(--cap-scroll-x));
-    transition: transform var(--cap-scroll-ms) linear;
+/* A notice too long for one line wraps (ui.js capsuleGrow): once open to its widest, its box grows from one line to
+   all of them (--cap-lines-h), and back before it leaves. A little room over and under the lines for when they are
+   taller than the disc. */
+.mode-notify #capsuleNotifyText.cap-wrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    max-height: var(--cap-lines-h, none);
 }
 
 /* A CAPSULE NOBODY CAN SEE CHANGES AT ONCE (capsule.js, .cap-snap): the HUD fading in for the
