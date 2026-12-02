@@ -6,6 +6,7 @@
 // each a disc and its words, always in this order:
 //
 //     fail     a bar or mode stopped by something the player did not choose: red, for a moment
+//     conv     a conversation on the screen: a line and its answers (js/conversation-screen.js draws it: setPartNode)
 //     bar      UI.Progress
 //     text     UI.ShowText: a resource's controls or words
 //     server   ShowPlayerText: the server's words, and its countdown
@@ -35,7 +36,7 @@ import { withPadGlyphs } from './pad-glyphs.js';
 
 const root = document.getElementById('ui-drawtext');
 
-const ORDER = ['fail', 'bar', 'text', 'server', 'items', 'hotbar'];
+const ORDER = ['fail', 'conv', 'bar', 'text', 'server', 'items', 'hotbar'];
 const ROOM = 0.6;            // of the window's width: about the room between the player capsule and the speedometer
 const SEP_W = 41;            // css: .dt-sep and its margins
 const COLLAPSE_MS = 2000;
@@ -387,6 +388,23 @@ export function setPart(kind, o) {
         });
     }
     setPartFill(kind, o.pct);
+}
+
+/**
+ * Show or change a part its own module draws (at the bottom): `node` is its inside, kept by that module, and `fill`
+ * puts what it says into it, run here between where everything was and the new layout, so the capsule moves to fit
+ * rather than jumps. A change that keeps its size (a selection moving) is made on the node with no call.
+ */
+export function setPartNode(kind, node, fill) {
+    const { c, part } = partAt(kind, 'bottom');
+    change(c, () => {
+        if (typeof fill === 'function') fill();
+        if (part.cell.firstChild !== node || part.cell.childNodes.length !== 1) {
+            part.cell.textContent = '';
+            part.cell.appendChild(node);
+        }
+        part.key = '';
+    });
 }
 
 /** Move only a part's fill: its disc and its track (css §9 --dt-p). Called per frame by a bar. */

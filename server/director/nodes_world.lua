@@ -191,6 +191,39 @@ local function ruleProp(i)
     return { key = 'opt' .. i .. 'Rule', kind = 'rule', label = 'Answer ' .. i .. ' rules', check = checkRule }
 end
 
+--- An answer chosen (Dialog Line, Multiple Choice): its rules noted (once a run, once ever; a test says what it would
+--- have cost) and its chance rolled, here on the server. Answers the outcome: the answer's own, or its "failed" one.
+local function takeAnswer(ctx, src, pin)
+    local run, node = ctx.run, ctx.node
+    local r = ruleOf(node, pin)
+    if r and r.offer == 'once a run' then
+        local s = ctx:state()
+        s.chosen = s.chosen or {}
+        s.chosen[src] = s.chosen[src] or {}
+        s.chosen[src][pin] = true
+    elseif r and r.offer == 'once ever' then
+        local ok, why = Director.setFlag(run, src, onceFlag(run, node, pin), true, true)
+        if not ok then ctx:log('could not note "%s" as chosen: %s', pin, tostring(why)) end
+    end
+    if run.test and r and costText(r) then NotifyPlayer(src, ('Test: this answer would cost %s'):format(costText(r)), 'info') end
+    -- A chance, rolled here: a miss goes out of the answer's "failed" outcome.
+    local out = pin
+    local chance = chanceOf(r)
+    local i = pin:match('^opt(%d)$')
+    if chance and i and math.random(100) > chance then out = 'fail' .. i end
+    Director.event(run, node.id, out == pin and 'chose' or 'chose (it failed)', src, text(node, pin))
+    return out
+end
+
+--- An answer's outcome called by its words, in Check's messages (Dialog Line, Multiple Choice).
+local function answerPinName(props, pin)
+    if pin:match('^opt%d$') and type(props[pin]) == 'string' and props[pin] ~= '' then
+        return ('the answer "%s"'):format(props[pin])
+    end
+    local i = pin:match('^fail(%d)$')
+    if i and type(props['opt' .. i]) == 'string' then return ('the answer "%s" failing'):format(props['opt' .. i]) end
+end
+
 --- The name over what an NPC says (Dialog Line, Sell to NPC, Haggle, Pick Team): Show name 'yes' (the default) is the
 --- NPC's own (its lore character's as it is now, else its name), 'no' none, 'other' the Name shown typed.
 function DirectorNodes.nameShownField()
@@ -249,12 +282,8 @@ define({
     bad = { 'fail1', 'fail2', 'fail3', 'fail4' },
     ui = { face = 'quote', wide = true },
     pinName = function(props, pin)
-        if pin:match('^opt%d$') and type(props[pin]) == 'string' and props[pin] ~= '' then
-            return ('the answer "%s"'):format(props[pin])
-        end
-        local i = pin:match('^fail(%d)$')
-        if i and type(props['opt' .. i]) == 'string' then return ('the answer "%s" failing'):format(props['opt' .. i]) end
         if pin == 'left' then return 'Walked away' end
+        return answerPinName(props, pin)
     end,
     latent = true, talks = true,
     -- `group`: the editor's head over that field and the ones after it.
@@ -341,25 +370,7 @@ define({
         -- The answer, leaving, or nobody answering: the first wins.
         ctx:on('conversation.choice', function(p)
             if p.runId == run.id and p.nodeId == node.id and p.source == src then
-                local pin = p.option
-                local r = ruleOf(node, pin)
-                if r and r.offer == 'once a run' then
-                    local s = ctx:state()
-                    s.chosen = s.chosen or {}
-                    s.chosen[src] = s.chosen[src] or {}
-                    s.chosen[src][pin] = true
-                elseif r and r.offer == 'once ever' then
-                    local ok, why = Director.setFlag(run, src, onceFlag(run, node, pin), true, true)
-                    if not ok then ctx:log('could not note "%s" as chosen: %s', pin, tostring(why)) end
-                end
-                if run.test and r and costText(r) then NotifyPlayer(src, ('Test: this answer would cost %s'):format(costText(r)), 'info') end
-                -- A chance, rolled here: a miss goes out of the answer's "failed" outcome.
-                local out = pin
-                local chance = chanceOf(r)
-                local i = pin:match('^opt(%d)$')
-                if chance and i and math.random(100) > chance then out = 'fail' .. i end
-                Director.event(run, node.id, out == pin and 'chose' or 'chose (it failed)', p.source, text(node, pin))
-                return out, { source = p.source, convId = p.convId }
+                return takeAnswer(ctx, src, p.option), { source = p.source, convId = p.convId }
             end
         end)
         -- Walked off without answering: Walked away when set so; else their Talk is back on the NPC, and the card
@@ -399,6 +410,134 @@ define({
             local i = pin:match('^opt(%d)$') or pin:match('^fail(%d)$')
             if i and endsBy['opt' .. i] == false then DirectorTalk.leave(ctx, src, pin) end
         end)
+        return nil
+    end,
+})
+
+-- ============================================
+-- Multiple Choice
+-- ============================================
+
+-- A Dialog Line with no NPC (DirectorTalk.ask): each answer an outcome, with a Dialog Line's rules. Asked of the player
+-- the trigger carries, else the run's first; not while they are talking or down, but as soon as they can answer.
+
+local CHOICE_PINS = { timeout = ANSWER_PINS.timeout }
+for i = 1, 4 do
+    CHOICE_PINS['opt' .. i] = ANSWER_PINS['opt' .. i]
+    CHOICE_PINS['fail' .. i] = ANSWER_PINS['fail' .. i]
+end
+local ASK_AGAIN_MS = 500   -- how soon a question that could not be put (they were talking, or down) is tried again
+
+--- What a Multiple Choice asks `src` now: the question, and the answers its rules offer them. Every answer ends it
+--- (what an answer leads to is its outcome's; a chance is rolled once it is chosen).
+local function choiceFor(ctx, src)
+    local run, node = ctx.run, ctx.node
+    local options = {}
+    for _, pin in ipairs(OPTS) do
+        local label = text(node, pin)
+        if label and label ~= '' and offered(run, node, pin, src) then
+            options[#options + 1] = { id = pin, label = labelOf(node, pin), ends = true, cost = costOf(run, node, pin) }
+        end
+    end
+    local title, line = ctx:prop('speaker'), ctx:prop('line')
+    return { speaker = type(title) == 'string' and title or '', line = type(line) == 'string' and line or '', options = options }
+end
+
+define({
+    type = 'dialog.choice', v = 1, category = 'dialog', title = 'Multiple Choice',
+    once = false,   -- (the run waits here for a player's answer: never Only Once, nodes.lua)
+    desc = 'A question on the player\'s screen, no NPC needed, with up to four answers: each answer is an output. Answers can have rules: only if, a cost, once, a chance.',
+    outputs = { 'opt1', 'opt2', 'opt3', 'opt4', 'fail1', 'fail2', 'fail3', 'fail4', 'timeout' },
+    labels = { timeout = 'No answer',
+               fail1 = 'Answer 1 failed', fail2 = 'Answer 2 failed', fail3 = 'Answer 3 failed', fail4 = 'Answer 4 failed' },
+    -- An answer with no text is no outcome, nor the failure of one with no chance, nor No answer with no time limit.
+    pinWhen = CHOICE_PINS,
+    repeats = { { keys = { 'opt%d', 'opt%dRule' }, from = 1, to = 4, min = 1, add = 'Add an answer' } },
+    pinText = ANSWER_TEXT,
+    bad = { 'fail1', 'fail2', 'fail3', 'fail4' },
+    -- (The card's face: its title and question, as a Dialog Line's shows who speaks and what they say: canvas.js.)
+    ui = { face = 'quote', wide = true, screen = true },
+    pinName = answerPinName,
+    latent = true,
+    props = {
+        { key = 'line', kind = 'text', label = 'Question', required = true, maxLength = 440, group = 'On screen' },
+        { key = 'speaker', kind = 'text', label = 'Title above it (empty: none)', maxLength = 40 },
+        { key = 'opt1', kind = 'text', label = 'Answer 1', required = true, maxLength = 60, group = 'Answers', ui = 'answer' }, ruleProp(1),
+        { key = 'opt2', kind = 'text', label = 'Answer 2', maxLength = 60, ui = 'answer' }, ruleProp(2),
+        { key = 'opt3', kind = 'text', label = 'Answer 3', maxLength = 60, ui = 'answer' }, ruleProp(3),
+        { key = 'opt4', kind = 'text', label = 'Answer 4', maxLength = 60, ui = 'answer' }, ruleProp(4),
+        { key = 'seconds', kind = 'duration', label = 'Gives up after (seconds; empty: never)', min = 5, max = 3600,
+          group = 'While it waits' },
+    },
+    run = function(ctx)
+        local run, node = ctx.run, ctx.node
+        local src = Director.playerOf(ctx)
+        local asked = nil         -- { src, convId } while the question is on their screen
+        local saidNone = false    -- "every answer's rules say no" is logged once, not every try
+
+        --- Who answers: the player it is for while they are in the run, else whoever is now (a run switched on with
+        --- nobody in it yet, or they left it).
+        local function chooser()
+            if src and ctx:isPlayer(src) then return src end
+            src = Director.playerOf(ctx) or ctx:players()[1]
+            return src
+        end
+
+        local function ask()
+            local who = chooser()
+            if asked or not who then return end
+            local player = Players[who]
+            if not player or player.isDead then return end
+            local spec = choiceFor(ctx, who)
+            if #spec.options == 0 then
+                -- They lack the item, it was once, ...: asked again as soon as an answer's rules let it be offered.
+                if not saidNone then ctx:log('no answer can be offered to %s: every one\'s rules say no', tostring(who)) end
+                saidNone = true
+                return
+            end
+            saidNone = false
+            -- The rules are asked again as an answer is chosen: they may have given the item away since it was offered.
+            spec.canChoose = function(s, pin)
+                if offered(run, node, pin, s) then return true end
+                local fresh = choiceFor(ctx, s)
+                if #fresh.options > 0 and asked then
+                    Conversations.update(CORE, asked.convId, { speaker = fresh.speaker, line = fresh.line, options = fresh.options })
+                end
+                return false, 'You cannot choose that now'
+            end
+            local convId, why = DirectorTalk.ask(ctx, who, spec)
+            if convId then
+                asked = { src = who, convId = convId }
+                Director.event(run, node.id, 'asked', who)
+            elseif why ~= 'busy' then
+                ctx:log('could not ask %s: %s', tostring(who), tostring(why))
+            end
+        end
+
+        ctx:on('conversation.choice', function(p)
+            if asked and p.runId == run.id and p.nodeId == node.id and p.convId == asked.convId then
+                return takeAnswer(ctx, p.source, p.option), { source = p.source, convId = p.convId }
+            end
+        end)
+        -- Gone from their screen with no answer (down, logged out, a conversation started over it): asked again.
+        ctx:on('conversation.ended', function(p)
+            if asked and p.runId == run.id and p.nodeId == node.id and p.convId == asked.convId then
+                asked = nil
+                if p.why ~= 'chose' then Director.event(run, node.id, ('the question went (%s): asked again'):format(tostring(p.why)), p.source) end
+            end
+            return nil
+        end)
+        ctx:poll(ASK_AGAIN_MS, function()
+            if not asked then ask() end
+            return nil
+        end)
+        local seconds = tonumber(ctx:prop('seconds'))
+        if seconds then ctx:after(seconds * 1000, 'timeout') end
+        -- However it goes on (an answer, No answer, a test's outcome taken, the run's end), the question goes with it.
+        ctx:onEnd(function()
+            if asked then DirectorTalk.unask(run, asked.src) end
+        end)
+        ask()
         return nil
     end,
 })

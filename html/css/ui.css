@@ -1137,6 +1137,107 @@ html[data-input="pad"].pad-hints-up .dt-cap.dt-at-bottom {
     margin-left: -2px;
 }
 
+/* ---- a conversation on the screen (js/conversation-screen.js: the Director's Multiple Choice) ----
+
+   The NPC's dialog capsule (interact3d/dialog.html) laid flat in this capsule: the title over the line, then the
+   answers as pills in a 2x2 grid, each with its number (the hotbar keys answer it), the selected one lit white as the
+   dialog's is. Dimmed while an answer waits for the server. Text wraps here: the capsule's own is one line. */
+.cs-box {
+    width: 540px;
+    padding: 8px 0 6px 6px;
+    white-space: normal;
+    transition: opacity 0.2s var(--ui-ease);
+}
+
+.cs-box.cs-waiting .cs-opt {
+    opacity: 0.45;
+}
+
+.cs-speaker {
+    font-size: var(--ui-fs-sm);
+    font-weight: var(--ui-fw-bold);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ui-text-label);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cs-line {
+    margin: 3px 0 10px;
+    font-family: var(--ui-font-display);
+    font-size: var(--ui-fs-xl);
+    font-weight: var(--ui-fw-display);
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    color: var(--ui-text);
+    text-shadow: var(--ui-shadow-text);
+    overflow-wrap: break-word;
+}
+
+.cs-line.cs-long {
+    font-size: var(--ui-fs-lg);
+}
+
+.cs-opts {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.cs-opts.cs-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* An answer is a pill while it fits one line; a longer one (an answer holds 60 letters) wraps and grows. */
+.cs-opt {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 34px;
+    box-sizing: border-box;
+    padding: 5px 14px 5px 6px;
+    border: 1px solid var(--ui-border);
+    border-radius: 17px;
+    background: var(--ui-surface-light);
+    font-size: var(--ui-fs-lg);
+    font-weight: var(--ui-fw-semibold);
+    line-height: 1.15;
+    color: var(--ui-text);
+    transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.cs-n {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    background: var(--ui-border-hover);
+    font-size: var(--ui-fs-sm);
+    font-weight: var(--ui-fw-bold);
+}
+
+.cs-t {
+    min-width: 0;
+    overflow-wrap: break-word;
+}
+
+.cs-opt.cs-sel {
+    border-color: var(--ui-pill);
+    background: var(--ui-pill);
+    color: var(--ui-pill-ink);
+}
+
+.cs-opt.cs-sel .cs-n {
+    background: var(--ui-pill-ink);
+    color: var(--ui-pill);
+}
+
 /* ========================================
    10. OBJECTIVES — the tracker at the top right
    ========================================

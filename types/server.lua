@@ -3903,9 +3903,10 @@ function whip_core:GetPoints(filter) end
 ---@field next table<string, { line: string, options: WhipConversationAnswer[] }>|nil The reply to each answer, sent ahead so the player sees it at once
 
 ---@class WhipConversationSpec: WhipConversationLine
----@field fromUse number The useId your point's onUse was handed: a conversation opens only from a press
+---@field fromUse number|nil The useId your point's onUse was handed: a conversation with a speaker opens only from a press
 ---@field npcId number|nil The NPC Creator NPC who speaks (or netId)
 ---@field netId number|nil Any networked entity who speaks
+---@field screen boolean|nil true: on the player's screen at the bottom centre, with no speaker and no press (no fromUse, npcId or netId); a line and its answers, no input. Walking away does not end it; a screen they open hides it until it closes
 ---@field speaker string|nil The name shown above the line
 ---@field layout 'grid'|'stack'|nil The answers in a 2x2 grid (default) or a column
 ---@field tag string|nil Your run tag: ReleaseTag ends it
@@ -3919,14 +3920,16 @@ function whip_core:GetPoints(filter) end
 ---@field tag string|nil
 ---@field source number
 ---@field npcId number|nil
----@field netId number
+---@field netId number|nil nil for a conversation on the screen
+---@field screen boolean On the player's screen, with no speaker
 ---@field speaker string
 ---@field line string
 ---@field options { id: string, label: string, ends: boolean }[]
 ---@field waiting boolean An answer is waiting for the owner
 
 --- Open a conversation from your point's onUse: the dialog capsule beside the speaker, for this
---- player. One at a time per player (a new one replaces theirs). Yours: ends when your resource stops.
+--- player (or, with screen = true, on their screen with no speaker, whenever you call it). One at a
+--- time per player (a new one replaces theirs). Yours: ends when your resource stops.
 ---@param source number
 ---@param spec WhipConversationSpec
 ---@return number|false convId

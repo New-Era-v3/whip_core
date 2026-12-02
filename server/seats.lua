@@ -15,6 +15,11 @@
 -- ANY VEHICLE, whip's or a street car: claims are keyed on the entity. A locked car does not stop a
 -- move: a lock is about getting in, and these players are in. Moving at speed is allowed.
 -- A downed player is refused by SecureCallback itself (no `whileDead`).
+--
+-- THE SERVER CAN ASK FOR A MOVE (Seats.ask). The player's game makes it through this claim too, so a forced move and a
+-- player's own never take one seat twice.
+
+Seats = {}
 
 local CLAIM_MS = 3000   -- the slide across takes about 2 s, then the seat has to replicate
 
@@ -30,6 +35,16 @@ local function seatIn(entity, ped)
         if GetPedInVehicleSeat(entity, s) == ped then return s end
     end
     return nil
+end
+Seats.seatOf = seatIn
+
+--- Ask a player's game to move them to `seat` (-2: any free one) of the vehicle they are in, as a pick on the Seats
+--- page does. Nothing comes back: watch the seat (Seats.seatOf).
+---@param source number
+---@param entity number
+---@param seat number  -1 the driver's
+function Seats.ask(source, entity, seat)
+    TriggerClientEvent('whip_core:client:seatMove', source, NetworkGetNetworkIdFromEntity(entity), seat)
 end
 
 --- Let go of every claim `source` holds, and of any that have run out (so the table only ever holds

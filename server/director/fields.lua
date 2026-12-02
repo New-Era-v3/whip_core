@@ -316,6 +316,38 @@ K('take', { card = true, step = true,
         return n
     end })
 
+--- A seat by GTA's number (-1 the driver's), as Check and a run's log say it (the page's own: panels.js seatName).
+function F.seatName(seat)
+    if seat == -1 then return 'Driver' end
+    if seat == 0 then return 'Front right' end
+    if seat == 1 then return 'Back left' end
+    if seat == 2 then return 'Back right' end
+    return 'Seat ' .. tostring((tonumber(seat) or 0) + 2)
+end
+
+--- A seat map's moves as numbers, { [from] = to }, anything else left out.
+function F.seatMoves(v)
+    local out = {}
+    for k, to in pairs(type(v) == 'table' and v or {}) do
+        local from, dest = math.tointeger(tonumber(k)), math.tointeger(tonumber(to))
+        if from and dest and from ~= dest and from >= -1 and from <= 15 and dest >= -1 and dest <= 15 then out[from] = dest end
+    end
+    return out
+end
+
+-- Where whoever sits in each seat goes, GTA's seat numbers as text ({ ['-1'] = '0' }: the driver to the front right), a
+-- seat that stays left out (nodes_cars.lua vehicle.seats). Only the page knows the vehicle's own seats.
+K('seatMoves', { card = true,
+    check = function(f, v)
+        if type(v) ~= 'table' then return name(f) .. ' are not readable' end
+        for from, to in pairs(v) do
+            local a, b = math.tointeger(tonumber(from)), math.tointeger(tonumber(to))
+            if not a or a < -1 or a > 15 then return ('%s: "%s" is not a seat'):format(name(f), tostring(from)) end
+            if not b or b < -1 or b > 15 then return ('%s: %s moves to "%s", which is not a seat'):format(name(f), F.seatName(a), tostring(to)) end
+            if a == b then return ('%s: %s moves to itself'):format(name(f), F.seatName(a)) end
+        end
+    end })
+
 -- One of whip's icons by its key (html/js/glyphs.js; the page shows a missing one as its default).
 K('glyph', { card = true,
     check = function(f, v)
@@ -540,7 +572,7 @@ function F.check(f, v, cx)
     -- thing only where the field says so (the runtime checks what it then reads).
     if type(v) == 'table' and v.var ~= nil then
         if f.kind == 'var' then return f.key .. ' must name a variable, not read one' end
-        if f.kind == 'rule' then return f.key .. ' cannot read a variable' end
+        if f.kind == 'rule' or f.kind == 'seatMoves' then return f.key .. ' cannot read a variable' end
         if (f.kind == 'world' or f.kind == 'worlds') and not f.allowVar then return f.key .. ' must point at a placed thing' end
         if not cx.vars[v.var] then return ('%s uses a variable that does not exist (%s)'):format(f.key, tostring(v.var)) end
         return nil

@@ -54,6 +54,10 @@
 -- A haggle (the Director's Haggle): a line with `haggle = { lo, hi, asks, ... }` (readHaggle) is drawn with a
 -- ruler between the line and the answers: the prices asked so far, how close each came, where the other side's
 -- limit can still be. Its answer that takes an amount moves along the ruler (client/conversations.lua).
+--
+-- ON THE SCREEN (`screen = true`): a conversation with no speaker, drawn flat in the bottom capsule and answered with
+-- the same keys (the Director's Multiple Choice). The owner opens it: no press (fromUse), no npcId or netId, no
+-- distance, and no bubbles for others. A line and its answers only: no team page, haggle or typed amount.
 
 Conversations = {}
 
@@ -242,6 +246,20 @@ end
 
 --- The answers as the player's game gets them: no costs (the server's business), and a costed answer
 --- never ends the conversation over there — it waits for the payment, and the server ends it or not.
+--- What a conversation on the screen cannot hold (a team page, a haggle, a typed amount: the capsule in the world
+--- draws those), in its line or a reply sent ahead: why, or nil when it can be drawn.
+local function notForScreen(layer)
+    if layer.team or layer.haggle then return 'a conversation on the screen is a line and its answers: no team page or haggle' end
+    for _, o in ipairs(layer.options) do
+        if o.input then return ('answer "%s": a conversation on the screen takes no typed amount'):format(o.id) end
+    end
+    for id, n in pairs(layer.next or {}) do
+        local why = notForScreen(n)
+        if why then return ('next.%s: %s'):format(id, why) end
+    end
+    return nil
+end
+
 local function wireOptions(list)
     local out = {}
     for i, o in ipairs(list) do
@@ -268,6 +286,7 @@ end
 local function sendView(rec)
     local v = wireLayer(rec.layer)
     v.netId, v.speaker, v.layout = rec.netId, rec.speaker, rec.layer.team and 'team' or rec.layer.haggle and 'haggle' or rec.layout
+    v.screen = rec.screen or nil
     TriggerClientEvent('whip_core:client:conversation', rec.source, rec.convId, v)
 end
 
@@ -290,6 +309,7 @@ local SAME_MS  = 5000   -- the same line again within this is said once (sent ah
 function Conversations.talkers(netId) return talkers[netId] end
 
 local function talking(rec, on)
+    if rec.screen then return end   -- nobody speaks: no Talk point says anything of it
     local t = talkers[rec.netId]
     if on then
         if not t then t = {}; talkers[rec.netId] = t end
@@ -308,7 +328,7 @@ local SAY_AFTER_END = { chose = true, ended = true }
 --- The speaker says `line`, for those watching: once (a reply sent ahead and then confirmed by the
 --- owner's update is the same line), after the answer it follows, and in the order said.
 local function sayToWatchers(rec, line)
-    if CFG.watcherBubbles == false or not Bubbles or type(line) ~= 'string' or line == '' then return end
+    if rec.screen or CFG.watcherBubbles == false or not Bubbles or type(line) ~= 'string' or line == '' then return end
     local now = GetGameTimer()
     if rec.said and rec.said.line == line and now - rec.said.at < SAME_MS then return end
     rec.said = { line = line, at = now }
@@ -333,7 +353,7 @@ end
 
 --- The player said `label` (the answer they chose), for those watching.
 local function answerToWatchers(rec, label)
-    if CFG.watcherBubbles == false or not Bubbles then return end
+    if rec.screen or CFG.watcherBubbles == false or not Bubbles then return end   -- (a choice on the screen is the player's own)
     -- A reply still waiting is to the answer before this one: it shows now, so the two come in order.
     if rec.reply then rec.reply.emit() end
     rec.answeredAt = GetGameTimer()
@@ -420,28 +440,38 @@ function Conversations.start(owner, source, spec)
     local player = src and Players[src]
     if not src or not player or not player.charId then return false, 'no such player' end
     if player.isDead then return false, 'they are down' end
-
-    local useId = Sanitize.id(spec.fromUse)
-    local use = useId and RuntimePoints.recentUse(src, useId, START_MS)
-    if not use then return false, 'not from an interaction: open it from a point\'s onUse, with fromUse = use.useId' end
+    if spec.screen ~= nil and type(spec.screen) ~= 'boolean' then return false, 'screen is true (on the screen) or false' end
+    local screen = spec.screen == true
 
     local npcId, netId = nil, nil
-    if spec.npcId ~= nil then
-        npcId = Sanitize.id(spec.npcId)
-        local info = npcId and Npcs.get(npcId)
-        if not info then return false, 'no such NPC' end
-        if not info.alive then return false, 'that NPC is dead' end
-        netId = info.netId
-    elseif spec.netId ~= nil then
-        netId = Sanitize.id(spec.netId, 1, 65535)
-        if not netId then return false, 'netId is a network id' end
+    if screen then
+        -- (Its owner opens it: there is no press to come from, and nobody to speak.)
+        if spec.npcId ~= nil or spec.netId ~= nil then return false, 'a conversation on the screen has no speaker: leave out npcId and netId' end
     else
-        return false, 'a conversation needs its speaker: npcId or netId'
+        local useId = Sanitize.id(spec.fromUse)
+        local use = useId and RuntimePoints.recentUse(src, useId, START_MS)
+        if not use then return false, 'not from an interaction: open it from a point\'s onUse, with fromUse = use.useId' end
+        if spec.npcId ~= nil then
+            npcId = Sanitize.id(spec.npcId)
+            local info = npcId and Npcs.get(npcId)
+            if not info then return false, 'no such NPC' end
+            if not info.alive then return false, 'that NPC is dead' end
+            netId = info.netId
+        elseif spec.netId ~= nil then
+            netId = Sanitize.id(spec.netId, 1, 65535)
+            if not netId then return false, 'netId is a network id' end
+        else
+            return false, 'a conversation needs its speaker: npcId or netId (or screen = true)'
+        end
+        if use.netId and use.netId ~= netId then return false, 'not the one they spoke to' end
     end
-    if use.netId and use.netId ~= netId then return false, 'not the one they spoke to' end
 
     local layer, why = readLayer(spec, true)
     if not layer then return false, why end
+    if screen then
+        local bad = notForScreen(layer)
+        if bad then return false, bad end
+    end
     if spec.speaker ~= nil and type(spec.speaker) ~= 'string' then return false, 'speaker is text: a name' end
     if spec.layout ~= nil and spec.layout ~= 'grid' and spec.layout ~= 'stack' then return false, "layout is 'grid' or 'stack'" end
     if spec.onChoose ~= nil and not callable(spec.onChoose) then return false, 'onChoose is a function(source, optionId, convId)' end
@@ -451,14 +481,16 @@ function Conversations.start(owner, source, spec)
     end
 
     -- Before anything is registered: a start that is refused never had an end to tell anyone about.
-    local ent = speakerOf({ npcId = npcId, netId = netId })
-    if not ent then return false, 'the speaker is not there' end
-    if not near(src, ent) then return false, 'they are too far from the speaker' end
+    if not screen then
+        local ent = speakerOf({ npcId = npcId, netId = netId })
+        if not ent then return false, 'the speaker is not there' end
+        if not near(src, ent) then return false, 'they are too far from the speaker' end
+    end
 
     nextId = nextId + 1
     local id = nextId
     local rec = {
-        convId = id, owner = owner, tag = spec.tag, source = src, npcId = npcId, netId = netId,
+        convId = id, owner = owner, tag = spec.tag, source = src, npcId = npcId, netId = netId, screen = screen or nil,
         speaker = clean(spec.speaker or '', NAME_MAX), layout = spec.layout or 'grid', layer = layer,
         onChoose = spec.onChoose, onEnd = spec.onEnd, canChoose = spec.canChoose,
     }
@@ -487,6 +519,10 @@ function Conversations.update(owner, convId, patch)
     if type(patch) ~= 'table' or callable(patch) then return false, 'a change is { line, options, next }' end
     local layer, why = readLayer(patch, true)
     if not layer then return false, why end
+    if rec.screen then
+        local bad = notForScreen(layer)
+        if bad then return false, bad end
+    end
     if patch.speaker ~= nil then
         if type(patch.speaker) ~= 'string' then return false, 'speaker is text: a name' end
         rec.speaker = clean(patch.speaker, NAME_MAX)
@@ -523,8 +559,17 @@ function Conversations.get(convId)
     local opts = {}
     for _, o in ipairs(rec.layer.options) do opts[#opts + 1] = { id = o.id, label = o.label, ends = o.ends } end
     return { convId = rec.convId, owner = rec.owner, tag = rec.tag, source = rec.source, npcId = rec.npcId,
-             netId = rec.netId, speaker = rec.speaker, line = rec.layer.line, options = opts,
+             netId = rec.netId, screen = rec.screen == true, speaker = rec.speaker, line = rec.layer.line, options = opts,
              waiting = rec.pending ~= nil }
+end
+
+--- The conversation a player has open now (with an NPC or on the screen), or nil: one at a time, and a new one
+--- replaces it, so a caller that must not cut one short asks first.
+---@param source number
+---@return number|nil convId
+function Conversations.openFor(source)
+    local id = bySource[source]
+    return id and convs[id] and id or nil
 end
 
 -- ============================================
@@ -619,9 +664,11 @@ SecureEvent('whip_core:server:conversationChoice', {
             return false, ('Type an amount from %s%d to %s%d'):format(opt.input.prefix, opt.input.min, opt.input.prefix, opt.input.max)
         end
     end
-    local ent, gone = speakerOf(rec)
-    if not ent then endWith(rec, gone) return end
-    if not near(source, ent) then endWith(rec, 'left') return end
+    if not rec.screen then
+        local ent, gone = speakerOf(rec)
+        if not ent then endWith(rec, gone) return end
+        if not near(source, ent) then endWith(rec, 'left') return end
+    end
 
     -- The owner may still say no (canChoose): what an answer needs can change after it was offered
     -- (they gave the keycard away while the line was up). Asked before anything is taken.
@@ -702,11 +749,13 @@ Every('conversations', TICK_MS, function()
     for _, rec in ipairs(list) do
         if not rec.gone then
             local player = Players[rec.source]
-            local ent, gone = speakerOf(rec)
+            -- (On the screen: nobody speaks, and there is no distance to keep.)
+            local ent, gone = nil, nil
+            if not rec.screen then ent, gone = speakerOf(rec) end
             if not player or not player.charId then endWith(rec, 'left')
             elseif player.isDead then endWith(rec, 'downed')
-            elseif not ent then endWith(rec, gone)
-            elseif not near(rec.source, ent) then endWith(rec, 'left')
+            elseif not rec.screen and not ent then endWith(rec, gone)
+            elseif not rec.screen and not near(rec.source, ent) then endWith(rec, 'left')
             elseif rec.pending and now - rec.pending >= ANSWER_MS then endWith(rec, 'no answer')
             elseif rec.npcId then
                 -- Turned on them: no more talking.

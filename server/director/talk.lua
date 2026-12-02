@@ -11,6 +11,9 @@
 -- An answer wired straight to another talking card for the same NPC carries the conversation on (continuesTo);
 -- anything else closes it, the NPC saying its parting line over its head (leave), unless the outcome goes straight to
 -- a line of its own above the NPC (a card with saysAbove: NPC /me).
+--
+-- A question on the screen (Multiple Choice: DirectorTalk.ask) is kept apart from the conversations above (run.asks,
+-- not run.convs), so a talking card never carries it on.
 
 DirectorTalk = {}
 
@@ -60,6 +63,48 @@ function DirectorTalk.converse(ctx, src, useId, spec)
     run.convs[src] = convId
     convs[convId] = { runId = run.id, nodeId = ctx.node.id }
     return convId
+end
+
+--- Ask `src` a question on their screen for a card (Multiple Choice): spec = { speaker, line, options, canChoose }.
+--- Answers the convId, or false and why: 'busy' while they are in a conversation (with an NPC, or another question),
+--- which is not cut short; the card asks again once it is over.
+---@param ctx table   the card's ctx
+---@param src number
+---@param spec table
+---@return number|false convId
+---@return string|nil why
+function DirectorTalk.ask(ctx, src, spec)
+    local run = ctx.run
+    if Conversations.openFor(src) then return false, 'busy' end
+    -- Declared first: the onEnd below needs the id (as in converse).
+    local convId, why
+    convId, why = Conversations.start(CORE, src, {
+        screen = true, speaker = spec.speaker, line = spec.line, options = spec.options, layout = 'grid',
+        tag = run.tag, canChoose = spec.canChoose,
+        onChoose = function(s, optionId, cid)
+            local c = convs[cid]
+            if c then R.emit('conversation.choice', { runId = c.runId, nodeId = c.nodeId, convId = cid, source = s, option = optionId }) end
+        end,
+        onEnd = function(s, endWhy)
+            local c = convs[convId]
+            convs[convId --[[@as number]]] = nil   -- (start has answered by the time it ends)
+            if run.asks and run.asks[s] == convId then run.asks[s] = nil end
+            if c then R.emit('conversation.ended', { runId = c.runId, nodeId = c.nodeId, convId = convId, source = s, why = endWhy }) end
+        end,
+    })
+    if not convId then return false, tostring(why) end   -- (start's every refusal is a sentence)
+    run.asks = run.asks or {}
+    run.asks[src] = convId
+    convs[convId] = { runId = run.id, nodeId = ctx.node.id }
+    return convId
+end
+
+--- Take down the question a card asked `src` on their screen, if it is still up (the card went on another way).
+---@param run table
+---@param src number
+function DirectorTalk.unask(run, src)
+    local open = run.asks and run.asks[src]
+    if open then Conversations.finish(CORE, open) end
 end
 
 --- The card an outcome carries the conversation on to, when it does: the ONE talking card for the same NPC among
@@ -182,6 +227,7 @@ function DirectorTalk.drop(run, src)
     end
     local open = run.convs and run.convs[src]
     if open then Conversations.finish(CORE, open) end
+    DirectorTalk.unask(run, src)
 end
 
 --- A run over (main.lua runEnded): which card its conversations were answering is forgotten.

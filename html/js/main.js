@@ -40,6 +40,7 @@ import './creator.js';
 import './core/inv-wire.js';   // the inventory system's inbound protocol
 import './inventory.js';       // ...and its default renderer
 import './hint.js';         // the hint capsule: bars, ShowText, the server's text, item notices (client/item_notices.lua)
+import './conversation-screen.js';   // a conversation on the screen, a part of the hint capsule (client/conversations.lua)
 import './hotbar.js';
 import './interact.js';
 import './label-measure.js';   // how wide a 3D prompt's words are, for a prompt centred on its point

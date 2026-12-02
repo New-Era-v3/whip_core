@@ -1166,6 +1166,30 @@ RegisterNUICallback('directorVehicleModel', function(d, cb)
     cb({ ok = true, model = name })
 end)
 
+--- A vehicle model's seats, which only a game can count (Force Player(s) Change Vehicle Seat): { ok, seats (the
+--- driver's counted), bike }, or { ok = false, why }. Loads the model a moment if it is not in (a wait); once a model.
+local seatsRead = {}
+RegisterNUICallback('directorVehicleSeats', function(d, cb)
+    local name = type(d) == 'table' and type(d.model) == 'string' and d.model:lower():match('^%s*([%w_]+)%s*$') or nil
+    if not name or #name > 64 then cb({ ok = false, why = 'Which vehicle?' }) return end
+    if seatsRead[name] then cb(seatsRead[name]) return end
+    local hash = GetHashKey(name)
+    if not IsModelInCdimage(hash) or not IsModelAVehicle(hash) then
+        cb({ ok = false, why = name .. ' is not a vehicle this game has' })
+        return
+    end
+    CreateThread(function()
+        local had = HasModelLoaded(hash)
+        if not had and not LoadModel(hash, 3000) then cb({ ok = false, why = name .. ' did not load' }) return end
+        local seats = GetVehicleModelNumberOfSeats(hash)
+        if not had then SetModelAsNoLongerNeeded(hash) end
+        if not seats or seats < 1 then cb({ ok = false, why = 'the game gives ' .. name .. ' no seats' }) return end
+        local class = GetVehicleClassFromName(hash)
+        seatsRead[name] = { ok = true, seats = seats, bike = class == 8 or class == 13 }
+        cb(seatsRead[name])
+    end)
+end)
+
 --- A thing the builder placed that the scenario did not have gets its id; the builder's copy is that thing from now on.
 RegisterNUICallback('directorBuilderId', function(d, cb)
     cb('ok')

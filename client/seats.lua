@@ -335,6 +335,32 @@ function Seats.moveTo(veh, to)
     return true
 end
 
+--- The first free seat of `veh`, front to back; nil when every one is taken.
+---@return number|nil
+local function firstFree(veh)
+    for s = -1, GetVehicleMaxNumberOfPassengers(veh) - 1 do
+        if seatFree(veh, s) then return s end
+    end
+    return nil
+end
+
+-- The server asking for a move (server/seats.lua Seats.ask), made as a pick on the Seats page is. A refusal is not
+-- said: the player did not ask.
+RegisterNetEvent('whip_core:client:seatMove', function(netId, seat)
+    netId, seat = math.tointeger(tonumber(netId)), math.tointeger(tonumber(seat))
+    if not netId or not seat or not NetworkDoesNetworkIdExist(netId) then return end
+    local veh = NetworkGetEntityFromNetworkId(netId)
+    if veh == 0 or GetVehiclePedIsIn(PlayerPedId(), false) ~= veh then return end
+    if seat == -2 then
+        seat = firstFree(veh)
+        if not seat then return end
+    end
+    CreateThread(function()
+        local ok, why = Seats.moveTo(veh, seat)
+        if not ok and why then print(('[whip_core:seats] a move the server asked for, to seat %d: %s'):format(seat, why)) end
+    end)
+end)
+
 -- ---- the Seats page of the F1 wheel -----------------------------------------------
 
 --- Bumped by each page shown and by its close, so a page's live loop ends with it.

@@ -1,4 +1,4 @@
--- Car cards: Claim Car, Give Car, Put in Car, Change Plate.
+-- Car cards: Claim Car, Give Car, Put in Car, Change Plate, Force Player(s) Change Vehicle Seat.
 -- The run's car (Spawn Car) goes when the run ends; Claim Car makes it the player's own (server/vehicle_claim.lua).
 -- In a Test, Claim Car and Give Car only say what they would have done.
 
@@ -216,5 +216,167 @@ define({
             end
             return 'out'
         end)        return nil
+    end,
+})
+
+-- ---- Force Player(s) Change Vehicle Seat ----------------------------------------------------------------------------
+--
+-- Each of the run's players in a seat that moves is moved by their own game (server/seats.lua Seats.ask); the card
+-- watches the seats from here and asks for each once it is free.
+
+local SEAT_LOOK_MS = 250   -- how often the seats are looked at
+local SEAT_TRIES   = 20    -- looks a move asked of a player's game has to land in (5 s: a slide is about 2 s, then the seat replicates)
+local SEAT_LOOKS   = 160   -- looks before the card gives up on what is left (40 s: a long chain, each move after the last)
+
+--- Check: a card that moves nobody, and two seats sending their players to one seat (only one of them can sit there).
+local function seatsCheck(props)
+    local moves = DirectorFields.seatMoves(props.moves)
+    if next(moves) == nil then return 'every seat stays: pick where a seat\'s player moves to', 'warning' end
+    local name, into = DirectorFields.seatName, {}
+    for s = -1, 15 do
+        local to = moves[s]
+        if to then
+            if into[to] then
+                return ('%s and %s both move to %s: only one of them can sit there'):format(name(into[to]), name(s), name(to)), 'warning'
+            end
+            into[to] = s
+        end
+    end
+    return nil
+end
+
+define({
+    type = 'vehicle.seats', v = 1, category = 'player', title = 'Force Player(s) Change Vehicle Seat',
+    desc = 'Moves the run\'s players in the scenario\'s vehicle to other seats, as if each picked one on the wheel\'s Seats page: for each of its seats, where whoever sits there goes.',
+    outputs = { 'out', 'failed' },
+    labels = { out = 'Done', failed = 'Not all moved' },
+    latent = true,
+    check = seatsCheck,
+    props = {
+        { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Vehicle', required = true },
+        { key = 'moves', kind = 'seatMoves', of = 'car', label = 'Seats' },
+    },
+    run = function(ctx)
+        local run, node = ctx.run, ctx.node
+        local carW = node.props.car
+        local ent = DirectorNodes.runCar(ctx, carW)
+        if not ent then
+            ctx:log('%s: no vehicle of this run is out (Spawn Vehicle first)', tostring(carW))
+            return 'failed'
+        end
+        local moves = DirectorFields.seatMoves(node.props.moves)
+        local name = DirectorFields.seatName
+
+        --- Where a player sits in the vehicle now, or nil (out of it, or gone).
+        local function seatOf(src)
+            local ped = GetPlayerPed(src)
+            if not ped or ped == 0 or GetVehiclePedIsIn(ped, false) ~= ent then return nil end
+            return Seats.seatOf(ent, ped)
+        end
+
+        -- { src, start, from (where it is now), to, tries (while its game is asked), via (making way for a swap), done }
+        local todo = {}
+        for _, src in ipairs(ctx:players()) do
+            local at = seatOf(src)
+            if at and moves[at] then todo[#todo + 1] = { src = src, start = at, from = at, to = moves[at] } end
+        end
+        if #todo == 0 then return 'out' end
+        local failed, looks = false, 0
+
+        local function notMade(m, fmt, ...)
+            m.done, failed = true, true
+            ctx:log(fmt, ...)
+        end
+
+        --- The move still to make of the player this ped is (the seat it holds frees), or nil.
+        local function moveOf(ped)
+            for _, m in ipairs(todo) do
+                if not m.done and GetPlayerPed(m.src) == ped then return m end
+            end
+            return nil
+        end
+
+        local function look()
+            looks = looks + 1
+            if not DoesEntityExist(ent) then
+                ctx:log('the vehicle is gone')
+                return 'failed'
+            end
+            -- Where each one is now.
+            for _, m in ipairs(todo) do
+                if not m.done then
+                    local at = seatOf(m.src)
+                    if not at then
+                        notMade(m, '%s left the vehicle before moving to %s', tostring(m.src), name(m.to))
+                    elseif at == m.to then
+                        m.done = true
+                        Director.event(run, node.id, 'moved seat', m.src, ('%s to %s'):format(name(m.start), name(m.to)))
+                    elseif m.via and at ~= m.from then
+                        m.from, m.via, m.tries = at, nil, nil   -- made way: on to its own seat once that is free
+                    elseif m.tries then
+                        m.tries = m.tries - 1
+                        if m.tries <= 0 then
+                            if m.via then notMade(m, '%s could not make way for a swap: no seat is free', tostring(m.src))
+                            else notMade(m, '%s could not move to %s', tostring(m.src), name(m.to)) end
+                        end
+                    end
+                end
+            end
+            -- A seat someone staying holds (an NPC, a player whose seat stays) will not free: that move is not made,
+            -- nor one waiting on its seat in turn.
+            local settled = false
+            while not settled do
+                settled = true
+                for _, m in ipairs(todo) do
+                    if not m.done and not m.tries then
+                        local holder = GetPedInVehicleSeat(ent, m.to)
+                        if holder ~= 0 and not moveOf(holder) then
+                            notMade(m, '%s is taken by someone staying there: %s stays in %s', name(m.to), tostring(m.src), name(m.from))
+                            settled = false
+                        end
+                    end
+                end
+            end
+            -- A free seat, asked for by one at a time (two sent to one seat: the second finds it taken). A chain goes
+            -- one move after another this way.
+            local wanted, open, asked = {}, false, false
+            for _, m in ipairs(todo) do
+                if not m.done and m.tries and not m.via then wanted[m.to] = true end
+            end
+            for _, m in ipairs(todo) do
+                if not m.done and not m.tries and not wanted[m.to] and GetPedInVehicleSeat(ent, m.to) == 0 then
+                    Seats.ask(m.src, ent, m.to)
+                    m.tries, wanted[m.to] = SEAT_TRIES, true
+                end
+                if not m.done then
+                    open = true
+                    if m.tries then asked = true end
+                end
+            end
+            if not open then return failed and 'failed' or 'out' end
+            if not asked then
+                -- Every one left waits on a seat another of them holds: a swap. Following whose seat each waits for
+                -- comes round to one of the swappers, who makes way through a free seat.
+                local m = nil
+                for _, x in ipairs(todo) do
+                    if not x.done then m = x break end
+                end
+                if m then
+                    for _ = 1, #todo do m = moveOf(GetPedInVehicleSeat(ent, m.to)) or m end
+                    Seats.ask(m.src, ent, -2)
+                    m.via, m.tries = true, SEAT_TRIES
+                end
+            end
+            if looks >= SEAT_LOOKS then
+                ctx:log('the seats took too long: not everyone has moved')
+                return 'failed'
+            end
+            return nil
+        end
+
+        local pin = look()
+        if pin then return pin end
+        ctx:poll(SEAT_LOOK_MS, look)
+        return nil
     end,
 })

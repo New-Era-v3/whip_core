@@ -603,7 +603,7 @@ function peekValue(ed, spec, k) {
     if (kind === 'cond' || kind === 'rot') {
         const w = findWorld(ed.doc, id);
         obj = w && w.def[kind === 'cond' ? 'conditions' : 'rot'];
-    } else if (kind === 'rule') {
+    } else if (kind === 'rule' || kind === 'seats') {
         const j = id.lastIndexOf(':');
         const n = j < 0 ? null : findNode(ed.doc, id.slice(0, j));
         obj = n && n.props[id.slice(j + 1)];
@@ -835,6 +835,8 @@ function fieldHtml(ed, node, f, t, v, lab) {
             return selectField(t, f.key, v == null ? '' : String(v), takes.map((k) => [String(k.id), takeText(k)]),
                 { label: lab, hint, none: '— pick a driving event —' });
         }
+        case 'seatMoves':
+            return seatMovesField(ed, node, f, lab);
         case 'taskStage': {
             // A stage of the task lists of the things the field named by `of` picks (their Stage rows), by its name; none
             // picked: their first. One none of them has now is still shown, as Check says it.
@@ -855,6 +857,55 @@ function fieldHtml(ed, node, f, t, v, lab) {
         default:
             return `<div class="dr-row">${label(lab)}<div class="dr-none">${e(String(v))}</div></div>`;
     }
+}
+
+// ---- where each seat's player goes (kind 'seatMoves': Force Player(s) Change Vehicle Seat, server/director/nodes_cars.lua) ----
+
+/** A seat's name by GTA's number (-1 the driver's) in a vehicle of `count` seats. (Check says a car's: fields.lua.) */
+function seatName(seat, count, bike) {
+    if (seat === -1) return bike ? 'Rider' : 'Driver';
+    if (seat === 0) return bike ? 'Pillion' : 'Front right';
+    if (count >= 4 && seat === 1) return 'Back left';
+    if (count >= 4 && seat === 2) return 'Back right';
+    return 'Seat ' + (seat + 2);
+}
+
+/** The models a placed vehicle may be made as: its own, or a random vehicle's. */
+function vehicleModels(w) {
+    if (w.def && w.def.random) return carModels(w).map((m) => m.model);
+    return w.def && typeof w.def.model === 'string' && w.def.model ? [w.def.model] : [];
+}
+
+/** "If in Driver, move to…" for each seat the vehicle has (app.js askVehSeats; a random vehicle: its model with the
+ *  most). A move saved for a seat it has not got still shows, to undo. */
+function seatMovesField(ed, node, f, lab) {
+    const car = f.of ? findWorld(ed.doc, node.props[f.of]) : null;
+    const say = (text) => `<div class="dr-row">${label(lab)}<div class="dr-none">${e(text)}</div></div>`;
+    if (!car) return say('Pick the vehicle first');
+    const models = vehicleModels(car);
+    if (!models.length) return say('The vehicle has no model yet');
+    let count = 0, bike = true, reading = false, why = '';
+    for (const m of models) {
+        const s = ed.vehSeats && ed.vehSeats[m];
+        if (!s) { if (ed.askVehSeats) ed.askVehSeats(m); reading = true; }
+        else if (s.failed) why = s.failed;
+        else { count = Math.max(count, s.seats); bike = bike && s.bike; }
+    }
+    if (!count) return say(reading ? 'Reading its seats…' : `Its seats could not be read: ${why}`);
+    const v = node.props[f.key] && typeof node.props[f.key] === 'object' ? node.props[f.key] : {};
+    const t = 'seats:' + node.id + ':' + f.key;
+    const seats = Array.from({ length: count }, (_, i) => i - 1);
+    const name = (s) => seatName(s, count, bike) + (s < count - 1 ? '' : ' (it has no such seat)');
+    const from = seats.concat(Object.keys(v).map(Number).filter((s) => Number.isInteger(s) && s >= count - 1).sort((a, b) => a - b));
+    let html = `<div class="dr-row">${label(lab)}<div class="dr-hint">The run's players in each seat as the card plays move to the seat picked, as if they picked it on the wheel's Seats page. Stay leaves them there.</div></div>`;
+    for (const s of from) {
+        const to = v[String(s)];
+        const opts = seats.filter((x) => x !== s).map((x) => [String(x), name(x)]);
+        if (to !== undefined && to !== null && to !== '' && !opts.some(([x]) => x === String(to))) opts.push([String(to), name(Number(to))]);
+        html += selectField(t, String(s), to === undefined || to === null ? '' : String(to), opts,
+            { label: `If in ${name(s)}, move to…`, none: 'Stay' });
+    }
+    return html;
 }
 
 // ---- an Interaction Menu choice's place (point.menu: server/director/nodes_heist.lua) ----
@@ -3081,8 +3132,9 @@ export function targetOf(ed, spec) {
         const list = n && Array.isArray(n.props.loot) ? n.props.loot : null;
         return (list && list[Number(id.slice(j + 1))]) || null;
     }
-    if (kind === 'rule') {
-        // 'rule:<nodeId>:<propKey>': an answer's rules, made when first written into.
+    if (kind === 'rule' || kind === 'seats') {
+        // 'rule:<nodeId>:<propKey>': an answer's rules; 'seats:<nodeId>:<propKey>': where each seat's player goes (Force
+        // Player(s) Change Vehicle Seat). Made when first written into.
         const j = id.lastIndexOf(':');
         const n = j < 0 ? null : findNode(doc, id.slice(0, j));
         if (!n) return null;
@@ -3093,10 +3145,11 @@ export function targetOf(ed, spec) {
     return null;
 }
 
-/** An answer's rules left empty go: no rules is no object at all. */
+/** An answer's rules, or a card's seat moves, left empty go: none is no object at all. */
 function tidy(ed, spec) {
-    if (!spec.startsWith('rule:')) return;
-    const id = spec.slice(5), j = id.lastIndexOf(':');
+    const at = spec.startsWith('rule:') ? 5 : spec.startsWith('seats:') ? 6 : 0;
+    if (!at) return;
+    const id = spec.slice(at), j = id.lastIndexOf(':');
     const n = findNode(ed.doc, id.slice(0, j));
     const k = id.slice(j + 1);
     if (n && n.props[k] && typeof n.props[k] === 'object' && !Object.keys(n.props[k]).length) delete n.props[k];

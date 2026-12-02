@@ -15,6 +15,10 @@
 --     titled with the answer. Enter or Done gives it; Esc, B or Backspace on nothing steps back.
 --   * A haggle (`haggle` on the line) draws a ruler over the answers; the amount starts mid-range and ← → move it
 --     (a keyboard: the pad's D-pad is the number pad's).
+--   * On the screen (`screen`: no speaker, the Director's Multiple Choice): no capsule in the world. The page draws it
+--     flat in the bottom capsule (html/js/conversation-screen.js), and the same prompt follows the player instead,
+--     seated too, so the keys are the same. A screen that takes the keys (the inventory, the phone) puts it away until
+--     it closes; it is not over. While it is up the car's horn (E) is held, so an answer does not sound it.
 --
 -- One draw thread at frame rate, only while a conversation is open.
 
@@ -57,8 +61,22 @@ local HAGGLE_KEYS_HINT = '← → move the amount along the ruler'
 -- within them is still a UV switch and only moving the window repaints.
 local TEAM_ROWS_SHOWN = 4
 
+-- On the screen: the prompt is on the player (always in reach), and how often a put-away one looks to come back.
+local SCREEN_RANGE = 10.0
+local SCREEN_BACK_MS = 250
+local SCREEN_BLOCK = { controls = { 86 } }   -- the car's horn: E answers
+
 local function paint()
     if not conv then return end
+    if conv.screen then
+        if conv.away then return end
+        local labels = {}
+        for i, o in ipairs(conv.layer.options or {}) do labels[i] = o.label or '' end
+        conv.sel = conv.waiting and 0 or (Interactions.getSelection(PROMPT) or 1)
+        SendNUIMessage({ action = 'convScreen', speaker = conv.speaker or '', line = conv.layer.line or '', options = labels,
+                         waiting = conv.waiting == true, sel = conv.sel })
+        return
+    end
     -- The answers as they are: an amount is typed into the capsule or the keyboard under the dialog, not into its row.
     local labels = {}
     for i, o in ipairs(conv.layer.options or {}) do
@@ -119,6 +137,10 @@ local function close(tellServer, why)
     if c.typing then Interactions.cancelInput(PROMPT) end
     Interactions.release(PROMPT)
     Interactions.remove(PROMPT)
+    if c.screen then
+        ControlBlocks.release('convScreen')
+        SendNUIMessage({ action = 'convScreenHide' })
+    end
     if tellServer then TriggerServerEvent('whip_core:server:conversationLeft', c.convId, why or 'left') end
 end
 
@@ -222,7 +244,7 @@ end
 ---@return boolean
 function Conversations.answerByNumber(n)
     local c = conv
-    if not c or c.typing then return false end
+    if not c or c.typing or c.away then return false end
     local opt = (c.layer.options or {})[n]
     if not opt then return false end
     choose(opt.id)
@@ -237,6 +259,62 @@ local function boxOf(model)
     b = { cx = (mn.x + mx.x) / 2, cy = (mn.y + mx.y) / 2, hx = (mx.x - mn.x) / 2, hy = (mx.y - mn.y) / 2 }
     boxes[model] = b
     return b
+end
+
+--- On the screen: a screen took the keys (the inventory, the phone): put away, not over. drawLoop brings it back.
+local function putAway(c)
+    if c.away then return end
+    c.away = true
+    c.backAt = GetGameTimer() + SCREEN_BACK_MS
+    Interactions.release(PROMPT)
+    Interactions.remove(PROMPT)
+    ControlBlocks.release('convScreen')
+    SendNUIMessage({ action = 'convScreenHide' })
+end
+
+--- On the screen: its keys are the prompt's, on the player (seated too), held and hidden (the page draws it), and the
+--- page shows it. False when the prompt could not be had.
+local function holdOnScreen(c)
+    local p = GetEntityCoords(PlayerPedId())
+    local ok, why = Interactions.register({
+        id = PROMPT, x = p.x, y = p.y, z = p.z, label = '', icon = 'E', group = 'conversation',
+        follow = function()
+            local q = GetEntityCoords(PlayerPedId())
+            return q.x, q.y, q.z
+        end,
+        visibleRange = SCREEN_RANGE, activeRange = SCREEN_RANGE,
+        allowSeated = true,
+        options = promptOptions(c.layer),
+    })
+    if ok == false then
+        print('[whip_core:conversations] no keys for a conversation on the screen: ' .. tostring(why))
+        return false
+    end
+    Interactions.hold(PROMPT, {
+        hidden = true,
+        -- A screen took the keys, or they went down (the server ends it then): put away until it can come back.
+        onLost = function() if conv == c then putAway(c) end end,
+    })
+    c.away = nil
+    ControlBlocks.hold('convScreen', SCREEN_BLOCK)
+    paint()
+    return true
+end
+
+--- Every frame while a conversation is on the screen: the selection to the page when it moves; put away, it comes back
+--- once the keys are the prompts' again and the player is up.
+local function screenFrame(c, now)
+    if c.away then
+        if now < (c.backAt or 0) then return end
+        c.backAt = now + SCREEN_BACK_MS
+        if not PlayerIsDead and IsGameInputFree(true) then holdOnScreen(c) end
+        return
+    end
+    local sel = c.waiting and 0 or (Interactions.getSelection(PROMPT) or 1)
+    if sel ~= c.sel then
+        c.sel = sel
+        SendNUIMessage({ action = 'convScreenSel', sel = sel })
+    end
 end
 
 --- Every frame while a conversation is open: draws the capsule orbiting the NPC.
@@ -256,8 +334,10 @@ local function drawLoop()
         -- ← → nudge a haggle's amount on a keyboard (on a pad the D-pad is the number pad's). The amount itself is
         -- shown by the typing; the ruler is repainted by onChange.
         if conv.typing and PromptTyping.look() == 'capsule' then nudge(conv, now) end
-        local ped = entityOf(conv.netId)
-        if ped and page:up() then
+        local ped = not conv.screen and entityOf(conv.netId) or nil
+        if conv.screen then
+            screenFrame(conv, now)
+        elseif ped and page:up() then
             local b = boxOf(GetEntityModel(ped))
             local pos = GetEntityCoords(ped)
             local hd = math.rad(GetEntityHeading(ped))
@@ -413,6 +493,16 @@ RegisterNetEvent('whip_core:client:conversation', function(convId, v)
     end
 
     if conv then close(true, 'replaced') end
+    if v.screen == true then
+        conv = { convId = convId, screen = true, speaker = type(v.speaker) == 'string' and v.speaker or '',
+                 layout = 'grid', layer = layer, waiting = false }
+        -- (Opened while a screen has the keys: it waits, put away, until that closes.)
+        if not (IsGameInputFree(true) and holdOnScreen(conv)) then
+            conv.away, conv.backAt = true, GetGameTimer() + SCREEN_BACK_MS
+        end
+        if not looping then CreateThread(drawLoop) end
+        return
+    end
     local ped = entityOf(v.netId)
     if not ped then
         TriggerServerEvent('whip_core:server:conversationLeft', convId, 'gone')

@@ -69,6 +69,7 @@ const ed = {
     cardPickFor: null,     // a Wait step picking its card: { id, k } (the next card clicked on the grid: ed.select)
     speech: null,          // the game's voices and their lines, once read (loadSpeech)
     pedOpts: {},           // what each ped model can wear, once read (askPedOpts): { [model]: { c, p } | { failed } }
+    vehSeats: {},          // each vehicle model's seats, once read (askVehSeats): { [model]: { seats, bike } | { failed } }
     takeOpen: null,        // the take row open on a car's page: '<worldId>#<take id>'
     recordAfter: null,     // a car to record a take in once the world builder's Done has written the world
     // Other resources' buttons on placed things (client/director_buttons.lua): { id, owner, label, icon, hint, kinds,
@@ -323,6 +324,22 @@ function askPedOpts(model) {
     });
 }
 ed.askPedOpts = askPedOpts;
+
+/** A vehicle model's seats (panels.js seatMovesField), asked of the game once a model, the page drawn again with them. */
+const vehSeatsAsking = new Set();
+function askVehSeats(model) {
+    if (!model || ed.vehSeats[model] || vehSeatsAsking.has(model)) return;
+    vehSeatsAsking.add(model);
+    nuiCallback('directorVehicleSeats', { model }).then((r) => {
+        ed.vehSeats[model] = r && r.ok === true && Number(r.seats) > 0
+            ? { seats: Math.min(16, Math.floor(Number(r.seats))), bike: r.bike === true }
+            : { failed: (r && r.why) || 'the game did not answer' };
+    }).finally(() => {
+        vehSeatsAsking.delete(model);
+        if (ed.page === 'editor') redrawWhenFree();
+    });
+}
+ed.askVehSeats = askVehSeats;
 
 /** The task catalogue (server/director/tasks.lua DirectorTasks.wire): { groups, types: Map, order, max }, or
  *  null from a server without it. Lists from Lua may come as objects: made lists here. */
