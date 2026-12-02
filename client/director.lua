@@ -569,6 +569,8 @@ BUILD_KINDS.point = true
 local function modelOf(t)
     if t.kind == 'door' then return tonumber(t.model) end
     if t.kind == 'container' then return type(t.model) == 'string' and t.model or '' end
+    -- (A car's Scripted drive start point: a point that wears its car's model.)
+    if t.kind == 'point' and t.car == true then return type(t.model) == 'string' and t.model or '' end
     if t.kind == 'spot' or t.kind == 'groundItem' or t.kind == 'point' or t.kind == 'route' or t.kind == 'prompt' then return '' end
     if t.kind == 'vehicle' and t.random == true and (type(t.model) ~= 'string' or t.model == '') then return '' end
     -- A Fixed Weapon is its gun's own model, whatever the page last saved; an animated prop its animation's.
@@ -644,8 +646,9 @@ local function extraOf(t)
         x.of = type(t.of) == 'string' and t.of:sub(1, 64) or nil
         x.n = math.tointeger(tonumber(t.n)) or 1
         x.glyph = tostring(math.max(1, math.min(99, x.n)))
-        x.list = t.list == 'points' and 'points' or 'tasks'
+        x.list = (t.list == 'points' or t.list == 'drive') and t.list or 'tasks'
         x.loops = x.list == 'points' and t.loops == true or nil   -- a route's: round to point 1 again
+        x.car = x.list == 'drive' or nil   -- a car's Scripted drive start point: a copy of the car (furnish_builder.lua)
     elseif t.kind == 'route' then
         x.loops = t.loops == true
     elseif t.kind == 'vehicle' and t.random == true then
@@ -1047,7 +1050,8 @@ RegisterNUICallback('directorBuilderPoint', function(d, cb)
     local t = type(d) == 'table' and d.thing or nil
     if not building or type(t) ~= 'table' or t.kind ~= 'point' or type(t.id) ~= 'string' or #t.id > 140 then return end
     if not FurnishBuilder or not FurnishBuilder.placePoint then return end
-    local at = FurnishBuilder.placePoint(extraOf(t))
+    local model = modelOf(t)
+    local at = FurnishBuilder.placePoint(extraOf(t), type(model) == 'string' and model or nil)
     if at then SendNUIMessage({ action = 'directorPointPlaced', id = t.id, coords = at }) end
     if d.carry == true and Furnisher.carry then Furnisher.carry() end
 end)

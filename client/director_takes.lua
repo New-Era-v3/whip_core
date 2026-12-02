@@ -805,19 +805,18 @@ end)
 -- ---- riding along (the Play Scripted Driving Event card's Ride along: server/director/nodes_tasks.lua) ----
 --
 -- The server names this player. Far from the car they are moved beside it behind a fade (a car only comes to a game near
--- it), then put at its wheel, unhurt, with only the camera, chat and the pause menu working, as whip_scenes' ride. Their
--- game says "seated" and the take starts. It ends when the server says (out of the car, if the card's ending wants
--- that), and by itself when the car goes, they are out of it, or the time it was given is up: nothing the server fails
--- to say can leave a player held.
+-- it), then the seat engine puts them at its wheel (server/seats.lua), unhurt, with only the camera, chat and the pause
+-- menu working, as whip_scenes' ride. Their game says "seated" once it has the car, and the take starts. It ends when
+-- the server says (which takes them out of the car, if the card's ending wants that), and by itself when the car goes,
+-- they are out of it, or the time it was given is up: nothing the server fails to say can leave a player held.
 
 local RIDE_CONTROLS  = { 0, 1, 2, 3, 4, 5, 6, 26, 79, 80, 199, 200, 245, 249 }
 local RIDE_FAR       = 30.0    -- metres from the car: further, moved to it behind a fade
 local RIDE_FADE_MS   = 250
 local RIDE_FADED_MS  = 1000    -- the fade is waited for this long at most
-local RIDE_SEAT_MS   = 6000    -- the car is waited for this long at most
 local RIDE_LOOK_MS   = 250
 
-local ride = nil   -- { token, untilAt, veh, faded }
+local ride = nil   -- { token, untilAt, faded }
 
 local function rideOver()
     local r = ride
@@ -856,13 +855,12 @@ RegisterNetEvent('whip_core:client:takeRide', function(token, netId, at, maxMs)
             SetEntityCoordsNoOffset(me, at.x, at.y, at.z + 1.0, false, false, false)
             PedHold.set('directorRide', { invincible = true, frozen = true })   -- (the ground may not be here yet)
         end
+        -- At the wheel by the seat engine once the car is here (the server gives up on it, and says so: takeRideOver).
         local veh, seated = nil, false
-        local giveUp = GetGameTimer() + RIDE_SEAT_MS
-        while ride == r and not seated and GetGameTimer() < giveUp do
+        while ride == r and not seated and GetGameTimer() < r.untilAt do
             veh = rideCar(netId)
             if veh then
-                PedHold.set('directorRide', { invincible = true })
-                SetPedIntoVehicle(me, veh, -1)
+                PedHold.set('directorRide', { invincible = true })   -- (the car is here, and the ground with it)
                 seated = GetPedInVehicleSeat(veh, -1) == me
             end
             if not seated then Wait(100) end
@@ -874,7 +872,6 @@ RegisterNetEvent('whip_core:client:takeRide', function(token, netId, at, maxMs)
             return
         end
         ---@cast veh -nil   -- (seated: in it)
-        r.veh = veh
         -- (Theirs before the take starts: its first frames play here, not on whoever had the car.)
         Vehicles.takeControl(veh, { attempts = 3, wait = 300 })
         if ride ~= r then return end
@@ -893,13 +890,10 @@ RegisterNetEvent('whip_core:client:takeRide', function(token, netId, at, maxMs)
     end)
 end)
 
-RegisterNetEvent('whip_core:client:takeRideOver', function(token, getOut)
+-- (Out of the car, when the card's ending wants that, is the seat engine's: the server's job after this.)
+RegisterNetEvent('whip_core:client:takeRideOver', function(token)
     if not ride or ride.token ~= token then return end
-    local veh = ride.veh
     rideOver()
-    if getOut == true and veh and DoesEntityExist(veh) and GetVehiclePedIsIn(PlayerPedId(), false) == veh then
-        TaskLeaveVehicle(PlayerPedId(), veh, 0)
-    end
 end)
 
 --- Death or logout: a recording or a watch ends where it is. Nothing is saved and nobody is moved (the death or the

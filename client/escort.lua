@@ -1,8 +1,8 @@
 -- ============================================
 -- ESCORT SYSTEM — client/escort.lua
 -- Grab players and move them (the arrow keys, below). Seating someone in a car and pulling them out
--- are handled here and on the server, but nothing offers them yet: they wait for prompts on the
--- car's doors. Loads BEFORE death.lua.
+-- are the server's (server/events_misc.lua), done by the seat engine, but nothing offers them yet:
+-- they wait for prompts on the car's doors. Loads BEFORE death.lua.
 -- ============================================
 
 local escortTarget       = nil    -- serverId of player we're escorting
@@ -215,30 +215,7 @@ RegisterNetEvent('whip_core:client:escortReleased', function()
     escortTarget = nil
 end)
 
--- Seat us in vehicle
-RegisterNetEvent('whip_core:client:seatInVehicle', function(vehicleNetId, seatIndex)
-    local vehicle = NetworkGetEntityFromNetworkId(vehicleNetId)
-    if not vehicle or not DoesEntityExist(vehicle) then return end
-    local myPed = PlayerPedId()
-
-    -- Ensure vehicle is registered before seating (prevents unknown vehicle state)
-    Vehicles.resolve(vehicle)
-
-    TaskWarpPedIntoVehicle(myPed, vehicle, seatIndex)
-end)
-
--- Pulled out of a vehicle. Only OUT: the escort itself starts when the server has recorded it and
--- says so (youAreEscorted). This used to mark us escorted here, before the server agreed, and a
--- server that then changed its mind never told us — frozen until /logout (audit 3, H7).
-RegisterNetEvent('whip_core:client:pullFromVehicle', function()
-    -- Dead in the seat: a dead ped takes no task, so death.lua lays them beside the door.
-    if DeathPullFromSeat and DeathPullFromSeat() then return end
-    local myPed = PlayerPedId()
-    local vehicle = GetVehiclePedIsIn(myPed, false)
-    if vehicle and vehicle ~= 0 then
-        TaskLeaveVehicle(myPed, vehicle, 16) -- 16 = teleport out
-    end
-end)
+-- (Seat in Vehicle and Pull from Vehicle are the seat engine's jobs: server/seats.lua, client/seat_kit.lua.)
 
 -- ============================================
 -- Keybinds

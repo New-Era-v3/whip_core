@@ -1445,10 +1445,9 @@ RegisterNetEvent('whip_core:client:vehicleLockState', function(vehicleId, locked
     end
 end)
 
--- Taking delivery of a server-built vehicle: wait for it to stream in, apply properties (client natives) and
--- seat the player.
+-- Taking delivery of a server-built vehicle: wait for it to stream in, apply properties (client natives).
 
---- @param data table  { vehicleId, netId, properties?, warp? }
+--- @param data table  { vehicleId, netId, properties? }
 --- Take delivery of a server-created vehicle.
 ---@return number|nil vehicle  the entity handle, once it has actually arrived on this client
 local function ReceiveSpawnedVehicle(data)
@@ -1480,11 +1479,6 @@ local function ReceiveSpawnedVehicle(data)
             print(('[whip_core:vehicle] could not take control of vehicle #%s to apply its properties')
                 :format(tostring(data.vehicleId)))
         end
-    end
-
-    -- The dev tool seats the player; the garage does not. It travels in the payload.
-    if data.warp then
-        TaskWarpPedIntoVehicle(PlayerPedId(), vehicle, -1)
     end
 
     return vehicle
@@ -1574,7 +1568,6 @@ end)
 
 --- The server has built a retrieved vehicle and is handing this client the netId.
 RegisterNetEvent('whip_core:client:garageSpawnVehicle', function(data)
-    -- No `warp`: the player stands beside the car.
     ReceiveSpawnedVehicle(data)
 end)
 

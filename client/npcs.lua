@@ -146,21 +146,21 @@ local function rideCar(ride)
     return type(ride) == 'table' and DirectorKit.entityOfNet(ride.net, 2) or nil
 end
 
---- The seat a step or a ride names: -2 is the first one free.
-local function seatOf(car, n)
-    if n ~= -2 then return n end
-    for s = -1, GetVehicleMaxNumberOfPassengers(car) - 1 do
-        if IsVehicleSeatFree(car, s) then return s end
-    end
-    return -1
+--- Into the seat a step or a ride names (-2: the first free one) at once; someone else sitting there, the first free
+--- seat instead (never put out of it), none free, nowhere. (client/seat_kit.lua's seats.)
+local function sitIn(ped, car, n)
+    local t = n == -2 and SeatKit.firstFree(car) or n
+    local holder = t and SeatKit.holder(car, t)
+    if holder and holder ~= ped then t = SeatKit.firstFree(car) end
+    if t then SetPedIntoVehicle(ped, car, t) end
 end
 
---- Sat in its seat, and kept there (a take's driver or passenger, one whose tasks ended in the car): seated again if
---- it is out of it.
+--- Sat in its seat, and kept there (a take's driver or passenger, one whose tasks ended in the car, one the seat engine
+--- holds: server/seats.lua): seated again if it is out of it.
 local function seat(ped, ride)
     local car = rideCar(ride)
     if not car then return end
-    if GetVehiclePedIsIn(ped, false) ~= car then SetPedIntoVehicle(ped, car, seatOf(car, ride.seat)) end
+    if GetVehiclePedIsIn(ped, false) ~= car then sitIn(ped, car, ride.seat) end
 end
 
 -- ---- on a car players can stand on ----
@@ -1104,23 +1104,43 @@ local function withCar(w, p, fn)
     return false
 end
 
+-- GET IN AND GET OUT are the seat engine's (client/seat_kit.lua), looked at every look of the watch, so what changes on
+-- the way is seen: its seat taken (p.ifTaken: it waits in another seat and moves over, takes another, pulls them out or
+-- gives up), a vehicle that moves (p.moving), a door against a wall. A pull-out that has not worked asks the server to
+-- put whoever sits there out (server/npcs.lua npcSeatHeld), which it does unless they are held. The seat engine's own
+-- jobs for one of whip's NPCs are these steps too (server/seats.lua).
+
+--- What the watch looks at for a seat job: done or failed once the kit says so.
+local function kitLook(job)
+    return { check = function()
+        local how = SeatKit.step(job)
+        if how then SeatKit.finish(job) end
+        return how
+    end }
+end
+
 STEP.getIn = function(ped, w, s)
     local look = { waitCarUntil = GetGameTimer() + CAR_WAIT_MS }
     withCar(w, s.p, function(car)
-        TaskEnterVehicle(ped, car, 20000, seatOf(car, s.p.seatN or -1), 1.0, 1, 0)
-        look.inCar = car
+        local jobId = not w.preview and w.brain.job and w.brain.job.id or nil
+        local job = SeatKit.put(ped, car, s.p.seatN or -1, {
+            how = s.p.how, ifTaken = s.p.ifTaken or 'wait', moving = s.p.moving, pace = s.p.pace,
+            jackMs = s.p.jackMs, warpAfter = s.p.warpAfter,
+            onJack = function()
+                if jobId then TriggerServerEvent('whip_core:server:npcSeatHeld', w.id, w.netId, jobId) end
+            end,
+        })
+        look.check = kitLook(job).check
     end)
     return look
 end
 
-STEP.getOut = function(ped)
-    local veh = GetVehiclePedIsIn(ped, false)
-    if veh ~= 0 then TaskLeaveVehicle(ped, veh, 0) end
-    return { outOfCar = true }
+STEP.getOut = function(ped, _, s)
+    return kitLook(SeatKit.out(ped, { how = s.p.how, moving = s.p.moving }))
 end
 
 STEP.warpIn = function(ped, w, s)
-    withCar(w, s.p, function(car) SetPedIntoVehicle(ped, car, seatOf(car, s.p.seatN or -1)) end)
+    withCar(w, s.p, function(car) sitIn(ped, car, s.p.seatN or -1) end)
 end
 
 STEP.driveTo = function(ped, _, s)
@@ -1204,7 +1224,7 @@ local function runSteps(ped, w, list, from, since, resumed)
         if run and not skip then
             if s.t == 'warpIn' and i < #list and not carOf(s.p) then
                 withCar(w, s.p, function(car)
-                    SetPedIntoVehicle(ped, car, seatOf(car, s.p.seatN or -1))
+                    sitIn(ped, car, s.p.seatN or -1)
                     runSteps(ped, w, list, i + 1, since, resumed)
                 end)
                 return
@@ -1265,10 +1285,8 @@ local function jobDone(ped, look)
         return 'done'
     end
     if look.cover then return look.settled and 'done' or nil end   -- in cover, facing its way (STEP.cover)
-    if look.inCar then return IsPedInVehicle(ped, look.inCar, false) and 'done' or nil end
-    -- (Get In whose car never reached this game: STEP.getIn's wait for it.)
+    -- (Get In whose car never reached this game: STEP.getIn's wait for it. Once it has, its check above.)
     if look.waitCarUntil then return GetGameTimer() >= look.waitCarUntil and 'failed' or nil end
-    if look.outOfCar then return not IsPedInAnyVehicle(ped, false) and 'done' or nil end
     return nil
 end
 
@@ -1331,6 +1349,8 @@ local function applyBrain(ped, w)
     SetPedCanBeKnockedOffVehicle(ped, riding and 1 or 0)
     SetPedConfigFlag(ped, 32, not riding)
     SetPedCanBeDraggedOut(ped, not riding)
+    -- A ride that stays (the seat engine's holds): it fights from the seat, never leaving it of its own accord.
+    SetPedCombatAttributes(ped, 3, not (riding and b.ride.stay == true))   -- BF_CanLeaveVehicle
     -- Jacked from its seat: one that rides, or reacts to nothing, stays in it. (A player getting into the empty driver's
     -- seat is another matter, which this does not stop: RIDER_GROUP, above.)
     SetPedStayInVehicleWhenJacked(ped, riding or not c.reacts)
@@ -1488,8 +1508,8 @@ local function look(netId, w, now)
             idle(ped, w)                           -- whoever it follows is back (up, or in range)
         elseif b.flee and not w.fleeing and pedOfServerId(b.flee) then
             idle(ped, w)                           -- whoever it ran from is back: it runs again
-        elseif b.ride and not IsPedInCombat(ped, 0) then
-            seat(ped, b.ride)                      -- riding: back in its seat if it came out of it
+        elseif b.ride and (b.ride.stay or not IsPedInCombat(ped, 0)) then
+            seat(ped, b.ride)                      -- riding: back in its seat if it came out of it (a stay, mid-fight too)
         end
     end
     return true

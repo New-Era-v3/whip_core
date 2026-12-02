@@ -201,7 +201,9 @@ function Vehicles.claim(vehicleId, who, opts)
     if here then
         local newEntity, spawnWhy = Vehicles.spawn(newId, at.x, at.y, at.z, at.heading)
         if newEntity then
-            if driver then SetPedIntoVehicle(GetPlayerPed(driver), newEntity, -1) end
+            -- Back at its wheel through the seat engine (server/seats.lua): their game puts them in once the new car
+            -- has reached it.
+            if driver then Seats.put(CORE, driver, { entity = newEntity }, -1, { how = 'warp', force = true }) end
         else
             note = 'it is waiting in its garage (' .. tostring(spawnWhy) .. ')'
         end

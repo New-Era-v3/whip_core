@@ -1,6 +1,7 @@
--- Play Scripted Driving Event's Ride along: the player's game seats them and says so, only then does the take start, on
--- their game, and it is told when the ride is over. A driver NPC is not made for it; the card's own car has its key in the
--- ignition. Refused, or never answered, the take plays without them. Run from whip_core/dev/director:
+-- Play Scripted Driving Event's Ride along: the seat engine puts the player at the wheel (a ped there put out first), their
+-- game says so, only then does the take start, on their game, and it is told when the ride is over (out of the car
+-- through the seat engine, for an ending that gets everyone out). A driver NPC is not made for it; the card's own car has
+-- its key in the ignition. Refused, or never answered, the take plays without them. Run from whip_core/dev/director:
 --   MEMCAP_MB=256 lua54 guard.lua harness.lua ridealong_module.lua
 
 local cars, nextCar = {}, 0
@@ -24,6 +25,17 @@ rawset(Players, 2, Players[2] or { charId = 2 })
 
 -- What this game was told, and each list a car is given.
 local told, lists, npcs, seats = {}, {}, {}, {}
+-- The seat engine (server/seats.lua): each put and out it is asked for, and who sits at the wheel.
+local puts, outs, wheel = {}, {}, 0
+rawset(_G, 'Seats', {
+    put = function(_, who, veh, seat, opts) puts[#puts + 1] = { who = who, veh = veh, seat = seat, opts = opts or {} } return true, #puts end,
+    out = function(_, who, opts) outs[#outs + 1] = { who = who, opts = opts or {} } return true, #outs end,
+    who = function(ref)
+        for s in pairs(Players) do if 100 + s == ref.entity then return { key = 'p:' .. s, src = s } end end
+        return { key = 'e:' .. tostring(ref.entity), ent = ref.entity }
+    end,
+})
+rawset(_G, 'GetPedInVehicleSeat', function(_, seat) return seat == -1 and wheel or 0 end)
 rawset(_G, 'TriggerClientEvent', function(name, src, ...)
     if name == 'whip_core:client:takeRide' or name == 'whip_core:client:takeRideOver' then
         told[#told + 1] = { name = name:match('[^:]+$'), src = src, args = { ... } }
@@ -51,7 +63,7 @@ rawset(DirectorTakes, 'get', function(id) return TAKES[math.tointeger(tonumber(i
 rawset(DirectorTakes, 'load', function(id) return TAKES[math.tointeger(tonumber(id))] end)
 if type(rawget(Director, 'standingMade')) ~= 'function' then rawset(Director, 'standingMade', function() end) end
 
-local function reset() told, lists, npcs, seats, cars, nextCar = {}, {}, {}, {}, {}, 0 end
+local function reset() told, lists, npcs, seats, cars, nextCar, puts, outs, wheel = {}, {}, {}, {}, {}, 0, {}, {}, 0 end
 
 local function n(id, t, props) return { id = id, type = t, v = 1, x = 0, y = 0, props = props or {} } end
 local function l(id, a, ap, b) return { id = id, from = { node = a, pin = ap }, to = { node = b, pin = 'in' } } end
@@ -91,6 +103,7 @@ local function start(key, d)
 end
 local function asked() for _, t in ipairs(told) do if t.name == 'takeRide' then return t end end end
 local function over() for _, t in ipairs(told) do if t.name == 'takeRideOver' then return t end end end
+local function outOf(src) for _, o in ipairs(outs) do if o.who == src then return o end end end
 local function answer(src, ok)
     HARNESS_EVENTS['whip_core:server:takeRideSeated'](src, nil, asked().args[1], ok)
     for _ = 1, 4 do HarnessTick(50) end
@@ -111,6 +124,8 @@ RegisterTestModule({
             assertEqual(a and a.args[2], 901 + 10000, 'of the car, by its network id')
             assertEqual(a and a.args[3].x, 2.0, 'told where the car is')
             assertTrue(a and a.args[4] > 20000, 'given longer than the take to let go by itself')
+            assertTrue(puts[1] and puts[1].who == 1 and puts[1].seat == -1 and puts[1].opts.how == 'warp',
+                'the seat engine puts them at its wheel')
             assertEqual(#lists, 0, 'no take until they are seated')
             answer(1, true)
             assertEqual(#lists, 1, 'seated: the take starts')
@@ -118,7 +133,7 @@ RegisterTestModule({
             assertTrue(over() == nil, 'still riding')
             finish()
             assertTrue(over() ~= nil, 'told it is over')
-            assertEqual(over().args[2], false, 'it stops: they stay at the wheel')
+            assertTrue(outOf(1) == nil, 'it stops: they stay at the wheel')
             Director.deactivate('ra_a', 'switched off')
         end },
         { name = 'A car the card makes has its key in the ignition, for the ride only', fn = function()
@@ -153,7 +168,8 @@ RegisterTestModule({
                 start(k, doc({ ride = true, ending = key }))
                 answer(1, true)
                 finish()
-                assertEqual(over() and over().args[2], want, key)
+                assertTrue(over() ~= nil, key .. ': told it is over')
+                assertEqual(outOf(1) ~= nil, want, key)
                 Director.deactivate(k, 'switched off')
             end
         end },
@@ -196,7 +212,7 @@ RegisterTestModule({
             Director.deactivate('ra_h', 'switched off')
             for _ = 1, 10 do HarnessTick(50) end
             assertTrue(over() ~= nil, 'told it is over')
-            assertEqual(over().args[2], false, 'nobody told to get out')
+            assertTrue(outOf(1) == nil, 'nobody taken out')
         end },
         { name = 'A take that does not finish: told, and not told to get out', fn = function()
             reset()
@@ -204,8 +220,43 @@ RegisterTestModule({
             answer(1, true)
             finish('stopped')
             assertTrue(over() ~= nil, 'told it is over')
-            assertEqual(over().args[2], false, 'nobody told to get out')
+            assertTrue(outOf(1) == nil, 'nobody taken out')
             Director.deactivate('ra_i', 'switched off')
+        end },
+        { name = 'Everyone gets out: a rider with no tasks of its own is taken out by the seat engine', fn = function()
+            reset()
+            start('ra_l', doc({ ending = 'everyone gets out' }, { { npc = 'pas', seat = 'front passenger' } }))
+            assertEqual(#lists, 1, 'no ride: the take starts at once')
+            finish()
+            local o = outs[1]
+            assertTrue(o ~= nil and type(o.who) == 'table' and o.who.npc == 1, 'its rider asked out')
+            Director.deactivate('ra_l', 'switched off')
+        end },
+        { name = 'The seat engine could not put them in: the take plays without them, at once', fn = function()
+            reset()
+            start('ra_j', doc({ ride = true }))
+            puts[1].opts.onEnd(false, 'That seat is taken')
+            for _ = 1, 4 do HarnessTick(50) end
+            assertEqual(#lists, 1, 'it plays')
+            assertTrue(over() ~= nil, 'their game told to let go')
+            Director.deactivate('ra_j', 'switched off')
+        end },
+        { name = 'A ped at the wheel is put out first; a player there is left to the engine, which refuses', fn = function()
+            reset()
+            wheel = 555
+            start('ra_k', doc({ ride = true }))
+            local o = outs[1]
+            assertTrue(o ~= nil and type(o.who) == 'table' and o.who.entity == 555 and o.opts.how == 'now', 'the ped put out at once')
+            assertEqual(#puts, 0, 'not put in meanwhile')
+            o.opts.onEnd(true)
+            assertTrue(puts[1] ~= nil and puts[1].who == 1, 'then the player put in')
+            Director.deactivate('ra_k', 'switched off')
+            reset()
+            wheel = 102   -- (player 2's ped)
+            start('ra_k2', doc({ ride = true }))
+            assertEqual(#outs, 0, 'a player at the wheel is not put out')
+            assertTrue(puts[1] ~= nil and puts[1].who == 1, 'the put is asked all the same')
+            Director.deactivate('ra_k2', 'switched off')
         end },
     },
 })

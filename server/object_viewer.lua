@@ -375,15 +375,13 @@ local function togglePlayerHold(sid, name)
     return h[name] == true
 end
 
---- Out of the seats, everyone in it (players and NPCs), straight onto the road.
+--- Out of the seats, everyone in it (players, whip's NPCs, any other ped), straight onto the road: the seat engine's
+--- out at once, held in their seat or not (server/seats.lua). How many were asked out.
 local function ejectAll(veh)
     local n = 0
     for seat = -1, 15 do
         local ped = GetPedInVehicleSeat(veh, seat)
-        if ped and ped ~= 0 then
-            TaskLeaveVehicle(ped, veh, 16)
-            n = n + 1
-        end
+        if ped and ped ~= 0 and Seats.out(CORE, { entity = ped }, { how = 'now', force = true }) then n = n + 1 end
     end
     return n
 end

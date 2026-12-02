@@ -82,6 +82,16 @@ local function bump(rec, why)
     push(rec, why)
 end
 
+--- Everyone Out: each one in the car (players on any game, whip's NPCs, any other ped) out by their door through the
+--- seat engine (server/seats.lua), once it stops. One held in their seat stays: the step waits, then gives up.
+local function everyoneOut(ent)
+    if not ent or not DoesEntityExist(ent) then return end
+    for seat = -1, 15 do
+        local ped = GetPedInVehicleSeat(ent, seat)
+        if ped and ped ~= 0 then Seats.out(CORE, { entity = ped }) end
+    end
+end
+
 local HOOKS   -- (declared first: its own end hook ends a trailer's list with it)
 HOOKS = {
     bump = function(rec, why) bump(rec, why) end,
@@ -102,15 +112,15 @@ HOOKS = {
         end
     end,
     -- A job under way on its owner's game: its Lock or Unlock is whip's own lock, the server's (every game, and the
-    -- car's record, as a player's key does it). Its Everyone Out lets whip's NPCs riding it off their ride (each
-    -- one's watch would seat it again).
+    -- car's record, as a player's key does it). Its Everyone Out is the seat engine's (everyoneOut, above): its game
+    -- only watches for the seats to empty.
     started = function(rec, list)
         for _, s in ipairs(list or {}) do
             if s.t == 'lock' and isOurs(rec) then
                 local vid = Vehicles.getEntityVehicleId(rec.ent)
                 if vid then Vehicles.setLocked(vid, not (s.p and s.p.on == false)) end
-            elseif s.t == 'everyoneOut' and rec.netId then
-                Npcs.leaveRide(rec.netId)
+            elseif s.t == 'everyoneOut' then
+                everyoneOut(rec.ent)
             end
             -- What it leaves set on the car (its lights, its siren): the car's state, not its game's.
             if DirectorSteps.is(s.t, 'leftByDrives') then
@@ -161,7 +171,7 @@ end
 
 -- ---- shows: the take each car plays, told to every game in its world ----
 
-local shows = {}   -- [netId] = { show = { take, startAt, pin, tow }, bucket, key }
+local shows = {}   -- [netId] = { show = { take, startAt, pin, tow, leave, from }, bucket, key }
 
 --- The take this car plays now, as every game is told it, or nil: its job's step under way is a take, and the
 --- setting is on.
@@ -170,7 +180,7 @@ local function showOf(rec)
     local list = rec.job and rec.job.list
     local s = list and list[#list]
     if not (s and DirectorSteps.is(s.t, 'playsTake') and type(s.p) == 'table' and s.p.take and s.p.startAt) then return nil end
-    return { take = s.p.take, startAt = s.p.startAt, pin = s.p.pin, tow = s.p.tow, leave = s.p.leave }
+    return { take = s.p.take, startAt = s.p.startAt, pin = s.p.pin, tow = s.p.tow, leave = s.p.leave, from = s.p.from }
 end
 
 --- Every player in a routing bucket.

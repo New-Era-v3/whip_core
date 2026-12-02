@@ -30,7 +30,8 @@
 -- FROZEN, ONE RULE ON BOTH HOSTS: a list that ends 'done' (and does not go round) frozen by its Freeze leaves the
 -- entity frozen (the host's rec.frozen), and the next list goes on so till a Freeze of its own says. A list put in
 -- place of one still playing (`rec.replacing`, set by the host round TaskSeq.start) does not carry the old one's
--- Freeze: the new list starts unfrozen, on an NPC and on a car alike.
+-- Freeze: the new list starts unfrozen, on an NPC and on a car alike. A driving event plays unfrozen whatever the list
+-- says (it moves the car): the list's freeze is back for the job after it.
 
 TaskSeq = {}
 
@@ -119,8 +120,12 @@ local function startJob(rec, now, hooks)
         if s.t == 'freeze' then frozen = (type(s.p) == 'table' and s.p.on == true) or nil end
     end
     seq.frozen = frozen
+    -- A driving event moves the car itself: its job goes unfrozen, and the freeze comes back with the next job (or the
+    -- list's end) unless a Freeze changes it meanwhile.
+    local sent = frozen
+    for _, s in ipairs(list) do if DirectorSteps.is(s.t, 'playsTake') then sent = nil end end
     nextJob = nextJob + 1
-    rec.job = { id = nextJob, list = list, keep = seq.keep, fight = seq.fight, frozen = frozen }
+    rec.job = { id = nextJob, list = list, keep = seq.keep, fight = seq.fight, frozen = sent }
     seq.jobId, seq.started, seq.reported, seq.warned, seq.sentAt = nextJob, nil, nil, false, now
     hooks.bump(rec, 'task')
     seq.ver = rec.ver

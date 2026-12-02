@@ -69,7 +69,11 @@ rawset(_G, 'GetPedInVehicleSeat', function(_, s) return seat[s] or 0 end)
 local asks, refuse = {}, false
 rawset(_G, 'Seats', {
     seatOf = function(_, ped) return seatOfPed(ped) end,
-    ask = function(src, ent, s) asks[#asks + 1] = { src = src, ent = ent, seat = s } end,
+    -- (The seat engine's put, as the card asks it: its own vehicle by entity, 'any' for the first free seat.)
+    put = function(_, src, veh, s)
+        asks[#asks + 1] = { src = src, ent = veh.entity, seat = s == 'any' and -2 or s }
+        return true, #asks
+    end,
 })
 local allAsks = {}
 local function games()

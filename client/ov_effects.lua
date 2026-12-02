@@ -8,8 +8,8 @@
 --   ovEffect   an entity this game owns: explode, kill, fire, repair (the server picks the owner); and the /whip
 --              Vehicles page's tyres, fling and engine (server/vehicle_manager.lua). On GTA V Enhanced a car's
 --              repair, tyres and engine are the server's own (server/object_viewer.lua CAR_ON_SERVER)
---   ovSelf     this player: fire, the character editor, a model, a walk, an emote; into a car's free seat
---              (warpInto, the Vehicles page's Teleport players into vehicle)
+--   ovSelf     this player: fire, the character editor, a model, a walk, an emote (into a car's free seat is the
+--              seat engine's: server/seats.lua)
 --   ovHold     this player's holds: frozen (with the car they drive), no combat (attacks blocked)
 --   the bag    ENTITY_OV_HOLD_KEY on an entity (hidden, invincible, frozen): kept by whichever game owns it now
 
@@ -70,32 +70,6 @@ RegisterNetEvent('whip_core:client:ovEffect', function(netId, what)
     end)
 end)
 
---- Into a car's first free seat (the Vehicles page's Teleport players into vehicle, and /car's new car). Beside it
---- first: a car far away, or one the server has only just made, has no entity in this game until it streams in, so it
---- is waited for (5 s). `quiet`: no toast (the player asked for the car themselves).
----@param arg table  { netId, x, y, z, quiet }
-local function warpInto(arg)
-    local ped = PlayerPedId()
-    if arg.x and arg.y and arg.z then SetEntityCoords(ped, arg.x + 2.5, arg.y, arg.z, false, false, false, true) end
-    local veh, deadline = 0, GetGameTimer() + 5000
-    while GetGameTimer() < deadline do
-        if NetworkDoesNetworkIdExist(arg.netId) then
-            veh = NetworkGetEntityFromNetworkId(arg.netId)
-            if veh ~= 0 and DoesEntityExist(veh) then break end
-        end
-        Wait(100)
-    end
-    if veh == 0 or not DoesEntityExist(veh) then return end
-    for seat = -1, GetVehicleMaxNumberOfPassengers(veh) - 1 do
-        if IsVehicleSeatFree(veh, seat) then
-            SetPedIntoVehicle(ped, veh, seat)
-            if not arg.quiet then UI.Notify('An admin put you in a vehicle', 'info') end
-            return
-        end
-    end
-    UI.Notify('An admin tried to put you in a vehicle, but every seat is taken', 'info')
-end
-
 RegisterNetEvent('whip_core:client:ovSelf', function(what, arg)
     if not PlayerLoaded then return end
     if what == 'fire' then
@@ -106,8 +80,6 @@ RegisterNetEvent('whip_core:client:ovSelf', function(what, arg)
         Emotes.setWalk(type(arg) == 'string' and arg or nil)
     elseif what == 'emote' and Emotes then
         if type(arg) == 'string' then Emotes.play(arg) else Emotes.stop() end
-    elseif what == 'warpInto' and type(arg) == 'table' and type(arg.netId) == 'number' then
-        CreateThread(function() warpInto(arg) end)
     end
 end)
 

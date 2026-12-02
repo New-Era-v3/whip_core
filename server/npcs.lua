@@ -64,7 +64,9 @@
 --   ride    { net, seat }: it sits in that car's seat (a take's driver and passengers), seated again by every
 --           game that takes it over, and never knocked out. A list of TASKS that ends with it sat in a car (a Get In,
 --           a Drive To) gives it this ride too: it stays in the car until its next tasks get it out or the car's
---           Everyone Out lets it off (and gets out where the car is)
+--           Everyone Out does (the seat engine's Get Out, server/actors.lua: it stays where it got out). A fight may
+--           take it out of the seat, to be seated again after; one with `stay` (the seat engine's holds:
+--           server/seats.lua) fights from the seat instead
 --   job     the step of its TASKS it is on (Npcs.runTasks; the Director's Tasks, server/director/tasks.lua), or
 --           of its patrol (Npcs.setIdleTasks: IDLE TASKS, below)
 --
@@ -386,6 +388,8 @@ local TASK_HOOKS = {
         local p = last and type(last.p) == 'table' and last.p or nil
         rec.seq.seated = d and d.seatsIn and p and p.carNet
             and { net = p.carNet, seat = p.seatN or -1, instant = last.timing == 'instant' } or nil
+        -- One that ends on a Get Out: done, it is out (ended).
+        rec.seq.leaves = d and d.leavesCar or nil
     end,
     -- Done with "it stops" (or stopped with `stay`), it stays where it got to: that is its post now, so it
     -- does not walk back to where it was made (not after a look round: `keepPost`). Then its patrol again, if
@@ -399,10 +403,11 @@ local TASK_HOOKS = {
             rec.x, rec.y, rec.z, rec.h = c.x, c.y, c.z, GetEntityHeading(rec.ent)
             rec.gate = nil
             -- Sat in a car where it got to (a Get In, a Drive To), it stays sat: it rides that car (the header's ride)
-            -- until its next tasks get it out (a step that ends a ride) or the car's Everyone Out lets it off. Without
+            -- until its next tasks get it out (a step that ends a ride) or the car's Everyone Out gets it out. Without
             -- the ride, its brain would stand it at its post: out of the car. The server's read of the ped can be a
-            -- moment behind its game's, so a list that ended right on a Get In or a Sit In goes by that step's seat.
-            if rec.alive and not rec.ride then
+            -- moment behind its game's, so a list that ended right on a Get In or a Sit In goes by that step's seat,
+            -- and one that ended done on a Get Out is out: read as still in, it was put back in the car it just left.
+            if rec.alive and not rec.ride and not (seq.leaves and why == 'done') then
                 local s = seq.seated
                 local ride = seatNow(rec)
                     or (s and (s.instant or seq.reported == 'done') and { net = s.net, seat = s.seat } or nil)
@@ -1002,7 +1007,8 @@ local function readRide(v)
     if type(v) ~= 'table' then return nil, 'ride is { net, seat } or false' end
     local net, seat = Sanitize.id(v.net), math.tointeger(tonumber(v.seat))
     if not net or net > 65535 or not seat or seat < -1 or seat > 14 then return nil, 'ride is { net = a car\'s netId, seat = -1 .. 14 }' end
-    return { net = net, seat = seat }
+    -- (`stay`: it never leaves the seat of its own accord, a fight included: it fights from it. The seat engine's holds.)
+    return { net = net, seat = seat, stay = v.stay == true or nil }
 end
 
 --- Change what an NPC does: { behaviour, hostileTo = audience | false, fightBack, conditions = {...},
@@ -1136,23 +1142,6 @@ function Npcs.setState(owner, npcId, patch, because)
     return true
 end
 
---- Every NPC riding the car `netId` is let off (its ride goes: an Everyone Out, server/actors.lua). Its brain is
---- pushed again.
-function Npcs.leaveRide(netId)
-    for _, rec in pairs(recs) do
-        if rec.ride and rec.ride.net == netId and not rec.gone then
-            rec.ride = nil
-            -- It gets out where the car is now: that is its post, so it does not walk back to where it got in.
-            if rec.ent and DoesEntityExist(rec.ent) then
-                local c = GetEntityCoords(rec.ent)
-                rec.x, rec.y, rec.z, rec.h = c.x, c.y, c.z, GetEntityHeading(rec.ent)
-                rec.gate = nil
-            end
-            bump(rec, 'ride over')
-        end
-    end
-end
-
 --- Start an NPC's tasks (the header's TASKS), in place of any it was running (those end 'stopped').
 ---@param plan table   { steps = DirectorTasks.compile's steps, after = 'stop' | 'loop', fight = bool }
 ---@param opts table   { resolve = fn(step) -> params | nil, why (its targets, at the moment it starts),
@@ -1267,6 +1256,57 @@ SecureEvent('whip_core:server:npcJob', {
     if not rec or rec.netId ~= netId then return end
     TaskSeq.report(rec, jobId, how)
 end)
+
+-- A Get In set to pull whoever sits in its seat out, that has not managed it (client/npcs.lua STEP.getIn): the seat
+-- engine puts them out unless they are held (server/seats.lua Seats.putOutFor), and the NPC's game puts it in. Only for
+-- the job it is on.
+SecureEvent('whip_core:server:npcSeatHeld', {
+    rateLimit = 1000, burst = 4, whileDead = true,
+    params = { {'npcId', 'id'}, {'netId', 'id', 1, 65535}, {'jobId', 'id'} },
+    ownerOf = 'netId',
+}, function(_, _, npcId, netId, jobId)
+    local rec = recs[npcId]
+    if not rec or rec.netId ~= netId or not rec.job or rec.job.id ~= jobId then return end
+    local list = rec.job.list
+    local s = list and list[#list]
+    local p = s and s.t == 'getIn' and type(s.p) == 'table' and s.p or nil
+    if not p or p.ifTaken ~= 'jack' or (p.seatN or -1) == -2 then return end
+    local car = math.tointeger(tonumber(p.carNet)) and NetworkGetEntityFromNetworkId(p.carNet) or 0
+    if car == 0 then return end
+    local ok, why = Seats.putOutFor({ key = 'n:' .. npcId, npc = npcId }, car, p.seatN or -1)
+    if rec.seq and rec.seq.log then
+        rec.seq.log(ok and 'whoever sat in its seat would not be pulled out: put out'
+            or ('whoever sits in its seat stays: %s'):format(tostring(why)))
+    end
+end)
+
+--- Every NPC riding a car now (its brain's ride), with who it fights: { { npcId, carNet, seat, foes = { [source] = true } } }
+--- (the seat engine's held drivers, whom players get in beside: server/seats.lua).
+---@return table[]
+function Npcs.riders()
+    local out = {}
+    for id, rec in pairs(recs) do
+        if rec.ride and rec.alive and not rec.gone then
+            local foes = Audience.sources(rec.hostileTo)   -- (a table of its own: added to below)
+            for s in pairs(rec.attackers) do foes[s] = true end
+            out[#out + 1] = { npcId = id, carNet = rec.ride.net, seat = rec.ride.seat, foes = foes }
+        end
+    end
+    return out
+end
+
+--- What the seat engine asks of an NPC (server/seats.lua): its ped, who made it, whether it rides (its brain holds it
+--- in its seat), and whether it fights `source` now. nil when there is no such NPC.
+---@param npcId number
+---@param source number|nil
+---@return { ent: number, owner: string, ride: table|nil, foe: boolean }|nil
+function Npcs.seatView(npcId, source)
+    local rec = recs[npcId]
+    if not rec or rec.gone or not isOurs(rec) then return nil end
+    local foe = false
+    if source then foe = (Audience.sources(rec.hostileTo)[source] or rec.attackers[source]) and true or false end
+    return { ent = rec.ent, owner = rec.owner, ride = rec.ride, foe = foe }
+end
 
 SecureEvent('whip_core:server:npcDied', {
     rateLimit = 50, burst = 40, whileDead = true,

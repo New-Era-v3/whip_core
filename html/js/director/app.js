@@ -2727,6 +2727,16 @@ async function onAct(act, el) {
             recordTake(w);
             return;
         }
+        // A vehicle's Scripted drive start point taken away: it records from where it is placed again (its copy in the
+        // world builder goes with the next sync: pointThings lists it no longer).
+        case 'drive-start-clear': {
+            const w = findWorld(ed.doc, el.dataset.id);
+            if (!w || !w.def.driveStart) return;
+            commitField();
+            delete w.def.driveStart;
+            ed.changed();
+            return;
+        }
         case 'take-watch': {
             const w = findWorld(ed.doc, el.dataset.id);
             if (!w || !w.def.model) return;
@@ -2978,8 +2988,8 @@ function otherTakes(w) {
         };
         const cardTake = (n) => {
             const d = ed.cards.get(n.type);
-            const f = d && d.props.find((y) => y.kind === 'take' && y.of);
-            return f && n.props && n.props[f.of] === x.id ? n.props[f.key] : undefined;
+            const f = d && n.props && d.props.find((y) => y.kind === 'take' && y.of && n.props[y.of] === x.id);
+            return f ? n.props[f.key] : undefined;
         };
         const task = list.map(stepTake).find(has);
         const card = ed.doc.nodes.map(cardTake).find(has);
@@ -3019,8 +3029,19 @@ function parkedFor(w, others) {
     const list = ed.doc.world.filter((x) => x.id !== w.id && x.kind === 'vehicle' && x.def && x.def.model && !x.def.random
         && x.def.coords && typeof x.def.coords.x === 'number' && !taken.has(x.id));
     list.sort((a, b) => Number(b.id === w.def.tow) - Number(a.id === w.def.tow));
-    return list.slice(0, PARKED_MAX).map((x) => ({ car: x.id, model: x.def.model, label: x.label || x.id, coords: x.def.coords,
-                                                   ext: extOf(x) }));
+    return list.slice(0, PARKED_MAX).map((x) => ({ car: x.id, model: x.def.model, label: x.label || x.id,
+                                                   coords: x.id === w.def.tow ? towedAt(w, x) : x.def.coords, ext: extOf(x) }));
+}
+
+/** Where a vehicle's own trailer (its Tows) stands as it records: where it is placed, or, recording from its start point,
+ *  as far behind it there as it is placed behind the vehicle (so it is on the hitch's reach). */
+function towedAt(w, x) {
+    if (!drivePlaced(w)) return x.def.coords;
+    const a = w.def.coords, b = w.def.driveStart.at, c = x.def.coords;
+    const turn = ((Number(b.heading) || 0) - (Number(a.heading) || 0)) * Math.PI / 180;
+    const cos = Math.cos(turn), sin = Math.sin(turn), dx = c.x - a.x, dy = c.y - a.y;
+    return { x: b.x + dx * cos - dy * sin, y: b.y + dx * sin + dy * cos, z: b.z + (c.z - a.z),
+             heading: ((Number(c.heading) || 0) + turn * 180 / Math.PI + 360) % 360 };
 }
 
 /** What other resources keep on a placed thing (its `ext`: a car's Whiplash look), for a copy of it made by this game
@@ -3043,15 +3064,15 @@ function towToWatch(w, takeId) {
     return tracks.length ? { tracks, events: Array.isArray(tow.events) ? tow.events : [] } : undefined;
 }
 
-/** Record a take in a car, from where it is placed, its riders in their seats, the scenario's other cars driving their
- *  takes beside it (otherTakes), the rest parked where they are placed (parkedFor: a trailer to hook among them; its own
- *  trailer, its Tows, hitched before the count). `builder`: pressed in the world builder, which opens again on the car
- *  once the take is over. Answers whether it was asked for. */
+/** Record a take in a car, from its Scripted drive start point when it has one, else where it is placed, its riders in
+ *  their seats, the scenario's other cars driving their takes beside it (otherTakes), the rest parked where they are
+ *  placed (parkedFor: a trailer to hook among them; its own trailer, its Tows, hitched before the count). `builder`:
+ *  pressed in the world builder, which opens again on the car once the take is over. Answers whether it was asked for. */
 function recordTake(w, builder) {
     if (!ed.key || !w.def.model || !w.def.coords) return false;
     const others = otherTakes(w);
     nuiCallback('directorTakeRecord', { key: ed.key, car: w.id, model: w.def.model, label: w.label || w.id,
-                                         coords: w.def.coords, riders: ridersOf(w), ext: extOf(w), others,
+                                         coords: drivePlaced(w) ? w.def.driveStart.at : w.def.coords, riders: ridersOf(w), ext: extOf(w), others,
                                          parked: parkedFor(w, others), tow: typeof w.def.tow === 'string' ? w.def.tow : undefined,
                                          builder: builder === true });
     return true;
@@ -3094,12 +3115,34 @@ function recHud(d) {
 
 const pointId = (worldId, k) => worldId + '~' + k;
 
-/** A thing's lists of points: { list, items }. */
+/** A thing's lists of points: { list, items }. A vehicle's 'drive' is its Scripted drive start point, one point with a
+ *  copy of the car: where its recordings start (w.def.driveStart = { k: 'drive', at }; until placed, a stand-in that
+ *  writePoint keeps). */
 function pointLists(w) {
     const out = [];
     if (thingIs(w.kind, 'tasks')) out.push({ list: 'tasks', items: tasksOf(w).list });
     if (w.kind === 'route' && Array.isArray(w.def.points)) out.push({ list: 'points', items: w.def.points });
+    if (w.kind === 'vehicle') out.push({ list: 'drive', items: [driveStartOf(w)] });
     return out;
+}
+
+/** A vehicle's start point, or a stand-in not placed yet (nothing written into the scenario). */
+function driveStartOf(w) {
+    const s = w.def.driveStart;
+    return s && typeof s === 'object' && s.k === 'drive' ? s : { k: 'drive' };
+}
+
+/** Is a vehicle's start point placed? */
+function drivePlaced(w) {
+    const at = w && w.def && w.def.driveStart && w.def.driveStart.at;
+    return !!(at && typeof at.x === 'number');
+}
+
+/** Where a point is now (from the world builder): written into its step or point; a vehicle's start point stand-in becomes
+ *  the vehicle's own. */
+function writePoint(p, at) {
+    p.s.at = at;
+    if (p.list === 'drive') p.w.def.driveStart = p.s;
 }
 
 /** '<worldId>~<k>' -> { w, s, list } (the thing, its step or point, and which list), or null. */
@@ -3273,6 +3316,12 @@ function pointThing(w, s, n, list, name) {
              loops: list === 'points' ? (w.def.order || 'loop') === 'loop' : undefined };
 }
 
+/** A vehicle's Scripted drive start point as the builder is handed it: a copy of the car (`car`: its model). */
+function driveThing(w) {
+    const t = pointThing(w, driveStartOf(w), 1, 'drive', 'Scripted drive start point');
+    return { ...t, model: builderModel(w), car: true, label: `${w.label || w.id} · start point`, glyph: '' };
+}
+
 /** A route just put down in the world builder (client/furnish_builder.lua): the route made, its marker its point 1. */
 function routePlaced(index, c) {
     if (!building || !ed.doc || !c || typeof c.x !== 'number') return;
@@ -3290,11 +3339,12 @@ function routePlaced(index, c) {
 }
 
 /** A route's point removed in the world builder: gone from its list at once, the rest numbered again as they
- *  stand. A task's point: its step stays, not placed. */
+ *  stand. A task's point: its step stays, not placed. A vehicle's start point: none (it records from its spot). */
 function pointRemoved(id) {
     const p = ed.doc && pointOf(id);
     if (!p) return;
     if (p.list === 'tasks') delete p.s.at;
+    else if (p.list === 'drive') delete p.w.def.driveStart;
     else {
         const i = p.w.def.points.indexOf(p.s);
         if (i >= 0) p.w.def.points.splice(i, 1);
@@ -3339,6 +3389,9 @@ function pointThings(placed) {
                     const t = pointThing(w, s, numbers[s.k], 'tasks', `${numbers[s.k]} · ${def.label}`);
                     if (!placed || t.coords) out.push(t);
                 }
+            } else if (l.list === 'drive') {
+                // (Only once placed: a start point taken out on the page goes from the builder too, its id no longer sent.)
+                if (drivePlaced(w)) out.push(driveThing(w));
             } else {
                 l.items.forEach((s, i) => {
                     if (!s || !s.k) return;
@@ -3354,7 +3407,7 @@ function pointThings(placed) {
 /** In the world builder: a point selected there, or put in front of the camera (client/director.lua). `carry` (Place
  *  marker): then it rides the pointer until a left click puts it down. */
 function placePoint(w, k, carry) {
-    const t = pointThings(false).find((x) => x.id === pointId(w.id, k));
+    const t = pointThings(false).find((x) => x.id === pointId(w.id, k)) || (k === 'drive' && w.kind === 'vehicle' ? driveThing(w) : null);
     if (t) nuiCallback('directorBuilderPoint', { thing: t, carry: carry === true });
 }
 
@@ -3424,6 +3477,9 @@ function openBuilder(focusId, back) {
     const things = ed.doc.world.filter((w) => thingIs(w.kind, 'builder') && w.kind !== 'route').map((w) => ({
         ...builderThing(w, uses), coords: (w.def && w.def.coords) || null, rot: (w.def && w.def.rot) || null,
     })).concat(pointThings(false).filter((t) => t.coords || t.id === focusId));   // (the one opened on, put down at once)
+    // (A vehicle's start point opened on before it is placed: put down at once too.)
+    const focusPoint = focusId && pointOf(focusId);
+    if (focusPoint && focusPoint.list === 'drive' && !things.some((t) => t.id === focusId)) things.push(driveThing(focusPoint.w));
     // (Placed ones only: one opened on before it was placed is never the builder's to remove.)
     builderSent = new Set(things.filter((t) => t.coords).map((t) => t.id));
     builderSynced = new Map();   // (a builder new open has been sent nothing by builderSync yet)
@@ -3610,15 +3666,17 @@ function applyBuilt(things, took, stay) {
         if (!p) continue;
         const at = { x: +t.coords.x.toFixed(3), y: +t.coords.y.toFixed(3), z: +t.coords.z.toFixed(3),
                      heading: +(t.coords.heading || 0).toFixed(1) };
-        if (JSON.stringify(p.s.at) !== JSON.stringify(at)) { p.s.at = at; changed++; }
+        if (JSON.stringify(p.s.at) !== JSON.stringify(at)) { writePoint(p, at); changed++; }
         seen.add(t.id);
     }
     for (const id of Array.isArray(took) ? took : []) {
         const p = !seen.has(id) && pointOf(id);
         if (!p) continue;
         // (A route's point removed there leaves its list, as pointRemoved does at once; a task's point leaves its
-        // step not placed.)
-        if (p.list !== 'tasks') {
+        // step not placed; a vehicle's start point goes.)
+        if (p.list === 'drive') {
+            if (p.w.def.driveStart) { delete p.w.def.driveStart; changed++; }
+        } else if (p.list !== 'tasks') {
             const i = p.w.def.points.indexOf(p.s);
             if (i >= 0) { p.w.def.points.splice(i, 1); changed++; }
         } else if (p.s.at) { delete p.s.at; changed++; }
@@ -4201,7 +4259,8 @@ export const builder = {
         if (p) {
             ed.worldOpen = p.w.id;
             ed.taskOpen = id;
-            ed.thingTab = p.list === 'tasks' ? 'tasks' : 'general';   // (a group's spot is on its General)
+            // (A group's spot is on its General; a vehicle's start point on its Scripted Driving Events.)
+            ed.thingTab = p.list === 'tasks' ? 'tasks' : p.list === 'drive' ? 'takes' : 'general';
         } else {
             ed.worldOpen = id;
             // A car's page with one of its takes open (back from recording it): that take's line on the ground.
@@ -5146,7 +5205,7 @@ export function message(d) {
             const p = pointOf(d.id);
             const c = d.coords;
             if (!p || !c || typeof c.x !== 'number' || p.s.at) break;
-            p.s.at = { x: +c.x.toFixed(3), y: +c.y.toFixed(3), z: +c.z.toFixed(3), heading: +(c.heading || 0).toFixed(1) };
+            writePoint(p, { x: +c.x.toFixed(3), y: +c.y.toFixed(3), z: +c.z.toFixed(3), heading: +(c.heading || 0).toFixed(1) });
             ed.changed();
             break;
         }
@@ -5211,7 +5270,7 @@ export function message(d) {
             const at = { x: +c.x.toFixed(3), y: +c.y.toFixed(3), z: +c.z.toFixed(3), heading: +(Number(c.heading) || 0).toFixed(1) };
             const was = p.s.at;
             if (was && was.x === at.x && was.y === at.y && was.z === at.z && was.heading === at.heading) break;
-            p.s.at = at;
+            writePoint(p, at);
             if (building) ed.history.tagNext('builder');   // (the world builder's Exit takes it back)
             ed.changed();
             break;

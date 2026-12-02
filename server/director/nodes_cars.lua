@@ -221,7 +221,7 @@ define({
 
 -- ---- Force Player(s) Change Vehicle Seat ----------------------------------------------------------------------------
 --
--- Each of the run's players in a seat that moves is moved by their own game (server/seats.lua Seats.ask); the card
+-- Each of the run's players in a seat that moves is moved by the seat engine (server/seats.lua Seats.put); the card
 -- watches the seats from here and asks for each once it is free.
 
 local SEAT_LOOK_MS = 250   -- how often the seats are looked at
@@ -345,7 +345,7 @@ define({
             end
             for _, m in ipairs(todo) do
                 if not m.done and not m.tries and not wanted[m.to] and GetPedInVehicleSeat(ent, m.to) == 0 then
-                    Seats.ask(m.src, ent, m.to)
+                    Seats.put(CORE, m.src, { entity = ent }, m.to, { timeoutMs = SEAT_TRIES * SEAT_LOOK_MS })
                     m.tries, wanted[m.to] = SEAT_TRIES, true
                 end
                 if not m.done then
@@ -363,7 +363,7 @@ define({
                 end
                 if m then
                     for _ = 1, #todo do m = moveOf(GetPedInVehicleSeat(ent, m.to)) or m end
-                    Seats.ask(m.src, ent, -2)
+                    Seats.put(CORE, m.src, { entity = ent }, 'any', { elsewhere = true, timeoutMs = SEAT_TRIES * SEAT_LOOK_MS })
                     m.via, m.tries = true, SEAT_TRIES
                 end
             end

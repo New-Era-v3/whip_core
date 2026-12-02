@@ -267,7 +267,13 @@ local function playCar(r, s, left)
         AddExplosion(c.x, c.y, c.z, 7, 0.0, true, false, 1.0)
         SetVehicleEngineHealth(veh, 0.0)
     elseif s.t == 'everyoneOut' then
-        ActorSteps.run(veh, s, left)
+        -- (The preview's own copies, out by their doors here; a run's are the seat engine's: server/actors.lua.)
+        local me = PlayerPedId()
+        for seat = -1, GetVehicleMaxNumberOfPassengers(veh) - 1 do
+            local ped = GetPedInVehicleSeat(veh, seat)
+            local p = ped ~= 0 and IsPedAPlayer(ped)
+            if ped ~= 0 and (ped == me or not (p == true or p == 1)) then TaskLeaveVehicle(ped, veh, 0) end
+        end
         waitUntil(r, s, function() return ActorSteps.empty(veh) end)
     elseif DirectorTaskSteps.isSatellite(s.t) then
         -- Another resource's (Whip.task), by its own code, on this copy.

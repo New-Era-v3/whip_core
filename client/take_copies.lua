@@ -32,7 +32,7 @@ local END_CLOSE  = 2.0      -- the real car this close to its copy: the copy goe
 local END_MAX_MS = 1500
 local MODEL_MS   = 2000
 
-local shows = {}            -- [netId] = { take, startAt, pin, tow, leave, samples, fetching, copy, over, done }
+local shows = {}            -- [netId] = { take, startAt, pin, tow, leave, from, samples, fetching, copy, over, done }
 local looping = false
 
 local function myId() return GetPlayerServerId(PlayerId()) end
@@ -102,7 +102,7 @@ end
 local function makeCopy(s, real)
     local model = GetEntityModel(real)
     if not LoadModel(model, MODEL_MS) then return nil end
-    local x, y, z, h = TakePlayer.start(s.samples)
+    local x, y, z, h = TakePlayer.start(s.samples, s.from)
     local veh = CreateVehicle(model, x, y, z, h, false, false)
     SetModelAsNoLongerNeeded(model)
     if not veh or veh == 0 then return nil end
@@ -127,7 +127,7 @@ local function drive(netId, s)
     end
     local still = function() return shows[netId] == s and s.copy == c and not c.ending end
     c.leave = type(s.leave) == 'table' and s.leave or nil
-    CreateThread(function() TakePlayer.drive(c.veh, s.samples, still, { startAt = startAt, tow = tow, leave = c.leave }) end)
+    CreateThread(function() TakePlayer.drive(c.veh, s.samples, still, { startAt = startAt, tow = tow, leave = c.leave, from = s.from }) end)
 end
 
 -- ---- each look ----
@@ -333,7 +333,7 @@ end
 
 -- ---- from the server ----
 
---- A car's show: { take, startAt, pin, tow }, or false when it is over.
+--- A car's show: { take, startAt, pin, tow, leave, from }, or false when it is over.
 RegisterNetEvent('whip_core:client:takeShow', function(netId, show)
     if type(netId) ~= 'number' then return end
     local s = shows[netId]
@@ -349,7 +349,7 @@ RegisterNetEvent('whip_core:client:takeShow', function(netId, show)
     end
     if s and s.copy then deleteCopy(s.copy) end
     shows[netId] = { take = math.tointeger(tonumber(show.take)), startAt = tonumber(show.startAt) or 0,
-                     pin = tonumber(show.pin), tow = show.tow, leave = show.leave }
+                     pin = tonumber(show.pin), tow = show.tow, leave = show.leave, from = type(show.from) == 'table' and show.from or nil }
     startLoop()
 end)
 

@@ -187,6 +187,55 @@ function TakeTrack.at(keys, n, t, cur, out, K)
     return i
 end
 
+-- ---- played from where the car is ----
+--
+-- A take may start with its car a little off its start (parked across a wide bay: the server allows 50 m,
+-- server/director/takes.lua). Its car is not put on the start: over BLEND_MS the whole recorded line is turned about the
+-- start and moved, by what the car is off at first and by less and less, until it is the line itself. So the car drives
+-- off as it stands, the way it faces, and slides onto the line as it goes. Velocity and spin are the moving line's, so
+-- GTA's own physics carries the slide.
+
+TakeTrack.BLEND_MS = 2000
+
+--- What a car standing at `from` ({ x, y, z, h }: h a GTA heading) is off a take's start: { x, y, z, yaw (radians),
+--- sx, sy (the start), span (ms it wears off over: BLEND_MS, or the whole of a shorter take) }, or nil with none.
+function TakeTrack.offset(samples, from)
+    if type(from) ~= 'table' or not (tonumber(from.x) and tonumber(from.y) and tonumber(from.z)) then return nil end
+    local sx, sy, sz = samples[2], samples[3], samples[4]
+    local h0 = TakeTrack.heading(samples[5], samples[6], samples[7], samples[8])
+    local yaw = math.rad(((tonumber(from.h) or h0) - h0 + 180.0) % 360.0 - 180.0)
+    local o = { x = from.x - sx, y = from.y - sy, z = from.z - sz, yaw = yaw, sx = sx, sy = sy,
+                span = math.max(1, math.min(TakeTrack.BLEND_MS, TakeTrack.length(samples))) }
+    if abs(o.x) < 0.005 and abs(o.y) < 0.005 and abs(o.z) < 0.005 and abs(yaw) < 0.001 then return nil end
+    return o
+end
+
+--- The take at time t (ms) as `out` holds it (TakeTrack.at's), moved by what `off` still is then (TakeTrack.offset):
+--- all of it at 0, none from its span on. Answers whether any is left (false: drop `off`).
+function TakeTrack.blend(out, off, t)
+    local u = t <= 0 and 0.0 or math.min(1.0, t / off.span)
+    if u >= 1.0 then return false end
+    local w = 1.0 - u * u * (3.0 - 2.0 * u)                           -- smoothstep, from 1 down to 0
+    local dw = t <= 0 and 0.0 or -6.0 * u * (1.0 - u) / (off.span / 1000)   -- its rate, per second
+    local a, da = off.yaw * w, off.yaw * dw
+    local c, s = math.cos(a), math.sin(a)
+    -- The line turned about the start by a, then moved by w of the offset.
+    local rx, ry = out[2] - off.sx, out[3] - off.sy
+    local tx, ty = c * rx - s * ry, s * rx + c * ry
+    out[2], out[3], out[4] = off.sx + tx + off.x * w, off.sy + ty + off.y * w, out[4] + off.z * w
+    local vx, vy = out[9], out[10]
+    out[9] = c * vx - s * vy - da * ty + off.x * dw
+    out[10] = s * vx + c * vy + da * tx + off.y * dw
+    out[11] = out[11] + off.z * dw
+    -- Turned by a about the vertical (a quaternion's product with the take's), and its spin with it.
+    local hs, hc = math.sin(a / 2), math.cos(a / 2)
+    local qx, qy, qz, qw = out[5], out[6], out[7], out[8]
+    out[5], out[6], out[7], out[8] = hc * qx - hs * qy, hc * qy + hs * qx, hc * qz + hs * qw, hc * qw - hs * qz
+    local wx, wy = out.sx or 0.0, out.sy or 0.0
+    out.sx, out.sy, out.sz = c * wx - s * wy, s * wx + c * wy, (out.sz or 0.0) + da
+    return true
+end
+
 --- A take's length (ms): its last sample's time.
 function TakeTrack.length(samples)
     return samples[#samples - STRIDE + 1]

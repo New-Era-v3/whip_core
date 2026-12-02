@@ -10,6 +10,8 @@
 -- THE FLAGS (each optional; a step without one is false):
 --   moves           takes it somewhere: one riding a car's deck lets go of the car first (client/npcs.lua)
 --   endsRide        gets it out of a car, or on its feet somewhere: a rider's ride is over (server/npcs.lua)
+--   leavesCar       done, it is out of any car: a list that ends on it gives it no ride, whatever the server's read of
+--                   the ped (a moment behind its game's) says (server/npcs.lua)
 --   faces           points it at its target: one riding a car turns to that (client/npcs.lua)
 --   previewAtCamera in the world builder's preview "the nearest player" is the free camera (client/director_preview)
 --   previewSkip     why the preview passes it over (it could hit you)
@@ -87,6 +89,16 @@ S.SEAT_N = { ['driver'] = -1, ['front passenger'] = 0, ['back left'] = 1, ['back
 local SEAT   = { key = 'seat', kind = 'select', label = 'Seat', options = { 'driver', 'front passenger', 'back left', 'back right', 'any free seat' },
                  default = 'driver' }
 local CAR    = { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Vehicle', required = true }
+-- Get In with someone in its seat, and Get Out of a vehicle that is moving: the seat engine's choices (client/seat_kit.lua),
+-- by the words the page shows. A step's list (server/director/tasks.lua) carries the engine's word as p.ifTaken / p.moving.
+S.IF_TAKEN = { ['it waits in another seat'] = 'wait', ['it takes another seat'] = 'other', ['it pulls them out'] = 'jack',
+               ['it gives up'] = 'refuse' }
+S.MOVING_OUT = { ['it waits for it to stop'] = 'wait', ['it jumps out'] = 'jump' }
+local TAKEN  = { key = 'taken', kind = 'select', label = 'If someone sits there',
+                 options = { 'it waits in another seat', 'it takes another seat', 'it pulls them out', 'it gives up' },
+                 default = 'it waits in another seat', when = { key = 'seat', isnt = 'any free seat' } }
+local LEAVING = { key = 'leaving', kind = 'select', label = 'If the vehicle is moving',
+                  options = { 'it waits for it to stop', 'it jumps out' }, default = 'it waits for it to stop' }
 
 -- GTA driving-style flags: normal stops for cars and lights, careful also slows round people, rushed swerves through
 -- traffic and runs the lights.
@@ -268,9 +280,10 @@ T('speech', { label = 'GTA Speech', group = 'act', kinds = NPC, timing = 'instan
 -- ---- Car (an NPC's) ----
 T('getIn', { label = 'Get In', group = 'car', kinds = NPC, timing = 'until', giveUp = 20, moves = true, endsRide = true,
     seatsIn = 'car', standingSkip = 'getting in a vehicle needs a vehicle a run makes',
-    fields = { CAR, SEAT } })
+    fields = { CAR, SEAT, TAKEN } })
 T('getOut', { label = 'Get Out', group = 'car', kinds = NPC, timing = 'until', giveUp = 10, moves = true, endsRide = true,
-    fields = {} })
+    leavesCar = true,
+    fields = { LEAVING } })
 T('warpIn', { label = 'Sit In (at once)', group = 'car', kinds = NPC, timing = 'instant', moves = true, endsRide = true,
     seatsIn = 'car', standingSkip = 'sitting in a vehicle needs a vehicle a run makes',
     fields = { CAR, SEAT } })

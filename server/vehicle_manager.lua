@@ -414,9 +414,16 @@ SecureEvent('whip_core:server:vmActOn', {
         return vmResult(source, vehicleId, true, nil, ('%s is beside vehicle #%d'):format(who, vehicleId))
     end
 
-    -- warpIn
-    TriggerClientEvent('whip_core:client:ovSelf', target.source, 'warpInto',
-        { netId = NetworkGetNetworkIdFromEntity(entity), x = coords.x, y = coords.y, z = coords.z })
+    -- warpIn: into its first free seat through the seat engine (server/seats.lua), held in another seat or not, and
+    -- beside it first: a car far from them is not on their game until they are near, and their game waits for it.
+    local sid = target.source
+    local function said(sat, failed)
+        if sat then NotifyPlayer(sid, 'An admin put you in a vehicle', 'info')
+        else NotifyPlayer(sid, ('An admin tried to put you in a vehicle: %s'):format(tostring(failed)), 'info') end
+    end
+    local ok, err = Seats.put(CORE, sid, { entity = entity }, 'any', { how = 'warp', force = true, onEnd = said })
+    if not ok then return vmResult(source, vehicleId, false, err) end
+    TriggerClientEvent('whip_core:client:vmTeleportTo', sid, coords, heading)
     return vmResult(source, vehicleId, true, nil, ('%s is going into vehicle #%d'):format(who, vehicleId))
 end)
 

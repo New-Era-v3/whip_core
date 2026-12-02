@@ -106,12 +106,15 @@ local function towTracks(ctx, p, car)
         local tid = tow.tracks[wid]
         local ent = vehicleOf(ctx.run, wid)
         local track = DirectorTakes.get(tid)
+        local far = ent and track and DirectorTakes.tooFar(track, ent)
         if not ent then
             ctx:log('its trailer %s is not in the world: the driving event plays without it', wid)
         elseif not track then
             ctx:log('its trailer %s: its movement %s is not read yet (or is gone)', wid, tostring(tid))
+        elseif far then
+            ctx:log('its trailer %s: %s: the driving event plays without it', wid, far)
         else
-            local q = { take = tid, startAt = p.startAt, pin = p.pin }
+            local q = { take = tid, startAt = p.startAt, pin = p.pin, from = DirectorTakes.poseOf(ent) }
             local ok, why = Actors.runTasks(CORE, ent, { steps = { { k = 'take', t = 'take', timing = 'until',
                 giveUpMs = track.lengthMs + TAKE_LEAD_MS + 15000, p = q } }, after = 'stop', fight = false }, {
                 tag = ctx:tag(), with = car,
@@ -201,8 +204,8 @@ end
 
 --- A run's: its players, its placed things as the run made them, and its own steps. `car`: the car the list plays on
 --- (its trailers' takes play beside it). `selfNet()`: the network id of the NPC playing the list (an animated prop's
---- beat hangs its item in that NPC's hand).
-local function resolverFor(ctx, here, car, selfNet)
+--- beat hangs its item in that NPC's hand). `takeAt`: the moment its take starts, when other cars' start then too.
+local function resolverFor(ctx, here, car, selfNet, takeAt)
     local run = ctx.run
     local trigger = Director.playerOf(ctx)
     local function thing(id) return thingNow(run, id) end
@@ -231,7 +234,13 @@ local function resolverFor(ctx, here, car, selfNet)
                 -- (Read as the run started: DirectorTakes.preload.) Its moment, how long it may take, and its game.
                 local take = DirectorTakes.get(p.take)
                 if not take then return nil, ('driving event %s is not read yet (or is gone)'):format(tostring(p.take)) end
-                p.startAt = GetGameTimer() + TAKE_LEAD_MS
+                -- From where the car is now: within reach, it slides onto the line (DirectorTakes.START_REACH).
+                if car then
+                    local far = DirectorTakes.tooFar(take, car)
+                    if far then return nil, far end
+                    p.from = DirectorTakes.poseOf(car)
+                end
+                p.startAt = takeAt or (GetGameTimer() + TAKE_LEAD_MS)
                 p.giveUpMs = take.lengthMs + TAKE_LEAD_MS + 15000
                 p.pin = takePin(ctx, here())
                 -- (Its trailers, each on its own recorded track from the same moment.)
@@ -779,24 +788,52 @@ define({
 })
 
 -- ============================================
--- Play Take: a car's recorded drive, with whoever rides in it
+-- Play Take: cars' recorded drives, with whoever rides in them
 -- ============================================
 --
--- The run's car (made where the take starts, if the run has not made it: Spawn Car's way), its RIDERS (the NPCs
--- its page seats in it: made there too, and kept in their seats by their brains: server/npcs.lua's ride), and
--- the take played on one game (server/actors.lua's pin). When it ends: the car brakes, everyone gets out, their
--- tasks start (the riders' own lists, a rider with none just gets out, and the car's), or the driver drives on.
+-- Up to PLAY_CARS cars, each with one of its takes (the first is `car` and `take`, the rest `car2`/`take2` on: the
+-- editor shows the ones picked and Add another vehicle), all started at the same moment on one game (takePin): a race,
+-- a chase. Every one is checked before any is made, and if one cannot play (its take removed, or too far from where
+-- the take starts), none does. Each is the run's car (made where its take starts, if the run has not made it: Spawn
+-- Car's way) with its RIDERS (the NPCs its page seats in it: made there too, and kept in their seats by their brains:
+-- server/npcs.lua's ride). When its own take ends: the car brakes, everyone gets out, their tasks start (the riders'
+-- own lists, a rider with none just gets out, and the car's), or the driver drives on. The card goes on once every one
+-- has ended: Finished when each one finished.
 --
--- RIDE ALONG (the card's switch): a player at the wheel instead of its driver, the take played on their game. Their game
--- seats them (client/director_takes.lua) and says so, and only then does the take start. They count as a rider with no
--- tasks when it ends. A car the card makes for the ride has its key in the ignition, so they can drive on; one the run
--- made already keeps its own Key settings.
+-- RIDE ALONG (the card's switch): a player at the wheel of the first car instead of its driver, the takes played on
+-- their game. Their game brings them to the car (client/director_takes.lua), the seat engine puts them at its wheel
+-- (server/seats.lua: a ped there is put out first; another player there, and it plays without them), their game says
+-- so once it has the car, and only then do the takes start. They count as a rider with no tasks when it ends. A car
+-- the card makes for the ride has its key in the ignition, so they can drive on; one the run made already keeps its
+-- own Key settings.
 
 local ENDINGS = { 'it stops, the driver brakes', 'everyone gets out', 'their tasks start', 'it drives on' }
 local TAKE_LIMIT_MS = 5 * 60 * 1000
 local DRIVE_ON_MS = 60 * 60 * 1000
-local RIDE_SEAT_MS = 10000    -- how long their game has to seat them (its own limits add up to less: client/director_takes.lua)
+local RIDE_SEAT_MS = 10000    -- how long they have to be at the wheel, their game holding the car
+local RIDE_PUT_MS  = 8000     --   of which the seat engine's put
 local RIDE_LATE_MS = 30000    -- past the take's length: their game lets go by itself, if nothing has told it to
+local PLAY_CARS = 8           -- cars one card plays (as many as a recording shows beside its own: app.js OTHER_CARS_MAX)
+
+--- The card's fields for car `i` and its take.
+local function driveKeys(i)
+    if i == 1 then return 'car', 'take' end
+    return 'car' .. i, 'take' .. i
+end
+
+--- The cars a card's fields pick, in order, each once: { { w = worldId, key = its take's field } }.
+local function drivesOf(props)
+    local out, seen = {}, {}
+    for i = 1, PLAY_CARS do
+        local ck, tk = driveKeys(i)
+        local w = props[ck]
+        if type(w) == 'string' and w ~= '' and not seen[w] then
+            seen[w] = true
+            out[#out + 1] = { w = w, key = tk }
+        end
+    end
+    return out
+end
 
 --- The run's car for a placed one (its entity), or nil.
 local function runCarEntity(ctx, wid) return (DirectorNodes.runCar(ctx, wid)) end
@@ -887,7 +924,7 @@ local function afterTake(ctx, carW, riders, ending)
             started[r.npc] = true
             DirectorTasks.startFor(ctx, r.npc)
         elseif not own then
-            Npcs.runTasks(CORE, r.id, oneStep({ k = 'out', t = 'getOut', timing = 'until', giveUpMs = 10000, p = {} }), { resolve = same })
+            Seats.out(CORE, { npc = r.id }, { timeoutMs = 10000 })
         end
     end
     if ending == ENDINGS[3] then DirectorTasks.startFor(ctx, carW) end
@@ -921,118 +958,202 @@ local function rideBegin(ctx, ent, take)
     ctx:onEnd(noAnswer)
     TriggerClientEvent('whip_core:client:takeRide', src, token, NetworkGetNetworkIdFromEntity(ent),
         { x = at.x, y = at.y, z = at.z }, take.lengthMs + TAKE_LEAD_MS + RIDE_LATE_MS)
+    -- At the wheel through the seat engine, once the car has reached their game: whoever else sits there out first, unless
+    -- that is a player (refused: the wheel is theirs).
+    local function failed(_, why) r.why = why noAnswer() end
+    local function putIn()
+        local ok, why = Seats.put(CORE, src, { entity = ent }, -1, { how = 'warp', force = true, timeoutMs = RIDE_PUT_MS,
+            onEnd = function(sat, w) if not sat then failed(nil, w) end end })
+        if not ok then failed(nil, why) end
+    end
+    local holder = GetPedInVehicleSeat(ent, -1)
+    local hocc = holder ~= 0 and holder ~= GetPlayerPed(src) and Seats.who({ entity = holder }) or nil
+    if hocc and not hocc.src then
+        local ok, why = Seats.out(CORE, { entity = holder }, { how = 'now', onEnd = function(out, w)
+            if out then putIn() else failed(nil, w) end
+        end })
+        if not ok then failed(nil, why) end
+    else
+        putIn()
+    end
     local answer = Citizen.Await(r.p)
     rides[token] = nil
     if answer ~= true or not GetPlayerName(src) then
         TriggerClientEvent('whip_core:client:takeRideOver', src, token, false)
-        return nil, ('player %s could not be put at the wheel'):format(tostring(src))
+        return nil, ('player %s could not be put at the wheel%s'):format(tostring(src), r.why and (': ' .. tostring(r.why)) or '')
     end
     ctx.run.takePin = src
     return { src = src, token = token }
 end
 
---- The ride over: their controls back, and out of the car if `getOut`.
+--- The ride over: their controls back, and out of the car by their door if `getOut` (the seat engine's).
 local function rideEnd(ride, getOut)
-    if ride then TriggerClientEvent('whip_core:client:takeRideOver', ride.src, ride.token, getOut == true) end
+    if not ride then return end
+    TriggerClientEvent('whip_core:client:takeRideOver', ride.src, ride.token)
+    if getOut == true and GetPlayerName(ride.src) then Seats.out(CORE, ride.src) end
 end
 
 define({
     type = 'vehicle.playTake', v = 1, category = 'world', title = 'Play Scripted Driving Event',
-    desc = 'Drives the vehicle exactly as one of its recorded Scripted Driving Events, with whoever rides in it. Ride along puts the player at the wheel.',
+    desc = 'Drives one or more vehicles at the same moment, each exactly as one of its recorded Scripted Driving Events, with whoever rides in it, from where it is: within 50 m of where it was recorded from, it slides onto the line. Ride along puts the player at the wheel of the first.',
     outputs = { 'done', 'failed', 'timeout' },
     labels = { done = 'Finished', failed = 'Could not' },
     latent = true, yields = true, heavy = true,
-    -- What it makes (Check, Start Tasks: nodes.lua `makes`): its car, and with Its riders too the NPCs its page seats (all
-    -- but the one at the wheel, with Ride along).
+    -- What it makes (Check, Start Tasks: nodes.lua `makes`): its cars, and with Their riders too the NPCs their pages seat
+    -- (all but the one at the first car's wheel, with Ride along).
     makes = function(props, doc)
-        local out = DirectorKit.idSet({ props.car })
+        local drives = drivesOf(props)
+        local ids = {}
+        for i, d in ipairs(drives) do ids[i] = d.w end
+        local out = DirectorKit.idSet(ids)
         if props.riders == false then return out end
-        local car = worldOf(doc, props.car)
-        for _, r in ipairs(car and type(car.def) == 'table' and type(car.def.riders) == 'table' and car.def.riders or {}) do
-            if type(r) == 'table' and type(r.npc) == 'string'
-                and not (props.ride == true and (DirectorSteps.SEAT_N[r.seat] or -1) == -1) then
-                out[r.npc] = true
+        for i, d in ipairs(drives) do
+            local car = worldOf(doc, d.w)
+            for _, r in ipairs(car and type(car.def) == 'table' and type(car.def.riders) == 'table' and car.def.riders or {}) do
+                if type(r) == 'table' and type(r.npc) == 'string'
+                    and not (i == 1 and props.ride == true and (DirectorSteps.SEAT_N[r.seat] or -1) == -1) then
+                    out[r.npc] = true
+                end
             end
         end
         return out
     end,
-    props = {
-        { key = 'car', kind = 'world', worldKind = 'vehicle', label = 'Vehicle', required = true },
-        { key = 'take', kind = 'take', of = 'car', label = 'Driving event', required = true },
-        { key = 'riders', kind = 'bool', label = 'Its riders too', default = true, hint = 'The NPCs its page seats in it, made in their seats' },
-        { key = 'ride', kind = 'bool', label = 'Ride along', default = false, hint = 'The player is put at the wheel in place of any NPC driver, with only the camera, chat and pause working until it ends. A vehicle this card makes has its key in the ignition' },
-        { key = 'ending', kind = 'select', label = 'When it ends', options = ENDINGS, default = ENDINGS[1] },
-    },
+    -- (A car plays one take at a time: a second list on it would stop the first.)
+    check = function(props)
+        local first = {}
+        for i = 1, PLAY_CARS do
+            local w = props[(driveKeys(i))]
+            if type(w) == 'string' and w ~= '' then
+                if first[w] then
+                    return ('Vehicle %d is %s again: a vehicle plays one driving event at a time'):format(i,
+                        first[w] == 1 and 'the first vehicle' or ('Vehicle ' .. first[w]))
+                end
+                first[w] = i
+            end
+        end
+    end,
+    props = (function()
+        -- (`withTakes`: each vehicle list offers only the ones with a driving event recorded: panels.js. Each one's
+        -- driving event shows once it is picked: the list is its vehicle's.)
+        local list = {
+            { key = 'car', kind = 'world', worldKind = 'vehicle', withTakes = true, label = 'Vehicle', required = true },
+            { key = 'take', kind = 'take', of = 'car', label = 'Driving event', required = true },
+        }
+        for i = 2, PLAY_CARS do
+            local ck, tk = driveKeys(i)
+            list[#list + 1] = { key = ck, kind = 'world', worldKind = 'vehicle', withTakes = true, label = 'Vehicle ' .. i }
+            list[#list + 1] = { key = tk, kind = 'take', of = ck, label = 'Driving event ' .. i, required = true,
+                                when = { key = ck, set = true } }
+        end
+        list[#list + 1] = { key = 'riders', kind = 'bool', label = 'Their riders too', default = true, hint = 'The NPCs each vehicle\'s page seats in it, made in their seats' }
+        list[#list + 1] = { key = 'ride', kind = 'bool', label = 'Ride along', default = false, hint = 'The player is put at the wheel of the first vehicle in place of any NPC driver, with only the camera, chat and pause working until it ends. A vehicle this card makes has its key in the ignition' }
+        list[#list + 1] = { key = 'ending', kind = 'select', label = 'When each ends', options = ENDINGS, default = ENDINGS[1] }
+        return list
+    end)(),
+    repeats = { { keys = { 'car%d', 'take%d' }, from = 2, to = PLAY_CARS, min = 0, add = 'Add another vehicle', filled = true } },
     run = function(ctx)
-        local carW = ctx.node.props.car
-        local takeId = ctx:prop('take')
+        local drives = drivesOf(ctx.node.props)
         local ending = ctx:prop('ending') or ENDINGS[1]
         local withRiders = ctx:prop('riders') ~= false
         local wantsRide = ctx:prop('ride') == true
         ctx:call(function()
-            -- (One the car no longer has, removed from its page, is never played: its row is kept for older revisions.)
-            if not DirectorTakes.onCar(ctx:place(carW), takeId) then
-                ctx:log('%s: driving event %s was removed from the vehicle: pick another on the card', tostring(carW), tostring(takeId))
-                return 'failed'
-            end
-            local take, why = DirectorTakes.load(takeId)
-            if not take then ctx:log('%s: %s', tostring(carW), tostring(why)) return 'failed' end
-            local ent = runCarEntity(ctx, carW)
-            if not ent then ent, why = makeCarAt(ctx, carW, take.start, wantsRide) end
-            if not ent then ctx:log('%s: the vehicle could not be made: %s', tostring(carW), tostring(why)) return 'failed' end
-            -- Its trailers (the take's tow), each made where its own track starts if the run has not made it, as the car is:
-            -- the take hitches them when it did. A trailer its page's Tows keeps on is the take's to hitch from now.
-            local tow = DirectorTakes.towOf(ctx.run.graph, take.id)
-            if tow then
-                local wids = {}
-                for wid in pairs(tow.tracks) do wids[#wids + 1] = wid end
-                table.sort(wids)
-                for _, wid in ipairs(wids) do
-                    if not runCarEntity(ctx, wid) then
-                        local track, twhy = DirectorTakes.load(tow.tracks[wid])
-                        local made = track and makeCarAt(ctx, wid, track.start)
-                        if not made then ctx:log('%s: its trailer %s could not be made: %s', tostring(carW), wid, tostring(twhy or 'it would not spawn')) end
-                    end
+            if #drives == 0 then ctx:log('no vehicle is picked') return 'failed' end
+            -- Every one checked before any is made: one that cannot play, and none does.
+            for _, d in ipairs(drives) do
+                local takeId = ctx:prop(d.key)
+                -- (One the car no longer has, removed from its page, is never played: its row is kept for older revisions.)
+                if not DirectorTakes.onCar(ctx:place(d.w), takeId) then
+                    ctx:log('%s: driving event %s was removed from the vehicle: pick another on the card', d.w, tostring(takeId))
+                    return 'failed'
                 end
-                Actors.setTow(CORE, ent, nil)
+                local take, why = DirectorTakes.load(takeId)
+                if not take then ctx:log('%s: %s', d.w, tostring(why)) return 'failed' end
+                d.take, d.ent = take, runCarEntity(ctx, d.w)
+                -- Out already: it plays from where it is, if that is near enough (DirectorTakes.START_REACH).
+                local far = d.ent and DirectorTakes.tooFar(take, d.ent)
+                if far then ctx:log('%s: %s', d.w, far) return 'failed' end
             end
-            local riders = withRiders and seatRiders(ctx, carW, ent, take.start, wantsRide) or {}
+            for i, d in ipairs(drives) do
+                if not d.ent then
+                    local why
+                    d.ent, why = makeCarAt(ctx, d.w, d.take.start, wantsRide and i == 1)
+                    if not d.ent then ctx:log('%s: the vehicle could not be made: %s', d.w, tostring(why)) return 'failed' end
+                end
+                -- Its trailers (the take's tow), each made where its own track starts if the run has not made it, as the car
+                -- is: the take hitches them when it did. A trailer its page's Tows keeps on is the take's to hitch from now.
+                local tow = DirectorTakes.towOf(ctx.run.graph, d.take.id)
+                if tow then
+                    local wids = {}
+                    for wid in pairs(tow.tracks) do wids[#wids + 1] = wid end
+                    table.sort(wids)
+                    for _, wid in ipairs(wids) do
+                        if not runCarEntity(ctx, wid) then
+                            local track, twhy = DirectorTakes.load(tow.tracks[wid])
+                            local made = track and makeCarAt(ctx, wid, track.start)
+                            if not made then ctx:log('%s: its trailer %s could not be made: %s', d.w, wid, tostring(twhy or 'it would not spawn')) end
+                        end
+                    end
+                    Actors.setTow(CORE, d.ent, nil)
+                end
+                d.riders = withRiders and seatRiders(ctx, d.w, d.ent, d.take.start, wantsRide and i == 1) or {}
+            end
+            if not ctx:alive() then return 'failed' end
             local ride, rideWhy = nil, nil
             if wantsRide then
-                ride, rideWhy = rideBegin(ctx, ent, take)
-                if rideWhy then ctx:log('%s: %s: it plays without them', tostring(carW), rideWhy) end
+                ride, rideWhy = rideBegin(ctx, drives[1].ent, drives[1].take)
+                if rideWhy then ctx:log('%s: %s: it plays without them', drives[1].w, rideWhy) end
                 if not ctx:alive() then rideEnd(ride) return 'failed' end
             end
-            local steps = { { k = 'take', t = 'take', timing = 'until', giveUpMs = take.lengthMs + 20000, p = { take = take.id } } }
-            if ending == ENDINGS[1] then steps[2] = { k = 'brake', t = 'brake', timing = 'timed', ms = 3000, p = {} } end
-            local over = promise.new()   -- how the take ended (Actors' onEnd), or false: its card ended first
-            local here = function() return DoesEntityExist(ent) and GetEntityCoords(ent) or nil end
-            -- (The car's own tasks, once this run started them: what they set, the drive leaves to them.)
-            local carPlace = ctx:place(carW)
-            local leave = ctx.run.tasks and ctx.run.tasks[carW] and type(carPlace) == 'table' and type(carPlace.def) == 'table'
-                and type(carPlace.def.tasks) == 'table' and leftToTasks(carPlace.def.tasks.list) or nil
-            local id, aerr = Actors.runTasks(CORE, ent, { steps = steps, after = 'stop', fight = false }, {
-                tag = ctx:tag(), resolve = leaving(resolverFor(ctx, here, ent), leave),
-                onEnd = function(w) if over.state == 0 then over:resolve(w) end end,
-                log = function(t) ctx:log('%s: %s', tostring(carW), t) end,
-            })
-            if not id then
-                rideEnd(ride)
-                ctx:log('%s: %s', tostring(carW), tostring(aerr))
-                return 'failed'
+            -- (Woken as each one ends, or by its card ending (an After chain, a Rewind): never looked at again and again.)
+            local wake = nil
+            local function woke() if wake and wake.state == 0 then wake:resolve(true) end end
+            ctx:onEnd(woke)
+            -- One moment for all of them (their trailers' tracks too: towTracks).
+            local takeAt = GetGameTimer() + TAKE_LEAD_MS
+            for _, d in ipairs(drives) do
+                local ent = d.ent
+                local steps = { { k = 'take', t = 'take', timing = 'until', giveUpMs = d.take.lengthMs + 20000, p = { take = d.take.id } } }
+                if ending == ENDINGS[1] then steps[2] = { k = 'brake', t = 'brake', timing = 'timed', ms = 3000, p = {} } end
+                -- (Driven on: a freeze it had before the drive is not put back, server/task_seq.lua.)
+                if ending == ENDINGS[4] then steps[2] = { k = 'free', t = 'freeze', timing = 'instant', p = { on = false } } end
+                local here = function() return DoesEntityExist(ent) and GetEntityCoords(ent) or nil end
+                -- (The car's own tasks, once this run started them: what they set, the drive leaves to them.)
+                local place = ctx:place(d.w)
+                local leave = ctx.run.tasks and ctx.run.tasks[d.w] and type(place) == 'table' and type(place.def) == 'table'
+                    and type(place.def.tasks) == 'table' and leftToTasks(place.def.tasks.list) or nil
+                -- (`how`: how its take ended, Actors' onEnd.)
+                local id, aerr = Actors.runTasks(CORE, ent, { steps = steps, after = 'stop', fight = false }, {
+                    tag = ctx:tag(), resolve = leaving(resolverFor(ctx, here, ent, nil, takeAt), leave),
+                    onEnd = function(w) if d.how == nil then d.how = w; woke() end end,
+                    log = function(t) ctx:log('%s: %s', d.w, t) end,
+                })
+                if not id and d.how == nil then d.how = 'it could not start: ' .. tostring(aerr) end
             end
-            -- (A thread of its own: woken when the take is over, or by its card ending (an After chain, a Rewind), then
-            -- it says how it went.)
-            ctx:onEnd(function() if over.state == 0 then over:resolve(false) end end)
-            local how = Citizen.Await(over)
-            if not ctx:alive() then
-                rideEnd(ride)
-                return 'failed'
+            -- Each as it ends: the ride over (the first car's), and what its riders and it do then. One whose end waited is
+            -- seen on the next pass.
+            while true do
+                if not ctx:alive() then rideEnd(ride) return 'failed' end
+                local fresh, left = false, 0
+                for i, d in ipairs(drives) do
+                    if d.how == nil then
+                        left = left + 1
+                    elseif not d.ended then
+                        fresh, d.ended = true, true
+                        if i == 1 then
+                            rideEnd(ride, d.how == 'done' and (ending == ENDINGS[2] or ending == ENDINGS[3]))
+                            ride = nil
+                        end
+                        if d.how ~= 'done' then ctx:log('%s: the driving event did not finish (%s)', d.w, tostring(d.how))
+                        elseif ctx:alive() then afterTake(ctx, d.w, d.riders, ending) end
+                    end
+                end
+                if not fresh then
+                    if left == 0 then break end
+                    wake = promise.new()
+                    Citizen.Await(wake)
+                end
             end
-            rideEnd(ride, how == 'done' and (ending == ENDINGS[2] or ending == ENDINGS[3]))
-            if how ~= 'done' then ctx:log('%s: the driving event did not finish (%s)', tostring(carW), tostring(how)) return 'failed' end
-            if not ctx:alive() then return 'failed' end
-            afterTake(ctx, carW, riders, ending)
+            for _, d in ipairs(drives) do if d.how ~= 'done' then return 'failed' end end
             return 'done'
         end)
         ctx:after(TAKE_LIMIT_MS, 'timeout')

@@ -523,25 +523,26 @@ SecureEvent('whip_core:server:seatInVehicle', {
     local target = Players[targetServerId]
     if not target then return end
 
-    -- The car the holder is standing at, and a seat nobody is in: the net id and seat come from the
-    -- holder's client, so the client option's checks are asked again here, where they count.
+    -- The car the holder is standing at: the net id and seat come from the holder's client, so the client
+    -- option's checks are asked again here, where they count.
     local vehicle = NetworkGetEntityFromNetworkId(vehicleNetId)
     if not vehicle or vehicle == 0 or not DoesEntityExist(vehicle) or GetEntityType(vehicle) ~= 2 then return end
     local holderPed = GetPlayerPed(source)
     if not holderPed or holderPed == 0
         or #(GetEntityCoords(holderPed) - GetEntityCoords(vehicle)) > 7.0 then return end
-    if GetVehicleDoorLockStatus(vehicle) == 2 then return end
-    if GetPedInVehicleSeat(vehicle, seatIndex) ~= 0 then return end
+    if GetVehicleDoorLockStatus(vehicle) == 2 then return false, 'The car is locked' end
 
-    -- Release escort FIRST
+    -- Into the seat through the seat engine (server/seats.lua): a seat someone sits in or is getting into is
+    -- refused, and the escort goes on. Their game puts them in once the seat has been clear a moment, by which
+    -- time the escort below has let go of them (one game's events arrive in order).
+    local ok, why = Seats.put(CORE, targetServerId, { entity = vehicle }, seatIndex, { how = 'warp' })
+    if not ok then return false, why end
+
     Sentinel.setPlayerKey(targetServerId, PLAYER_ESCORTED_KEY, false)
     Sentinel.setPlayerKey(targetServerId, PLAYER_ESCORTER_KEY, nil)
     _escorting[source] = nil
     TriggerClientEvent('whip_core:client:escortReleased', targetServerId)
     TriggerClientEvent('whip_core:client:escortReleased', source)
-
-    -- THEN seat in vehicle
-    TriggerClientEvent('whip_core:client:seatInVehicle', targetServerId, vehicleNetId, seatIndex)
 end)
 
 SecureEvent('whip_core:server:pullFromVehicle', {
@@ -567,26 +568,22 @@ SecureEvent('whip_core:server:pullFromVehicle', {
     if tgtVehicle == 0 then return end
     if GetVehicleDoorLockStatus(tgtVehicle) == 2 then return false, 'The car is locked' end
 
-    -- Pull from vehicle, then start the escort. The target is only TOLD it is escorted once the
-    -- escort is recorded below, so a check that bails can't leave it frozen with nobody holding it.
-    TriggerClientEvent('whip_core:client:pullFromVehicle', targetServerId, source)
-
-    -- Set escort state after brief delay (let vehicle exit happen first)
+    -- Out at once through the seat engine (server/seats.lua; held in their seat: refused, dead: laid beside
+    -- the door), then the escort, once the server sees them out. The target is only TOLD it is escorted once
+    -- the escort is recorded, so a check that bails can't leave it frozen with nobody holding it.
     local targetCharId = target.charId
-    SetTimeout(800, function()
+    local ok, why = Seats.out(CORE, targetServerId, { how = 'now', onEnd = function(out)
+        if not out then return end
         local t = Players[targetServerId]
         if not t or t.charId ~= targetCharId or not Players[source] then return end
-        -- Asked again: in 800ms the holder may have started escorting somebody else, or somebody else
+        -- Asked again: meanwhile the holder may have started escorting somebody else, or somebody else
         -- taken this target.
         if getEscortTarget(source) then return end
         if Sentinel.getTruth(targetServerId, PLAYER_ESCORTED_KEY) then return end
         if Sentinel.getTruth(source, PLAYER_ESCORTED_KEY) or getEscortTarget(targetServerId) then return end
-        Sentinel.setPlayerKey(targetServerId, PLAYER_ESCORTED_KEY, true)
-        Sentinel.setPlayerKey(targetServerId, PLAYER_ESCORTER_KEY, source)
-        _escorting[source] = { sid = targetServerId, charId = targetCharId }
-        TriggerClientEvent('whip_core:client:escortStarted', source, targetServerId)
-        TriggerClientEvent('whip_core:client:youAreEscorted', targetServerId, source)
-    end)
+        beginEscort(source, targetServerId, t)
+    end })
+    if not ok then return false, why end
 end)
 
 

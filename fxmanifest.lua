@@ -55,6 +55,8 @@ shared_script 'shared/cam_math.lua'
 shared_script 'shared/cam_sequence.lua'
 shared_script 'shared/take_track.lua'
 shared_script 'shared/throw_aim.lua'
+-- the seat engine's words, for server/seats.lua and client/seat_kit.lua
+shared_script 'shared/seat_rules.lua'
 -- before any Director file on either side
 shared_script 'shared/director/kit.lua'
 shared_script 'shared/director/steps.lua'
@@ -320,6 +322,8 @@ client_scripts {
     'client/bubbles.lua',
     'client/vision.lua',
     'client/ped_outfit.lua',
+    -- the seat engine's hands: before npcs.lua and seats.lua, whose steps and jobs run on it
+    'client/seat_kit.lua',
     'client/npcs.lua',
     'client/actors.lua',
     'client/director_tasks.lua',

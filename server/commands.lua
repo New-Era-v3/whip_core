@@ -766,13 +766,10 @@ devCommand('car', function(source, args)
         end
         mine[#mine + 1] = vehicleId
         adminCars[source] = mine
-        -- Seated by their own game once the car has reached it (client/ov_effects.lua warpInto, as the Vehicles page's
-        -- Teleport into vehicle): a seat set from here before their game has the car does nothing.
+        -- At its wheel through the seat engine (server/seats.lua), as the Vehicles page's Teleport into vehicle: their
+        -- game puts them in once the car has reached it.
         local entity = Vehicles.getEntity(vehicleId)
-        if entity then
-            TriggerClientEvent('whip_core:client:ovSelf', source, 'warpInto',
-                { netId = NetworkGetNetworkIdFromEntity(entity), quiet = true })
-        end
+        if entity then Seats.put(CORE, source, { entity = entity }, 'any', { how = 'warp', force = true }) end
     end)
 end)
 

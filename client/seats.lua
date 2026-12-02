@@ -1,8 +1,12 @@
 -- ============================================
--- SEATS — passengers stay in their seat, and the wheel's Seats page
+-- SEATS — the player's side of the seat engine: GTA's seat habits fixed, the server's seat jobs and holds, the
+-- wheel's Seats page
 -- ============================================
 --
--- Two GTA habits, two fixes (Config.Seats.NoAutoShuffle):
+-- Every seat change is made by client/seat_kit.lua, on the game that runs the ped; the server decides (server/
+-- seats.lua). This file is what a player's own game adds round that.
+--
+-- GTA'S HABITS, fixed while Config.Seats.NoAutoShuffle is on:
 --
 --   1. A passenger slides into the driver's seat when it goes empty. Ped config flag 184
 --      (PreventAutoShuffleToDriversSeat) stops it, as GTA Online uses it, and 360 does the same for a
@@ -17,12 +21,28 @@
 --      driver's seat from the side away from it, with the front passenger seat free, it is told
 --      again to get into the passenger seat by that door, with no sliding (TaskEnterVehicle flag
 --      1048576, BlockSeatShuffling). The walk to the door is the same, so it looks like nothing.
---      `/seatentry direct` tries config flag 170 (ForceDirectEntry) instead, `/seatentry off` neither,
---      to compare in game.
 --
 --   A backstop for anything that still slides: a shuffle heading for the driver's seat that whip did
 --   not start is undone (the ped is put back in its seat). It shows, so it is only the net under the
 --   two above.
+--
+-- F AT A CAR SOMEONE DRIVES, whatever that setting: GTA's own is to pull them out, and stays so (a hostile or a
+-- stranger, as in GTA). A driver the seat engine holds (a Director rider, a chauffeur a resource holds) cannot be pulled
+-- out, and GTA gives up on that at once. The server says which cars a held driver sits in (whip_core:client:
+-- seatHeldDrivers), so on foot within HELD_WATCH_M of one, a watch looks each frame: going for its wheel, or F within
+-- HELD_REACH_M with no get in begun, gets them in beside the driver, by the free seat nearest them. One held who fights
+-- them does not let them in at all. The watch is born near such a car and gone away from it.
+--
+-- WHAT A SEAT JOB OF WHIP'S DOES is never undone by any of the above: while one moves the player (SeatKit.busy), they
+-- all stand back.
+--
+-- THE SERVER'S JOBS AND HOLDS (server/seats.lua). A job (whip_core:client:seatJob) runs here on SeatKit, for this
+-- player or for a ped this game runs, looked at by one loop born with the first job or hold and gone with the last. It
+-- says back why it could not ('failed' and a code), that it is done (the server reads the world again), that another
+-- game runs the ped now ('moved'), or that its pull-out has not worked ('jack'). A HOLD (whip_core:client:seatHold)
+-- keeps its ped in its seat: noExit holds this player's exit (F / Y) and says so when they try, and keeps a ped from
+-- leaving of its own accord; noJack keeps anyone from pulling them out, and them from the windscreen; putBack puts
+-- them back in that seat once out of it alive and beside it (it taken meanwhile, the first free one).
 --
 -- The Seats page, inside the wheel. Seats on the F1 wheel does not close
 -- it: the ring gives way to the vehicle's seats as slabs laid out like the car round the centre disc,
@@ -30,10 +50,9 @@
 -- RadialPage; html/js/ui.js §5 draws it). /seats opens the wheel straight on it. GTA has no native
 -- that says where a seat is, so the rows come from the seat count, as every seat menu does. Picking a
 -- free seat closes the wheel and moves the player. The move is claimed on the server first
--- (server/seats.lua: two players picking one seat). Then, to a seat in the same row, the ped slides
+-- (server/seats.lua: two players picking one seat), then made by SeatKit: to a seat in the same row, the ped slides
 -- across with GTA's own animation; to any other seat (front to back, a bus's seat 9) GTA has none,
--- and the ped is put there. A slide that lands somewhere else is remembered for that model and
--- pair, and that pair is a teleport from then on.
+-- and the ped is put there.
 --
 -- Moving at speed is allowed, and so is a locked car. Downed players have no wheel and the
 -- server refuses them; the page closes the wheel when they go down or leave the vehicle.
@@ -45,27 +64,33 @@ local cfg = Config.Seats or {}
 local FLAG_NO_SHUFFLE_TO_DRIVER = 184   -- CPED_CONFIG_FLAG_PreventAutoShuffleToDriversSeat
 local FLAG_NO_SHUFFLE_TO_TURRET = 360   -- CPED_CONFIG_FLAG_PreventAutoShuffleToTurretSeat
 local FLAG_FORCE_DIRECT_ENTRY   = 170   -- CPED_CONFIG_FLAG_ForceDirectEntry (entryMode 'direct')
+local FLAG_THROUGH_WINDSCREEN   = 32    -- CPED_CONFIG_FLAG_WillFlyThroughWindscreen
 local RESET_NO_INJURED_SHUFFLE  = 216   -- PRF_DisableSeatShuffleDueToInjuredDriver (per frame)
 local TASK_SEAT_SHUFFLE         = 165   -- CTaskInVehicleSeatShuffle
 local CONTROL_VEH_SHUFFLE       = 104   -- INPUT_VEH_SHUFFLE: H, D-pad right
+local CONTROL_VEH_EXIT          = 75    -- INPUT_VEH_EXIT: F, Y
+local COMBAT_CAN_LEAVE_VEHICLE  = 3     -- a ped's combat attribute: it may leave its vehicle
 local ENTER_RESUME              = 1         -- TaskEnterVehicle: carry on if interrupted
 local ENTER_NO_SLIDE            = 1048576   -- TaskEnterVehicle: BlockSeatShuffling, the seat's own door
-local CONTROL_ENTER             = 23        -- INPUT_ENTER: F, Y
-local CONTROL_MOVE_LR           = 30        -- INPUT_MOVE_LR: A/D, left stick across
-local CONTROL_MOVE_UD           = 31        -- INPUT_MOVE_UD: W/S, left stick up and down (up is -1)
-local CANCEL_PUSH               = 0.5       -- how hard the stick (or a key) must push to walk away
-local CANCEL_WATCH_MS           = 10000     -- the get-in's own timeout: the watch ends with it
+local ENTER_MS                  = 10000     -- a get in's own time limit (the cancel watch ends with it)
 local NATIVE_SEAT_FREE          = 0x22AC59A870E6A669   -- IS_VEHICLE_SEAT_FREE(veh, seat, isTaskRunning)
+local JOB_TICK_MS               = 250
+local CAR_WAIT_MS               = 8000      -- a job's vehicle not on this game yet (just made, streaming in)
+local MOVE_MS                   = 6000      -- a move on the Seats page gives up after this
+local HELD_SAY_MS               = 3000      -- "You can't get out right now", at most this often
+local PUT_BACK_M                = 25.0      -- a held ped out of its seat further than this from it is left there
+local PUT_BACK_MS               = 1000      -- out of its seat and on its feet this long before it is put back
+local CONTROL_ENTER             = 23        -- INPUT_ENTER: F, Y
+local HELD_WATCH_M              = 8.0       -- on foot this near a held driver's car, its frame watch runs
+local HELD_REACH_M              = 4.5       -- F counts for that car this near it
+local HELD_COOL_MS              = 1500      -- sent beside a driver: the watch waits this long before looking again
 
-local moving    = false      -- whip is moving the ped between seats: the backstop and flag 184 stay out
 local held      = false      -- the 'seats' control block is held
 local entryMode = 'retask'   -- how the passenger door keeps from sliding across: 'retask' | 'direct' | 'off'
 local retasked  = 0          -- the vehicle whose get-in was re-issued, so it is re-issued once
 
---- [model .. ':' .. from .. '>' .. to] = true: a slide there did not land where it was asked to.
-local noSlide = {}
-
 local function on() return cfg.NoAutoShuffle ~= false end
+local function yes(v) return v == true or v == 1 end   -- (a BOOL native answers 1)
 
 local function say(text, kind)
     if UI and UI.Notify then UI.Notify(text, kind or 'info') end
@@ -80,23 +105,6 @@ local function seatFree(veh, seat)
     return r == true or r == 1
 end
 
---- Which seat of `veh` this ped is in; nil when none.
----@return number|nil
-local function seatOf(veh, ped)
-    for s = -1, GetVehicleMaxNumberOfPassengers(veh) - 1 do
-        if GetPedInVehicleSeat(veh, s) == ped then return s end
-    end
-    return nil
-end
-
---- One seat behind another rather than two side by side: bikes, quads, jet skis. They have no
---- front passenger's seat bone, which every car has.
----@return boolean
-local function isInline(veh)
-    return GetVehicleMaxNumberOfPassengers(veh) <= 1
-        and GetEntityBoneIndexByName(veh, 'seat_pside_f') == -1
-end
-
 --- The seat's row in the map: two to a row (driver and passenger first), or one on an inline vehicle.
 local function rowOf(seat, inline)
     if inline then return seat + 1 end
@@ -108,7 +116,7 @@ end
 --- The two flags on, when the setting is. When it is off they are left alone: something else may
 --- want them, and the setting's change hook clears whip's own once.
 local function assertFlags(ped)
-    if moving or not on() then return end
+    if not on() then return end
     if not GetPedConfigFlag(ped, FLAG_NO_SHUFFLE_TO_DRIVER, true) then
         SetPedConfigFlag(ped, FLAG_NO_SHUFFLE_TO_DRIVER, true)
     end
@@ -150,57 +158,17 @@ local function hold(want)
     end
 end
 
---- Walking away cancels the get-in, as in GTA. The get-in below is whip's, a SCRIPT task, which GTA's
---- player input never interrupts. GTA's own get-in stops when the stick pushes away from the car, so
---- while whip's runs, this does the same: pushing away from the car, or F / Y again, stops it — until the
---- ped starts onto the seat (IsPedInAnyVehicle with atGetIn: true from the moment the door is open and
---- it climbs in), from where GTA's own carries on too. Every frame, only while that get-in runs, and
---- never past its own 10 s. `grace`: ms a get-in just asked for (Seats.enter) has to begin.
-local function watchCancel(ped, veh, grace)
-    CreateThread(function()
-        local start = GetGameTimer()
-        local deadline = start + CANCEL_WATCH_MS
-        while GetGameTimer() < deadline do
-            Wait(0)
-            if not DoesEntityExist(veh) then return end
-            if GetVehiclePedIsTryingToEnter(ped) ~= veh then
-                if GetGameTimer() - start > (grace or 0) then return end
-                goto continue
-            end
-            if IsPedInAnyVehicle(ped, true) then return end   -- climbing in: committed, as GTA's is
-            local stop = IsControlJustPressed(0, CONTROL_ENTER) or IsDisabledControlJustPressed(0, CONTROL_ENTER)
-            if not stop then
-                local lr, ud = GetControlNormal(0, CONTROL_MOVE_LR), GetControlNormal(0, CONTROL_MOVE_UD)
-                if lr * lr + ud * ud >= CANCEL_PUSH * CANCEL_PUSH then
-                    -- The push in the world: the camera's right times across, its forward times up.
-                    local h = math.rad(GetGameplayCamRot(2).z)
-                    local wx = math.cos(h) * lr + math.sin(h) * ud
-                    local wy = math.sin(h) * lr - math.cos(h) * ud
-                    local p, v = GetEntityCoords(ped), GetEntityCoords(veh)
-                    stop = wx * (v.x - p.x) + wy * (v.y - p.y) < 0   -- away from the car
-                end
-            end
-            if stop then
-                -- The next tick sees no get-in and forgets `retasked`, so F again is handled afresh.
-                ClearPedTasks(ped)
-                return
-            end
-            ::continue::
-        end
-    end)
-end
-
 --- Into `seat` of `veh`, walking there the way F does, for a prompt that offers it (client/vehicle_prompts.lua's
---- Get On and Board). A script task like the get-in above, so it comes with the same cancel:
---- pushing away from the vehicle, or F / Y, stops it.
+--- Get On and Board). A script task, so it comes with GTA's own cancel (SeatKit.watchCancel): pushing away from the
+--- vehicle, or F / Y, stops it.
 ---@param veh number
 ---@param seat number  -1 the driver's
 function Seats.enter(veh, seat)
     local ped = PlayerPedId()
     if ped == 0 or not DoesEntityExist(veh) then return end
     local speed = (IsPedRunning(ped) or IsPedSprinting(ped)) and 2.0 or 1.0
-    TaskEnterVehicle(ped, veh, CANCEL_WATCH_MS, seat, speed, ENTER_RESUME, 0)
-    watchCancel(ped, veh, 500)
+    TaskEnterVehicle(ped, veh, ENTER_MS, seat, speed, ENTER_RESUME, 0)
+    SeatKit.watchCancel(ped, veh, 500)
 end
 
 --- F at the passenger door of an empty car: into the passenger seat by that door, no slide.
@@ -208,7 +176,7 @@ local function checkEntry(ped)
     local veh = GetVehiclePedIsTryingToEnter(ped)
     if veh == 0 then retasked = 0 return end
     if veh == retasked or GetSeatPedIsTryingToEnter(ped) ~= -1 then return end
-    -- Somebody driving it is GTA's to settle (getting in beside them, or pulling them out).
+    -- Somebody driving it is GTA's to settle (pulling them out), or a held driver's (beside them: checkHeld).
     if not IsVehicleSeatFree(veh, -1) then return end
     if GetVehicleMaxNumberOfPassengers(veh) < 1 or not seatFree(veh, 0) then return end
     -- Only a car with a door of its own on each side: a bus's one door IS the driver's way in, and a
@@ -226,17 +194,103 @@ local function checkEntry(ped)
     if driverX * pedX >= 0 then return end   -- at the driver's side: GTA's own door, no slide
     retasked = veh
     local speed = (IsPedRunning(ped) or IsPedSprinting(ped)) and 2.0 or 1.0
-    TaskEnterVehicle(ped, veh, CANCEL_WATCH_MS, 0, speed, ENTER_RESUME | ENTER_NO_SLIDE, 0)
-    watchCancel(ped, veh)
+    TaskEnterVehicle(ped, veh, ENTER_MS, 0, speed, ENTER_RESUME | ENTER_NO_SLIDE, 0)
+    SeatKit.watchCancel(ped, veh)
+end
+
+-- ---- a car a held driver drives ----------------------------------------------
+
+local heldDrivers = {}   -- [car netId] = { [server id] = true: the players its driver fights } (the server's list)
+local nearHeld    = 0    -- the held driver's car the frame watch is on, while this player is near it on foot
+local watching    = false
+local coolUntil   = 0    -- after sending them beside a driver, the next look waits till their get in has begun
+
+-- The server's list of cars a held driver sits in (server/seats.lua heldDrivers), each time it changes.
+RegisterNetEvent('whip_core:client:seatHeldDrivers', function(list)
+    local t = {}
+    for _, d in ipairs(type(list) == 'table' and list or {}) do
+        local net = type(d) == 'table' and math.tointeger(tonumber(d.net)) or nil
+        if net then
+            local foes = {}
+            for _, s in ipairs(type(d.foes) == 'table' and d.foes or {}) do foes[s] = true end
+            t[net] = foes
+        end
+    end
+    heldDrivers = t
+end)
+
+--- Into the free passenger seat nearest them, beside the held driver of `car`; one who fights them: not in at all.
+local function besideHeld(ped, car)
+    local foes = heldDrivers[NetworkGetNetworkIdFromEntity(car)]
+    if foes and foes[GetPlayerServerId(PlayerId())] then
+        ClearPedTasks(ped)
+        say('They won\'t let you in', 'error')
+        return
+    end
+    local seat = SeatKit.nearestFree(car, ped, 0)
+    if not seat then
+        ClearPedTasks(ped)
+        say(SeatRules.WHY.full, 'error')
+        return
+    end
+    local speed = (IsPedRunning(ped) or IsPedSprinting(ped)) and 2.0 or 1.0
+    TaskEnterVehicle(ped, car, ENTER_MS, seat, speed, ENTER_RESUME | ENTER_NO_SLIDE, 0)
+    SeatKit.watchCancel(ped, car)
+end
+
+--- One frame near a held driver's car: going for its wheel (GTA's get in, which a held driver refuses at once), or F
+--- beside it with no get in begun, sends them in beside the driver. False once there is nothing to watch.
+local function heldFrame()
+    local ped, car = PlayerPedId(), nearHeld
+    if car == 0 or not DoesEntityExist(car) or IsPedInAnyVehicle(ped, false) or SeatKit.busy(ped) then return false end
+    local far = #(GetEntityCoords(ped) - GetEntityCoords(car))
+    if far > HELD_WATCH_M then return false end
+    if GetGameTimer() < coolUntil then return true end
+    local trying = GetVehiclePedIsTryingToEnter(ped)
+    local wheel = trying == car and GetSeatPedIsTryingToEnter(ped) == -1
+    local pressed = trying == 0 and far <= HELD_REACH_M
+        and (IsControlJustPressed(0, CONTROL_ENTER) or IsDisabledControlJustPressed(0, CONTROL_ENTER))
+    if not (wheel or pressed) then return true end
+    local driver = GetPedInVehicleSeat(car, -1)
+    if driver == 0 or driver == ped then return true end
+    coolUntil = GetGameTimer() + HELD_COOL_MS
+    besideHeld(ped, car)
+    return true
+end
+
+--- On foot near a car a held driver sits in: the frame watch on it (born here, gone once they are not near it).
+local function checkHeld(ped)
+    if not next(heldDrivers) then return end
+    local at = GetEntityCoords(ped)
+    local best, bestD = 0, HELD_WATCH_M
+    for net in pairs(heldDrivers) do
+        local car = NetworkDoesNetworkIdExist(net) and NetworkGetEntityFromNetworkId(net) or 0
+        if car ~= 0 and DoesEntityExist(car) then
+            local d = #(GetEntityCoords(car) - at)
+            if d <= bestD then best, bestD = car, d end
+        end
+    end
+    nearHeld = best
+    if best == 0 or watching then return end
+    watching = true
+    CreateThread(function()
+        while watching do
+            local ok, more = pcall(heldFrame)
+            if not ok then print(('[whip_core:seats] the held-driver watch failed: %s'):format(tostring(more))) end
+            if not ok or not more then watching = false end
+            Wait(0)
+        end
+        nearHeld = 0
+    end)
 end
 
 --- A slide to the driver's seat whip did not start: put the ped back where it sits.
 local function backstop(ped)
-    if moving or not GetIsTaskActive(ped, TASK_SEAT_SHUFFLE) then return end
+    if not GetIsTaskActive(ped, TASK_SEAT_SHUFFLE) then return end
     if GetSeatPedIsTryingToEnter(ped) ~= -1 then return end
     local veh = GetVehiclePedIsIn(ped, false)
     if veh == 0 then return end
-    local seat = seatOf(veh, ped)
+    local seat = SeatKit.seatOf(veh, ped)
     if seat and seat ~= -1 then SetPedIntoVehicle(ped, veh, seat) end
 end
 
@@ -244,9 +298,12 @@ end
 ---@param ped number
 ---@param inVehicle boolean  sitting in one (not just getting in)
 function Seats.tick(ped, inVehicle)
+    local busy = SeatKit.busy(ped)   -- a seat job of whip's moving them: nothing here gets in its way
+    if not inVehicle and not busy then checkHeld(ped) end
     if not on() then return end
-    assertFlags(ped)
+    if not busy then assertFlags(ped) end
     hold(inVehicle)
+    if busy then return end
     if inVehicle then
         backstop(ped)
     elseif entryMode == 'retask' then
@@ -263,53 +320,19 @@ Settings.onChange('Seats.NoAutoShuffle', function(value)
     end
 end)
 
--- ---- moving seat --------------------------------------------------------------
+-- ---- moving seat (the Seats page) ---------------------------------------------
 
---- GTA's slide across to the seat beside, waited out. True when the ped landed in `to`.
-local function slide(ped, veh, to)
-    local lift = to == -1 and on()   -- flag 184 may stop a slide into the driver's seat, even ours
-    if lift then SetPedConfigFlag(ped, FLAG_NO_SHUFFLE_TO_DRIVER, false) end
-    TaskShuffleToNextVehicleSeat(ped, veh)
-    local started = false
-    local deadline = GetGameTimer() + 600
-    repeat
-        Wait(50)
-        if GetIsTaskActive(ped, TASK_SEAT_SHUFFLE) then started = true end
-    until started or GetGameTimer() >= deadline
-    if started then
-        local done = GetGameTimer() + 4500
-        while GetIsTaskActive(ped, TASK_SEAT_SHUFFLE) and GetGameTimer() < done do Wait(100) end
-    end
-    if lift then SetPedConfigFlag(ped, FLAG_NO_SHUFFLE_TO_DRIVER, true) end
-    return GetVehiclePedIsIn(ped, false) == veh and seatOf(veh, ped) == to
-end
-
---- The move itself, once the server has said yes.
-local function move(ped, veh, from, to)
-    local inline = isInline(veh)
-    local key = ('%d:%d>%d'):format(GetEntityModel(veh), from, to)
-    if not inline and rowOf(from, false) == rowOf(to, false) and not noSlide[key]
-       and not IsTurretSeat(veh, from) and not IsTurretSeat(veh, to) then
-        if slide(ped, veh, to) then return end
-        noSlide[key] = true   -- GTA's slide from here goes elsewhere, or nowhere: teleport next time
-    end
-    if GetVehiclePedIsIn(ped, false) == veh and seatOf(veh, ped) ~= to and seatFree(veh, to) then
-        WeaponLock.beforeSeat(ped, veh, to)   -- a turret seat's gun comes only with the lock already off
-        SetPedIntoVehicle(ped, veh, to)
-    end
-end
-
---- Move this player to `to` in the vehicle they are in. Runs in a thread (it waits for the server).
+--- Move this player to `to` in the vehicle they are in. Runs in a thread (it waits for the server, then the move).
 ---@param veh number
 ---@param to number|nil  -1 is the driver's seat
 ---@return boolean ok, string|nil why
 function Seats.moveTo(veh, to)
-    if moving then return false, 'Already changing seat' end
     local ped = PlayerPedId()
+    if SeatKit.busy(ped) then return false, 'Already changing seat' end
     if veh == 0 or GetVehiclePedIsIn(ped, false) ~= veh then return false, 'You need to be in that vehicle' end
     to = math.tointeger(tonumber(to))
     if not to or to < -1 or to > GetVehicleMaxNumberOfPassengers(veh) - 1 then return false, 'No such seat' end
-    local from = seatOf(veh, ped)
+    local from = SeatKit.seatOf(veh, ped)
     if not from then return false, 'You are not in a seat yet' end
     if from == to then return true end
     if not seatFree(veh, to) then return false, 'That seat is occupied' end
@@ -322,43 +345,206 @@ function Seats.moveTo(veh, to)
 
     -- The round trip took a moment: the same car and seat, and the new one still free?
     ped = PlayerPedId()
-    if GetVehiclePedIsIn(ped, false) ~= veh or seatOf(veh, ped) ~= from then return false, nil end
+    if GetVehiclePedIsIn(ped, false) ~= veh or SeatKit.seatOf(veh, ped) ~= from then return false, nil end
     if not seatFree(veh, to) then return false, 'That seat is occupied' end
 
-    moving = true
-    local ok, err = pcall(move, ped, veh, from, to)
-    moving = false
-    if not ok then
-        print(('[whip_core:seats] moving to seat %d failed: %s'):format(to, tostring(err)))
-        return false, 'You could not move there'
-    end
+    local job = SeatKit.put(ped, veh, to, { ifTaken = 'refuse', timeoutMs = MOVE_MS })
+    local ok, how, code = true, nil, nil
+    repeat
+        Wait(100)
+        ok, how, code = pcall(SeatKit.step, job)
+        if not ok then
+            print(('[whip_core:seats] moving to seat %d failed: %s'):format(to, tostring(how)))
+            how, code = 'failed', nil
+        end
+    until how
+    SeatKit.finish(job)
+    if how == 'failed' then return false, (code and SeatRules.WHY[code]) or 'You could not move there' end
     return true
 end
 
---- The first free seat of `veh`, front to back; nil when every one is taken.
----@return number|nil
-local function firstFree(veh)
-    for s = -1, GetVehicleMaxNumberOfPassengers(veh) - 1 do
-        if seatFree(veh, s) then return s end
-    end
+-- ---- the server's jobs and holds (server/seats.lua) ------------------------------
+
+local jobs    = {}       -- [jobId] = { kit = SeatKit's job (nil until its vehicle is here), spec, net, waitUntil }
+local holds   = {}       -- ['me' | a ped's netId] = { veh, seat, noExit, noJack, putBack, ped = the ped it was put on }
+local looping = false
+local exitHeld = false   -- the 'seatHold' control block is held
+local saidAt  = 0
+
+--- Does the seat engine hold this player in their seat (a script's or a scene's word: what would take them out of it
+--- leaves them be)?
+---@return boolean
+function Seats.holdsMe() return holds.me ~= nil end
+
+--- (Every report carries a code and a seat, as the server's event takes them: placeholders where it has none.)
+local function report(id, how, code, seat)
+    TriggerServerEvent('whip_core:server:seatJob', id, how, code or 'slow', seat or -1)
+end
+
+local function entityOfNet(net)
+    net = math.tointeger(tonumber(net))
+    if not net or not NetworkDoesNetworkIdExist(net) then return nil end
+    local e = NetworkGetEntityFromNetworkId(net)
+    return (e ~= 0 and DoesEntityExist(e)) and e or nil
+end
+
+--- The ped a job or hold is for: this player's (no netId), or one this game runs.
+local function pedFor(net)
+    if not net then return PlayerPedId() end
+    local ped = entityOfNet(net)
+    if ped and NetworkGetEntityOwner(ped) == PlayerId() then return ped end
     return nil
 end
 
--- The server asking for a move (server/seats.lua Seats.ask), made as a pick on the Seats page is. A refusal is not
--- said: the player did not ask.
-RegisterNetEvent('whip_core:client:seatMove', function(netId, seat)
-    netId, seat = math.tointeger(tonumber(netId)), math.tointeger(tonumber(seat))
-    if not netId or not seat or not NetworkDoesNetworkIdExist(netId) then return end
-    local veh = NetworkGetEntityFromNetworkId(netId)
-    if veh == 0 or GetVehiclePedIsIn(PlayerPedId(), false) ~= veh then return end
-    if seat == -2 then
-        seat = firstFree(veh)
-        if not seat then return end
+--- The kit's job for a spec, once its vehicle is on this game.
+local function kitFor(id, spec, ped)
+    if spec.op == 'out' then return SeatKit.out(ped, spec) end
+    local veh = entityOfNet(spec.veh)
+    if not veh then return nil end
+    local opts = {}
+    for k, v in pairs(spec) do opts[k] = v end
+    opts.onJack = function(_, seat) report(id, 'jack', nil, seat) end
+    return SeatKit.put(ped, veh, spec.seat, opts)
+end
+
+--- Every frame while this player is held in their seat with their exit held: say so when they try.
+local function exitHeldFrame()
+    if IsDisabledControlJustPressed(0, CONTROL_VEH_EXIT) and GetGameTimer() >= saidAt then
+        saidAt = GetGameTimer() + HELD_SAY_MS
+        say('You can\'t get out right now', 'error')
     end
+end
+
+local function holdExit(want)
+    if want == exitHeld then return end
+    if want then
+        exitHeld = ControlBlocks.hold('seatHold', { controls = { CONTROL_VEH_EXIT } }, exitHeldFrame) == true
+    else
+        exitHeld = false
+        ControlBlocks.release('seatHold')
+    end
+end
+
+--- A held ped's flags (nil: GTA's own again).
+local function holdFlags(ped, h, isPed)
+    local noJack = h ~= nil and h.noJack
+    SetPedCanBeDraggedOut(ped, not noJack)
+    SetPedConfigFlag(ped, FLAG_THROUGH_WINDSCREEN, not noJack)
+    SetPedCanBeKnockedOffVehicle(ped, noJack and 1 or 0)
+    if isPed then SetPedCombatAttributes(ped, COMBAT_CAN_LEAVE_VEHICLE, not (h ~= nil and h.noExit)) end
+end
+
+local function applyHold(key, h)
+    local isPed = key ~= 'me'
+    local ped = pedFor(isPed and key or nil)
+    if not ped then
+        holds[key] = nil   -- another game runs that ped now: the server tells that one
+        return
+    end
+    if h.ped ~= ped then   -- (a new ped: put on for the first time, or a respawn or a model change since)
+        h.ped = ped
+        holdFlags(ped, h, isPed)
+    end
+    local veh = entityOfNet(h.veh)
+    local inIt = veh ~= nil and GetVehiclePedIsIn(ped, false) == veh
+    if not isPed then holdExit(h.noExit and inIt) end
+    if not veh or inIt or not h.putBack or SeatKit.busy(ped) then h.outSince = nil return end
+    -- Never into an animation still playing: not while down, falling, getting up or climbing in or out.
+    if yes(IsPedDeadOrDying(ped, true)) or SeatKit.midMove(ped) or yes(IsPedInAnyVehicle(ped, true)) then
+        h.outSince = nil
+        return
+    end
+    -- (Thrown out is beside it: one far from it got there some other way, a respawn, a teleport.)
+    if #(GetEntityCoords(ped) - GetEntityCoords(veh)) > PUT_BACK_M then return end
+    -- Out of it a moment, and on their feet: back in.
+    local now = GetGameTimer()
+    h.outSince = h.outSince or now
+    if now - h.outSince < PUT_BACK_MS then return end
+    h.outSince = nil
+    local t = h.seat
+    local holder = SeatKit.holder(veh, t)
+    if holder and holder ~= ped then t = SeatKit.firstFree(veh) end
+    if t then SetPedIntoVehicle(ped, veh, t) end
+end
+
+local function pass()
+    local now = GetGameTimer()
+    for id, j in pairs(jobs) do
+        local ped = pedFor(j.net)
+        if not ped then
+            jobs[id] = nil
+            if j.kit then SeatKit.finish(j.kit) end
+            report(id, 'moved')
+        elseif not j.kit then
+            j.kit = kitFor(id, j.spec, ped)
+            if not j.kit and now >= j.waitUntil then
+                jobs[id] = nil
+                report(id, 'failed', 'gone')
+            end
+        else
+            local how, code = SeatKit.step(j.kit, now)
+            if how then
+                jobs[id] = nil
+                SeatKit.finish(j.kit)
+                report(id, how, code)
+            end
+        end
+    end
+    for key, h in pairs(holds) do applyHold(key, h) end
+end
+
+--- One loop while there is a job or a hold: born with the first, gone with the last.
+local function run()
+    if looping then return end
+    looping = true
     CreateThread(function()
-        local ok, why = Seats.moveTo(veh, seat)
-        if not ok and why then print(('[whip_core:seats] a move the server asked for, to seat %d: %s'):format(seat, why)) end
+        while next(jobs) or next(holds) do
+            local ok, err = pcall(pass)
+            if not ok then print(('[whip_core:seats] a seat job failed here: %s'):format(tostring(err))) end
+            Wait(JOB_TICK_MS)
+        end
+        looping = false
+        holdExit(false)
     end)
+end
+
+-- A job from the server (false: it is over there; what it set going here stops).
+RegisterNetEvent('whip_core:client:seatJob', function(id, spec)
+    id = math.tointeger(tonumber(id))
+    if not id then return end
+    local j = jobs[id]
+    if spec == false then
+        if j then
+            jobs[id] = nil
+            if j.kit then SeatKit.finish(j.kit, true) end
+        end
+        return
+    end
+    if j or type(spec) ~= 'table' then return end
+    local net = math.tointeger(tonumber(spec.ped))
+    local ped = pedFor(net)
+    if not ped then report(id, 'moved') return end
+    jobs[id] = { spec = spec, net = net, waitUntil = GetGameTimer() + CAR_WAIT_MS, kit = kitFor(id, spec, ped) }
+    run()
+end)
+
+-- What holds this player (netId 0) or a ped this game runs in its seat now (false: nothing).
+RegisterNetEvent('whip_core:client:seatHold', function(net, spec)
+    net = math.tointeger(tonumber(net))
+    if not net then return end
+    local key = net == 0 and 'me' or net
+    local was = holds[key]
+    if type(spec) ~= 'table' then
+        holds[key] = nil
+        if was and was.ped and DoesEntityExist(was.ped) then holdFlags(was.ped, nil, key ~= 'me') end
+        if key == 'me' then holdExit(false) end
+        return
+    end
+    holds[key] = {
+        veh = math.tointeger(tonumber(spec.veh)), seat = math.tointeger(tonumber(spec.seat)) or -1,
+        noExit = spec.noExit == true, noJack = spec.noJack == true, putBack = spec.putBack == true,
+    }
+    run()
 end)
 
 -- ---- the Seats page of the F1 wheel -----------------------------------------------
@@ -369,10 +555,10 @@ local pageTurn = 0
 --- What the page shows, as it is now.
 local function buildSeats(veh, ped)
     local count  = GetVehicleMaxNumberOfPassengers(veh) + 1
-    local inline = isInline(veh)
+    local inline = SeatKit.inline(veh)
     local class  = GetVehicleClass(veh)
     local bike   = class == 8 or class == 13
-    local mine   = seatOf(veh, ped)
+    local mine   = SeatKit.seatOf(veh, ped)
     local seats  = {}
     for s = -1, count - 2 do
         local label
@@ -463,4 +649,8 @@ end, false)
 AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
     if on() then clearFlags() end   -- GTA's own way while whip_core is down
+    -- Held peds let go of (nothing here waits): their flags back to GTA's own.
+    for key, h in pairs(holds) do
+        if h.ped and DoesEntityExist(h.ped) then holdFlags(h.ped, nil, key ~= 'me') end
+    end
 end)

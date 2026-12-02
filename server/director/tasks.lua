@@ -295,6 +295,9 @@ function DirectorTasks.compile(kind, tasks, world, owner)
                 if timing == 'until' then step.giveUpMs = msOf(raw.giveUp, d.giveUp) end
                 -- Seats, styles and speeds as the game takes them.
                 if p.seat then p.seatN = SEAT_N[p.seat] or -1 end
+                -- (The seat engine's words for a Get In's taken seat and a Get Out's moving vehicle: client/seat_kit.lua.)
+                if p.taken then p.ifTaken = DirectorSteps.IF_TAKEN[p.taken] or 'wait' end
+                if p.leaving then p.moving = DirectorSteps.MOVING_OUT[p.leaving] or 'wait' end
                 if p.style then p.styleN = STYLE_N[p.style] or STYLE_N.normal end
                 if p.speed then p.mps = p.speed / 3.6 end
                 steps[#steps + 1] = step

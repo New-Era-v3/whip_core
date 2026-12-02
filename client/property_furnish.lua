@@ -2516,7 +2516,8 @@ function Furnisher.setExtra(id, extra, model)
                     remodel(it, want)
                     named, remade = true, true
                 end
-            elseif type(model) == 'string' and model ~= '' and model ~= it.model and (make == 'ped' or make == 'vehicle' or kindOf(it) == 'prop') then
+            elseif type(model) == 'string' and model ~= '' and model ~= it.model
+                   and (make == 'ped' or make == 'vehicle' or kindOf(it) == 'prop' or x.car == true) then   -- (x.car: a car's start point)
                 remodel(it, model)
                 named, remade = true, true
             end

@@ -724,6 +724,16 @@ export function repeatShown(ed, node, def, r) {
     return Math.min(rep.to, Math.max(last, (ed.repeatOpen && ed.repeatOpen[node.id + ':' + r]) || 0));
 }
 
+/** Is set `n` of a numbered set filled in, each of its fields written? The set before `from` is the card's first,
+ *  its keys without the number (Play Scripted Driving Event's car and take, before car2 and take2). */
+function setFilled(node, rep, n) {
+    if (n < 1) return true;
+    return rep.keys.every((k) => {
+        const v = node.props[k.replace('%d', n < rep.from ? '' : String(n))];
+        return typeof v === 'string' ? v.trim() !== '' : v !== undefined && v !== null;
+    });
+}
+
 // ---- Dialog Line's answers (opt1-opt4, each followed by its rules: server/director/nodes_world.lua) ----
 
 /** An answer: its number, its box, then its rules' gear (no rules line under it). The gear opens the
@@ -789,8 +799,12 @@ function fieldHtml(ed, node, f, t, v, lab) {
                 : textField(t, f.key, v, { label: lab, max: 64, placeholder: dflt || 'job key' });
         }
         case 'world': {
-            const opts = worldOptions(ed, f.worldKind, f.weaponsOnly === true);
-            const hint = opts.length ? '' : f.weaponsOnly ? 'place a Remote Control Firearm from the world builder\'s More' : `make one in the World tab`;
+            // (`withTakes`: only the vehicles with a driving event recorded, and the one picked, whatever it has now.)
+            const takes = f.withTakes === true;
+            const opts = worldOptions(ed, f.worldKind, f.weaponsOnly === true)
+                .filter(([id]) => !takes || id === v || takesOf(findWorld(ed.doc, id)).length > 0);
+            const hint = opts.length ? '' : f.weaponsOnly ? 'place a Remote Control Firearm from the world builder\'s More'
+                : takes ? 'record one on a vehicle\'s page: Scripted Driving Events' : `make one in the World tab`;
             return selectField(t, f.key, v, opts, { label: lab, hint, none: '— pick a placed thing —' });
         }
         case 'item':
@@ -1063,10 +1077,10 @@ function cardFields(ed, node, def) {
         const rp = repeatOf(def, f.key);
         if (rp) {
             const upTo = repeatShown(ed, node, def, rp.r);
-            if (rp.n <= upTo) html += propField(ed, node, f);
-            // (Its Add after the set's very last field, shown or not.)
+            if (rp.n <= upTo && holds(f.when, node.props, def.props)) html += propField(ed, node, f);
+            // (Its Add after the set's very last field, shown or not: with `filled`, once the last set shown is.)
             const lastKey = rp.rep.keys[rp.rep.keys.length - 1].replace('%d', rp.rep.to);
-            if (f.key === lastKey && upTo < rp.rep.to) {
+            if (f.key === lastKey && upTo < rp.rep.to && (!rp.rep.filled || setFilled(node, rp.rep, upTo))) {
                 html += `<button class="dr-add" data-act="repeat-add" data-id="${e(node.id)}" data-r="${rp.r}">${ICON.plus}${e(rp.rep.add)}</button>`;
             }
             continue;
@@ -1819,11 +1833,28 @@ function takesGroup(ed, w) {
             + '</div>';
     });
     const placed = w.def.coords && typeof w.def.coords.x === 'number';
+    html += startPointRow(ed, w);
     // (How recording goes is said while it is under way: client/director_takes.lua. Only why the button is off is said here.)
     html += `<div class="dr-btns"><button class="dr-btn primary" data-act="take-record" data-id="${e(w.id)}"${placed && w.def.model ? '' : ' disabled'}>Record a Scripted Driving Event</button></div>`
-        + (placed ? '' : '<div class="dr-hint">Place the vehicle first: you drive from where it is placed.</div>')
+        + (placed ? '' : '<div class="dr-hint">Place the vehicle first: you drive from where it is placed, or from its start point.</div>')
         + (placed ? '<div class="dr-hint">While you record, the scenario\'s other vehicles with no take stand where they are placed: back into a trailer to hook it. A trailer you hook is saved as it went, and plays that way with the vehicle. Vehicles with a take drive it beside you, with their trailers.</div>' : '');
     return html;
+}
+
+/** Where its recordings start: its Scripted drive start point (w.def.driveStart: a copy of the car in the world builder,
+ *  app.js driveThing), else where it spawns. Placed or selected as a task's point is (app.js task-point, its key 'drive'). */
+function startPointRow(ed, w) {
+    const at = w.def.driveStart && w.def.driveStart.at;
+    const set = !!(at && typeof at.x === 'number');
+    const pt = `data-act="task-point" data-id="${e(w.id)}" data-k="drive"`;
+    const buttons = ed.inBuilder
+        ? `<button class="dr-btn${set ? '' : ' primary'}" ${pt} data-carry="1">${set ? 'Move start point' : 'Place start point'}</button>`
+            + (set ? `<button class="dr-btn" ${pt}>Select it</button>` : '')
+        : `<button class="dr-btn${set ? '' : ' primary'}" ${pt}>${set ? 'Show in the world' : 'Place a start point'}</button>`;
+    return `<div class="dr-row">${label('Recordings start from')}<div class="dr-where${set ? '' : ' none'}">${set ? 'Its scripted drive start point' : 'Where it spawns'}</div></div>`
+        + `<div class="dr-btns">${buttons}`
+        + (set ? `<button class="dr-btn ghost" data-act="drive-start-clear" data-id="${e(w.id)}">Start where it spawns</button>` : '') + '</div>'
+        + '<div class="dr-hint">A driving event plays from wherever the vehicle is when it starts, sliding onto its line over the first 2 seconds, if it is within 50 m of where it was recorded from. Further away, it does not play. Record from a start point when it will be somewhere else by then: a bay it is parked in.</div>';
 }
 
 /** Does a card play this take? */
@@ -3207,8 +3238,20 @@ export function writeField(ed, el) {
             if (gun && gun.model) obj.model = gun.model;
         }
     }
+    if (changed && el.dataset.t.startsWith('node:')) dropOtherTakes(ed, findNode(ed.doc, el.dataset.t.slice(5)), k);
     tidy(ed, el.dataset.t);
     return changed;
+}
+
+/** A card's vehicle changed (field `k`): the driving event picked in a take field of it (its `of`) goes, unless the
+ *  vehicle now picked has it. */
+function dropOtherTakes(ed, n, k) {
+    const def = n && ed.cards.get(n.type);
+    for (const f of def ? def.props : []) {
+        if (f.kind !== 'take' || f.of !== k || n.props[f.key] == null) continue;
+        const car = findWorld(ed.doc, n.props[k]);
+        if (!car || !takesOf(car).some((t) => String(t.id) === String(n.props[f.key]))) delete n.props[f.key];
+    }
 }
 
 /** A segmented key pressed. */

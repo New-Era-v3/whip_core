@@ -1031,6 +1031,20 @@ local function zoneRulesFrame()
     end
 end
 
+--- No vehicles here: out of the one they sit in by the seat kit (client/seat_kit.lua), by their door, or bailing out of
+--- one on the move, one job at a time. Not while the seat engine holds them in their seat (client/seats.lua).
+local zoneOut = nil
+local function keepOutOfVehicles(ped, on)
+    if zoneOut then
+        if not on or SeatKit.step(zoneOut) then
+            SeatKit.finish(zoneOut)
+            zoneOut = nil
+        end
+        return
+    end
+    if on and IsPedInAnyVehicle(ped, false) and not Seats.holdsMe() then zoneOut = SeatKit.out(ped, { moving = 'jump' }) end
+end
+
 local function setZoneFrame(melee, firing, unarm)
     if zoneFrame.melee == melee and zoneFrame.firing == firing and zoneFrame.unarm == unarm then return end
     zoneFrame.melee, zoneFrame.firing, zoneFrame.unarm = melee, firing, unarm
@@ -1043,6 +1057,7 @@ CreateThread(function()
         local hasRules  = false
         local melee, firing, unarm = false, false, false
         local noPvP = false   -- invincible: the 'zoneNoPvP' ped hold, set after the pass when it changes
+        local noVehicles = false
         -- One pass, caught: a bad rule value must not kill this thread (and leave the frame-rate rules'
         -- block on). (The pass keeps the indentation it had.)
         local passOk, passErr = pcall(function()
@@ -1070,11 +1085,7 @@ CreateThread(function()
             if rules.noWeapons then unarm = true end
             if rules.noMelee or rules.noPvP then melee = true end
             if rules.noPvP then noPvP = true end
-            if rules.noVehicles then
-                if IsPedInAnyVehicle(ped, false) then
-                    TaskLeaveVehicle(ped, GetVehiclePedIsIn(ped, false), 4160)
-                end
-            end
+            if rules.noVehicles then noVehicles = true end
             local lim = tonumber(rules.speedLimit)
             if lim then
                 local p = tonumber(zone.priority) or 0
@@ -1114,6 +1125,7 @@ CreateThread(function()
                 cappedVehicles[veh] = true   -- put back by uncapAll, wherever the car is by then
             end
         end
+        keepOutOfVehicles(ped, noVehicles)
         end)
         if not passOk then
             print(('[whip_core:zones] a rules pass failed: %s'):format(tostring(passErr)))

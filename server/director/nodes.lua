@@ -62,6 +62,7 @@
 --     repeats  = { { keys = { 'opt%d', 'opt%dRule' }, from = 1, to = 4, min = 1, add = 'Add an answer' } },
 --                                        -- fields that come in numbered sets: the editor shows the sets
 --                                        -- written (at least `min`) and an Add button for one more
+--                                        -- (`filled = true`: only once the last set shown is written in full)
 --     pinText  = { pin = { key, empty, after } }, -- an outcome called by a field's words (an answer's text;
 --                                        -- `empty` while it has none, `after` added: " (failed)")
 --     bad      = { pin, ... },           -- outcomes that mean it did not happen: the editor draws them red
@@ -942,6 +943,7 @@ function DirectorNodes.wire()
                          options = f.kind == 'players' and DirectorNodes.PLAYERS or f.options,
                          optionLabels = f.optionLabels or (f.kind == 'players' and DirectorNodes.PLAYER_LABELS or nil),
                          worldKind = f.worldKind, weaponsOnly = f.weaponsOnly == true or nil, withTasks = f.withTasks == true or nil,
+                         withTakes = f.withTakes == true or nil,   -- (a vehicle field offering only ones with a driving event)
                          groups = f.groups == true or nil,   -- (a 'worlds' field that takes named groups too)
                          slider = f.slider == true or nil,   -- (a number drawn as a slider: panels.js fieldHtml)
                          min = f.min, max = f.max, maxLength = f.maxLength,

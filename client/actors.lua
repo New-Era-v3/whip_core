@@ -3,7 +3,8 @@
 --   * a job runs once; a resent version is only said again. A job taken over part-way runs only the step that
 --     takes time (a once step never repeats).
 --   * Speed Up To holds the speed for its time; Everyone Out is said done once every seat is empty.
---   * Play a Take drives the car along a recording (shared/take_track.lua) by the server's clock (client/clock.lua):
+--   * Play a Take drives the car along a recording (shared/take_track.lua) by the server's clock (client/clock.lua),
+--     from where the car was as it started (its step's `from`, sliding onto the line: TakeTrack.blend):
 --     speed and spin are set each frame with a pull back toward place (hard reset only past 3 m or 30 degrees),
 --     so GTA moves it. Samples are asked for once (whip_core:server:takeWant) and kept; the version is said
 --     applied only once they are here.
@@ -69,19 +70,9 @@ STEP.speedTo = function(_, w, s, left)
     w.speed = { mps = s.p.mps or 15.0, untilAt = GetGameTimer() + left }
 end
 
--- Everyone in it is told to get out as an NPC's own Get Out does (client/npcs.lua), this game's player too; another
--- player's ped is theirs to move. (TaskEveryoneLeaveVehicle leaves a whip NPC seated.)
-STEP.everyoneOut = function(veh)
-    local me = PlayerPedId()
-    for seat = -1, GetVehicleMaxNumberOfPassengers(veh) - 1 do
-        local ped = GetPedInVehicleSeat(veh, seat)
-        if ped and ped ~= 0 then
-            local p = IsPedAPlayer(ped)
-            if ped == me or not (p == true or p == 1) then TaskLeaveVehicle(ped, veh, 0) end
-        end
-    end
-    return { empty = true }
-end
+-- Everyone in it is taken out by the seat engine, from the server (server/actors.lua everyoneOut): every game's
+-- players and peds. This game watches for the seats to empty.
+STEP.everyoneOut = function() return { empty = true } end
 
 STEP.siren = function(veh, _, s)
     SetVehicleSiren(veh, s.p.on ~= false)
@@ -238,10 +229,12 @@ local function flags(veh, play, fl, force)
     if flipped(FLAG.siren) then SetVehicleSiren(veh, fl & FLAG.siren ~= 0) end
 end
 
---- The car where the take has it at time t. `hold`: placed and held still (before its start).
+--- The car where the take has it at time t. `hold`: placed and held still (before its start). Played from where the
+--- car was (play.off: TakeTrack.offset), the line it follows slides onto the recorded one over its first moments.
 local function pose(veh, play, t, hold)
     local out = play.out
     play.cur = TakeTrack.at(play.keys, play.n, t, play.cur, out, K)
+    if play.off and not TakeTrack.blend(out, play.off, t) then play.off = nil end
     local vx, vy, vz = out[9], out[10], out[11]
     local sx, sy, sz = out.sx, out.sy, out.sz
     local follow = not hold and not play.warpNext
@@ -433,8 +426,10 @@ end
 STEP.take = function(veh, w, s)
     local keys = takeOf(s.p.take)
     if not keys then return { failed = true } end
+    -- (From where the server read the car as it started, `from`: it starts there, so its first frame is no warp.)
+    local off = TakeTrack.offset(keys, s.p.from)
     local play = { keys = keys, n = #keys // K, len = TakeTrack.length(keys), startAt = s.p.startAt or Clock.now(),
-                   cur = 0, out = {}, flags = 0, force = true, warpNext = true, skip = leaveMask(s.p.leave),
+                   cur = 0, out = {}, flags = 0, force = true, warpNext = off == nil, off = off, skip = leaveMask(s.p.leave),
                    wheels = GetVehicleNumberOfWheels(veh) or 0, tow = towOf(s.p.tow), towAt = 1 }
     -- Taken over after its end: done, never pulled back. Only once the server's time is read (Clock.synced);
     -- before that, playTake waits and asks again.
@@ -709,20 +704,21 @@ function TakePlayer.gearOn(veh)
     return play and gearNow(veh, play) or nil
 end
 
---- Where a take starts: x, y, z, heading.
-function TakePlayer.start(samples)
+--- Where a take starts: x, y, z, heading. Played from `from` ({ x, y, z, h }), there.
+function TakePlayer.start(samples, from)
+    if TakeTrack.offset(samples, from) then return from.x, from.y, from.z, tonumber(from.h) or 0.0 end
     return samples[2], samples[3], samples[4], TakeTrack.heading(samples[5], samples[6], samples[7], samples[8])
 end
 
 --- Drive a car of this game's own (not networked) along a take from now until its end or until still() says
 --- stop. Waits: a thread. `opts`: { startAt = GetGameTimer() moment it starts (cars driven together share one),
 --- tow = { { t, on, veh } } (its trailer's hitches), leave = what it leaves to the car's tasks
---- ({ lights = true, ... }: DirectorSteps.leftByDrives) }.
+--- ({ lights = true, ... }: DirectorSteps.leftByDrives), from = where the real car played it from ({ x, y, z, h }) }.
 function TakePlayer.drive(veh, samples, still, opts)
     opts = type(opts) == 'table' and opts or {}
     local play = { keys = samples, n = #samples // K, len = TakeTrack.length(samples), startAt = opts.startAt or GetGameTimer(),
                    cur = 0, out = {}, flags = 0, force = true, warpNext = true, wheels = GetVehicleNumberOfWheels(veh) or 0,
-                   tow = towOf(opts.tow), towAt = 1, skip = leaveMask(opts.leave) }
+                   tow = towOf(opts.tow), towAt = 1, skip = leaveMask(opts.leave), off = TakeTrack.offset(samples, opts.from) }
     play.veh, driving[veh] = veh, play
     crashProof(veh, play.skip)
     while DoesEntityExist(veh) and still() do

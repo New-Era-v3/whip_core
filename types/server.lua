@@ -2438,6 +2438,53 @@ function whip_core:GetPlayerVehicle(source, opts) end
 ---@return string|nil why  'Not in a vehicle', 'Not in a seat yet', ...
 function whip_core:GetPlayerSeat(source) end
 
+--- Put a player or a ped into a seat: walking to its door, or at once. Answers at once; `opts.onEnd(ok, why)` is called
+--- once it is over (done when the server sees them in that seat). One job each: a new one ends the last.
+---@param who number|{ entity: number }|{ netId: number }|{ npc: number }  a player's server id, a ped, or one of whip's NPCs
+---@param vehicle number|WhipVehicleRef  a vehicle reference; { entity } or { netId } for any vehicle, a street car too
+---@param seat number|'any'|'nearest'  -1 the driver's, 0 the front passenger's, then the rear seats
+---@param opts { how?: 'walk'|'warp', ifTaken?: 'refuse'|'other'|'wait'|'jack', moving?: 'wait'|'warp', pace?: 'walk'|'run', elsewhere?: boolean, jackMs?: number, warpAfter?: number, timeoutMs?: number, force?: boolean, onEnd?: fun(ok: boolean, why: string|nil) }|nil
+---@return boolean ok
+---@return number|string|nil jobIdOrWhy
+function whip_core:PutInSeat(who, vehicle, seat, opts) end
+
+--- Take a player or a ped out of whatever they sit in: by its door, or at once; while it moves, wait for a stop, bail
+--- out, or out at once. Not in a vehicle: true at once (onEnd told). A held one only with `force`.
+---@param who number|{ entity: number }|{ netId: number }|{ npc: number }
+---@param opts { how?: 'walk'|'now', moving?: 'wait'|'jump'|'now', timeoutMs?: number, force?: boolean, onEnd?: fun(ok: boolean, why: string|nil) }|nil
+---@return boolean ok
+---@return number|string|nil jobIdOrWhy
+function whip_core:TakeOutOfSeat(who, opts) end
+
+--- Keep a player or a ped in the seat they sit in now, for `reason` (a short name of yours), until you release it or
+--- your resource stops. noExit, noJack and putBack are each on unless false. Several reasons stack.
+---@param who number|{ entity: number }|{ netId: number }|{ npc: number }
+---@param reason string
+---@param opts { noExit?: boolean, noJack?: boolean, putBack?: boolean, tag?: string }|nil
+---@return boolean ok
+---@return string|nil why
+function whip_core:HoldInSeat(who, reason, opts) end
+
+--- Let go of the hold you put on them for `reason`.
+---@param who number|{ entity: number }|{ netId: number }|{ npc: number }
+---@param reason string
+---@return boolean ok
+---@return string|nil why
+function whip_core:ReleaseSeatHold(who, reason) end
+
+--- Which seat a player or a ped sits in, as the server sees it, and whether something holds them there.
+---@param who number|{ entity: number }|{ netId: number }|{ npc: number }
+---@return { seat: number, driver: boolean, netId: number, vehicleId: number|nil, held: boolean }|false at
+---@return string|nil why
+function whip_core:GetSeat(who) end
+
+--- Who sits in a seat: { source } for a player, { npc?, entity } for a ped; with whether they are held there.
+---@param vehicle number|WhipVehicleRef
+---@param seat number  -1 the driver's
+---@return { source: number|nil, npc: number|nil, entity: number|nil, held: boolean }|false holder
+---@return string|nil why  'Nobody sits there', ...
+function whip_core:GetSeatHolder(vehicle, seat) end
+
 --- Add to a stat. Same clamping, persistence and refusals as SetVehicleStat.
 ---@param vehicleId number|WhipVehicleRef
 ---@param name string

@@ -458,6 +458,12 @@ function whip_core:BlockControls(id, spec) end
 ---@return string? why
 function whip_core:UnblockControls(id) end
 
+--- Is this GTA control held off by a block now (any resource's BlockControls, or whip's own)? Read from the blocks, not
+--- the frame: a control another resource disables one frame at a time cannot be read back reliably.
+---@param control integer  a GTA control id (75: the vehicle exit)
+---@return boolean
+function whip_core:IsControlBlocked(control) end
+
 --- Hold the player's own ped invincible, frozen, hidden or without collision until you let go — the one
 --- owner of those four (client/ped_hold.lua). The ped gets every hold together, so your letting go never
 --- shows an admin who is invisible or thaws a player who is down. Swept when your resource stops; kept

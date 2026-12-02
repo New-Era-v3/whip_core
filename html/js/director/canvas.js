@@ -274,8 +274,11 @@ function summaryOf(doc, node, def, lore, cards) {
         return line('On', worldsName(p.at) || 'nothing yet') + line('Prompt', typeof p.label === 'string' && p.label ? p.label : 'Use')
             + line('Choices', `${n}${menus ? ` (${menus} open${menus === 1 ? 's' : ''} more)` : ''}`);
     }
-    const rows = [];
+    const rows = [];   // { k: its label, v, key }
     for (const f of def.props || []) {
+        // (A driving event joins its vehicle's row: a Play Scripted Driving Event's vehicles one row each.)
+        const joins = f.kind === 'take' && f.of;
+        if (rows.length >= 3 && !joins) continue;
         let v = p[f.key];
         if (v === undefined || v === null || v === '') continue;
         if (f.key === 'onlyOnce') continue;   // (on its head instead: "Once")
@@ -316,10 +319,11 @@ function summaryOf(doc, node, def, lore, cards) {
         else if (typeof v === 'object') v = v.var !== undefined ? `{${v.var}}` : '…';
         // (A recording's link, a field whose ui is hearLink: its file's name, not the whole address.)
         if (f.ui === 'hearLink') v = String(v).split('/').pop();
-        rows.push(`<div class="dr-card-line"><span>${escapeHtml(f.label || f.key)}</span> <em>${escapeHtml(String(v))}</em></div>`);
-        if (rows.length >= 3) break;
+        const own = joins ? rows.find((r) => r.key === f.of) : null;
+        if (own) own.v += ' · ' + String(v);
+        else if (rows.length < 3) rows.push({ k: f.label || f.key, v: String(v), key: f.key });
     }
-    return rows.join('');
+    return rows.map((r) => `<div class="dr-card-line"><span>${escapeHtml(r.k)}</span> <em>${escapeHtml(r.v)}</em></div>`).join('');
 }
 
 export class Canvas {

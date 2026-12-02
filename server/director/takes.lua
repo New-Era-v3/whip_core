@@ -21,6 +21,7 @@
 --             in use (a car of a run going now, or of a scenario that is on, names it) unless the asker is a builder
 --             (the editor's other cars, a take being looked at)
 --   older     a take saved in format 2 is read as format 3 (TakeTrack.upgrade): its row is left as it is
+--   played    from where its car is, within START_REACH of its start (where it plays from, below)
 --   let go    from the cache CACHE_IDLE_MS after it was last wanted, when nothing in use names it (a sweep)
 
 DirectorTakes = {}
@@ -223,6 +224,29 @@ function DirectorTakes.path(take)
     end
     take.path = out
     return out
+end
+
+-- ---- where it plays from ----
+--
+-- A take plays from WHERE ITS CAR IS as it starts, not where it was recorded from: within START_REACH of the take's
+-- start, every game slides the car onto the recorded line over its first moments (TakeTrack.blend), from the pose the
+-- server reads here (sent with the take step: `from`). Further off than that, it is refused.
+
+DirectorTakes.START_REACH = 50.0
+
+--- Where a car is now, as a take is played from it: { x, y, z, h }.
+function DirectorTakes.poseOf(ent)
+    local c = GetEntityCoords(ent)
+    return { x = c.x, y = c.y, z = c.z, h = GetEntityHeading(ent) }
+end
+
+--- Why `ent` cannot play `take` from where it is, or nil: it is further than START_REACH from where the take starts.
+function DirectorTakes.tooFar(take, ent)
+    local c, s = GetEntityCoords(ent), take.start
+    local dx, dy, dz = c.x - s.x, c.y - s.y, c.z - s.z
+    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if d <= DirectorTakes.START_REACH then return nil end
+    return ('it is %d m from where the driving event starts (%d m at most)'):format(math.floor(d + 0.5), math.floor(DirectorTakes.START_REACH))
 end
 
 --- A take's trailers, as its car's page keeps them (client/director_takes.lua): { tracks = { [trailer's world id] =

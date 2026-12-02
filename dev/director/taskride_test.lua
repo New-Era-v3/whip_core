@@ -99,9 +99,14 @@ check('1 list over', brain.b.job == nil)
 check('1 rides the car, seat read', brain.b.ride and brain.b.ride.net == 900 and brain.b.ride.seat == 0)
 check('1 explain riding', Npcs.explain(id).state == 'riding')
 
--- 2. Everyone Out: let off, its post where it is now (not where it got in).
+-- 2. Everyone Out (the seat engine's one-step Get Out: server/actors.lua): its ride over, its post where it got out
+-- (not where it got in).
 PED.x, PED.y = 500.0, 600.0
-Npcs.leaveRide(900)
+assert(Npcs.runTasks('core', id, { steps = { { k = 'seat', t = 'getOut', timing = 'until', giveUpMs = 10000, p = {} } },
+                                   after = 'stop', fight = false }, { resolve = function() return {} end }))
+settle()
+PED.inVeh, PED.seat = 0, nil
+report('done')
 settle()
 check('2 ride gone', brain.b.ride == nil)
 check('2 post where it got out', brain.b.post.x == 500.0 and brain.b.post.y == 600.0)
@@ -122,6 +127,17 @@ check('4 ride over with Get Out', brain.b.ride == nil and brain.b.job ~= nil)
 report('done')
 settle()
 check('4 out: no ride after', brain.b.ride == nil and brain.b.job == nil)
+
+-- 4b. A Get Out done while the server's read is behind (still in seat 0): out, no ride. (Read as in, it was put back in
+-- the car it had just jumped out of.)
+assert(Npcs.runTasks('core', id, { steps = { { k = 'o', t = 'getOut', timing = 'until', giveUpMs = 10000, p = {} } }, after = 'stop' },
+                     { resolve = function() return {} end }))
+settle()
+PED.inVeh, PED.seat = 900, 0
+report('done')
+settle()
+check('4b out, the read behind: no ride after', brain.b.ride == nil and brain.b.job == nil)
+PED.inVeh, PED.seat = 0, nil
 
 -- 5. Get In that gave up (never in, no read): no ride.
 id = spawn()

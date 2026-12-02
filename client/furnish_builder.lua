@@ -214,7 +214,10 @@ function FurnishBuilder.spawn(it)
         it.dims = { mn = vector3(-0.35, -0.35, -0.05), mx = vector3(0.35, 0.35, 0.7), r = 0.8 }
         return true, nil
     end
-    if K.make ~= 'ped' and K.make ~= 'vehicle' then return false end
+    -- A car's Scripted drive start point is a point with its car's model: a copy of the car, fainter than the car.
+    local carPoint = kind == 'point' and type(it.extra) == 'table' and it.extra.car == true
+    local make = carPoint and 'vehicle' or K.make
+    if make ~= 'ped' and make ~= 'vehicle' then return false end
     it.mark = nil   -- (a random vehicle's first model, given since)
 
     local hash = GetHashKey(it.model)
@@ -223,7 +226,7 @@ function FurnishBuilder.spawn(it)
     if K.clone then
         -- The player's own looks, made where they stand and put in place below.
         ent = ClonePed(PlayerPedId(), false, false, true)
-    elseif K.make == 'ped' then
+    elseif make == 'ped' then
         ent = CreatePed(4, hash, it.x, it.y, it.z, it.rz or 0.0, false, false)
     else
         ent = CreateVehicle(hash, it.x, it.y, it.z, it.rz or 0.0, false, false)
@@ -237,10 +240,11 @@ function FurnishBuilder.spawn(it)
     SetEntityInvincible(ent, true)
     SetEntityAsMissionEntity(ent, true, true)
     -- See-through: the builder's copy, told apart from a switched-on scenario's live NPC or car. Not a
-    -- clone: it is the shot as it will look. A car (a Vehicle pool's too) a fifth see-through, no more.
-    if not K.clone then SetEntityAlpha(ent, K.make == 'vehicle' and 204 or 200, false) end
-    if K.make == 'ped' then SetBlockingOfNonTemporaryEvents(ent, true) end
-    if K.make == 'ped' and not K.clone then dressNpc(ent, it.extra) end
+    -- clone: it is the shot as it will look. A car (a Vehicle pool's too) a fifth see-through, no more; a car's
+    -- start point about half.
+    if not K.clone then SetEntityAlpha(ent, carPoint and 130 or make == 'vehicle' and 204 or 200, false) end
+    if make == 'ped' then SetBlockingOfNonTemporaryEvents(ent, true) end
+    if make == 'ped' and not K.clone then dressNpc(ent, it.extra) end
     it.dims = ed.dimsOf(it.model)
     -- The session dresses what it asked for (a hero shot poses its character).
     local session = ed.session()
@@ -597,9 +601,12 @@ local function thingMark(it, selected)
     local x = type(it.extra) == 'table' and it.extra or {}
     local mk = type(x.mark) == 'table' and x.mark or nil
     m.key = it
-    -- (A point is a spot's mark, its number in the disc. A route and an interaction point are a spot's mark.)
-    m.kind = kind == 'hero' and 'npc' or (kind == 'point' or kind == 'route' or kind == 'prompt') and 'spot' or kind
-    m.glyph = kind == 'point' and x.glyph or nil
+    -- (A point is a spot's mark, its number in the disc. A route and an interaction point are a spot's mark. A car's
+    -- start point is a car's.)
+    local carPoint = kind == 'point' and x.car == true
+    m.kind = kind == 'hero' and 'npc' or carPoint and 'vehicle'
+        or (kind == 'point' or kind == 'route' or kind == 'prompt') and 'spot' or kind
+    m.glyph = kind == 'point' and not carPoint and x.glyph or nil
     m.name = (mk and mk.name) or x.label or MARK_TEXT[kind]
     m.detail = (mk and mk.detail) or MARK_TEXT[kind]
     m.pic = mk and mk.pic or nil
@@ -649,7 +656,8 @@ local function drawPointLine(items, owner)
         local x = items[i].extra
         if type(x) == 'table' then
             if x.id == owner and x.kind ~= 'point' then from = items[i] end
-            if x.kind == 'point' and x.of == owner then n = n + 1; pts[n] = items[i] end
+            -- (A car's start point is no stop on its way: not on the line.)
+            if x.kind == 'point' and x.of == owner and x.list ~= 'drive' then n = n + 1; pts[n] = items[i] end
         end
     end
     for i = #pts, n + 1, -1 do pts[i] = nil end
@@ -695,7 +703,8 @@ end
 --- A task's point from the Director's page: the one with this id selected, or a new one put down in front
 --- of the camera. Answers where a new one went ({ x, y, z, heading }), or nil for one selected.
 ---@param extra table  its extra: { id, kind = 'point', of, n, glyph, label, mark }
-function FurnishBuilder.placePoint(extra)
+---@param model string|nil  what it wears (a car's start point: its car's model); none: a mark
+function FurnishBuilder.placePoint(extra, model)
     local items = ed.items()
     for i = 1, #items do
         local x = items[i].extra
@@ -705,7 +714,7 @@ function FurnishBuilder.placePoint(extra)
             return nil
         end
     end
-    ed.placeNew('', extra)
+    ed.placeNew(type(model) == 'string' and model or '', extra)
     local sel = ed.selected()
     local it = sel and ed.items()[sel]
     if not it then return nil end
@@ -927,6 +936,7 @@ end
 --- Does the builder mark this thing itself while it is selected (so the furnisher puts no chevron over it)?
 function FurnishBuilder.marksSelection(it)
     if it.mark or it.door then return true end
+    if type(it.extra) == 'table' and it.extra.car == true then return true end   -- (a car's start point: as a car)
     local K = KINDS[ed.kindOf(it)]
     return K.make == 'ped' or K.make == 'vehicle'
 end
@@ -959,7 +969,7 @@ function FurnishBuilder.frame()
         local w = type(x) == 'table' and x.id ~= nil and DirectorRoom.workOn(x.id) or nil
         if w and w.recording then
             if it.obj and DoesEntityExist(it.obj) then SetEntityLocallyInvisible(it.obj) end
-        elseif not hasPrompt(it) and (not isPoint or routePoint or (owner ~= nil and x.of == owner)) then
+        elseif not hasPrompt(it) and (not isPoint or routePoint or x.car == true or (owner ~= nil and x.of == owner)) then
             local m = thingMark(it, ed.isSelected(i))
             if m then WorldMarks.add(m) end
         end

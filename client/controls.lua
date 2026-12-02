@@ -344,6 +344,25 @@ exports('UnblockControls', function(id)
     return registry:remove(owner, id)
 end)
 
+--- Is this control held off by a block now, any resource's (named by one, or under one that holds everything and does
+--- not except it)? From the blocks themselves, not from GTA's frame, which another resource cannot read back reliably.
+---@param control integer
+---@return boolean
+function ControlBlocks.isBlocked(control)
+    local list = _active
+    for i = 1, #list do if list[i] == control then return true end end
+    if not _all then return false end
+    local enable = _enable
+    for i = 1, #enable do if enable[i] == control then return false end end
+    return true
+end
+
+exports('IsControlBlocked', function(control)
+    local id = math.tointeger(tonumber(control))
+    if not id then return false end
+    return ControlBlocks.isBlocked(id)
+end)
+
 -- ---- for whip_core's own files ----------------------------------------------------
 
 --- whip_core's own block, which may also run `frame` every frame inside the same loop. Not on the export:
