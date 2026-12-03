@@ -1429,6 +1429,7 @@ end
 --- police, no messages to everyone). A Give up after longer than the wait is shortened to fit in it.
 exports('TestDirectorCard', function(cardType, props, opts)
     local by = Registry.caller()
+    if props == false then props = nil end   -- false = not given
     if Director.off then return false, 'The Director is off: ' .. Director.off end
     local def = type(cardType) == 'string' and DirectorNodes.get(cardType) or nil
     if not def then return false, ('there is no card %s'):format(tostring(cardType)) end

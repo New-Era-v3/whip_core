@@ -237,6 +237,21 @@ local function inPass()
     return co ~= nil and _passes[co] ~= nil
 end
 
+--- Runs one export in a thread of its own; the promise settles with pcall's answers, packed. An export that does not
+--- wait finishes before CreateThreadNow returns, so its promise is already settled.
+---@param name string  the export's name
+---@param args table  table.pack of its arguments
+---@return table promise
+local function startCall(name, args)
+    local p = promise.new()
+    Citizen.CreateThreadNow(function()
+        p:resolve(table.pack(pcall(function()
+            return exports[CORE][name](exports[CORE], table.unpack(args, 1, args.n))
+        end)))
+    end)
+    return p
+end
+
 --- One call into whip_core: Whip.call without its refusal line.
 ---@param name string  the export's name
 ---@return any ...
@@ -245,18 +260,17 @@ local function callCore(name, ...)
         return false, 'whip_core is not running'
     end
 
-    -- Called where nothing can wait (file scope, a sort callback): run in line as a plain export call.
-    -- An export that waits then shows up as an "attempt to yield" error (FiveM's export __call awaits
-    -- whenever coroutine.running() is truthy, which in Lua 5.4 it always is). The export is already
-    -- running in whip_core's own thread and finishes there, so the caller is told it STARTED.
+    -- Called where nothing can wait (file scope, a sort or gsub function). The export runs in a thread of its own,
+    -- never in this one: an export that waits would try to pause this thread, and on FiveM's Enhanced server that
+    -- failed pause leaves a wake-up behind, which later cuts short another wait here or crashes the server. A plain
+    -- export answers as usual; one that waits answers that it STARTED.
     if not coroutine.isyieldable() then
-        local packed = table.pack(pcall(function(...)
-            return exports[CORE][name](exports[CORE], ...)
-        end, ...))
+        local p = startCall(name, table.pack(...))
+        if p.state == 0 then
+            return false, ('whip_core:%s waits, so its answer cannot reach you here — it STARTED and will finish; call it from a thread or a handler to get the answer'):format(tostring(name))
+        end
+        local packed = p.value
         if not packed[1] then
-            if tostring(packed[2]):find('attempt to yield', 1, true) then
-                return false, ('whip_core:%s waits, so its answer cannot reach you here — it STARTED and will finish; call it from a thread or a handler to get the answer'):format(tostring(name))
-            end
             return false, ('whip_core:%s failed: %s'):format(tostring(name), tostring(packed[2]))
         end
         return table.unpack(packed, 2, packed.n)
@@ -273,15 +287,8 @@ local function callCore(name, ...)
         return table.unpack(packed, 2, packed.n)
     end
 
-    local args = table.pack(...)
-    local p = promise.new()
-    -- Run in a thread of its own so this one can stop waiting for it. An export that does not wait
-    -- finishes before CreateThreadNow returns, so nothing here waits either.
-    Citizen.CreateThreadNow(function()
-        p:resolve(table.pack(pcall(function()
-            return exports[CORE][name](exports[CORE], table.unpack(args, 1, args.n))
-        end)))
-    end)
+    -- In a thread of its own so this one can stop waiting for it (whip_core stopping answers it: _waiting).
+    local p = startCall(name, table.pack(...))
     local packed
     if p.state == 0 then
         _waiting[p] = name
@@ -322,7 +329,7 @@ end
 --- the same call with the export's types). Returns what the export returns, or (false, reason) when whip_core is not
 --- running or the call threw — never an error in your code.
 ---
----     local ok, err = Whip.call(exportName, source, 'lemonade', 1, nil, { reason = 'bought at the stand' })
+---     local ok, err = Whip.call(exportName, source, 'lemonade', 1, false, { reason = 'bought at the stand' })
 ---
 --- INSIDE A Whip.register FUNCTION, A DECLARING CALL'S REFUSAL IS PRINTED in your console, naming the export:
 --- Register..., Ensure..., Add..., On..., Watch..., SecureEvent and SecureCallback. Nobody else reads it there. A

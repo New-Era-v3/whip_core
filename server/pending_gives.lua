@@ -38,6 +38,8 @@ end
 --- `opts` is a reason or { reason }, as AddItem's. Returns 'now' or 'login', or false and why.
 exports('GiveOnLogin', function(who, item, amount, metadata, opts)
     local owner = Registry.caller()   -- first, before anything can yield
+    if amount == false then amount = nil end       -- false = not given: one
+    if metadata == false then metadata = nil end   -- false = not given: none
     local charId, why = WhoIs(who)
     if not charId then return false, why end
     if type(item) ~= 'string' or Config.Items[item] == nil then return false, ('Unknown item "%s"'):format(tostring(item)) end

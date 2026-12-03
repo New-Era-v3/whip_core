@@ -1256,7 +1256,7 @@ SecureEvent('whip_core:server:throwTest', {
 }, function(source, player, fx, fy, fz, tx, ty, tz, tw, power)
     local key = randomItemKey()
     if not key then
-        TriggerClientEvent('whip_core:client:throwTestResult', source, false, nil, 'No items are registered')
+        TriggerClientEvent('whip_core:client:throwTestResult', source, false, false, 'No items are registered')
         return
     end
     local def = Config.Items[key]

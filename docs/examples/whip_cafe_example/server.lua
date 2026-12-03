@@ -72,7 +72,7 @@ Whip.register(function()
         -- Six seconds went by: still the same character? (they may have logged out)
         if not exports.whip_core:IsSessionCurrent(source, player.session) then return end
 
-        local given, gwhy = exports.whip_core:AddItem(source, 'mycafe_coffee', 1, nil, 'brewed')
+        local given, gwhy = exports.whip_core:AddItem(source, 'mycafe_coffee', 1, false, 'brewed')
         if not given then return false, gwhy end
         exports.whip_core:PayPlayer(source, Config.BrewPay, { reason = 'Brewed a coffee' })
     end)

@@ -734,6 +734,13 @@ Stats._listeners = {}
 --- [source .. '|' .. name] = true while that stat's listeners are running. See Stats._announce.
 local _announcing = {}
 
+--- A value for a positional listener: a listener in another resource is called across it, where FiveM Enhanced
+--- loses every value after a nil, so there `false` stands for "none". whip_core's own listeners get nil.
+local function noneFor(fn, v)
+    if v == nil and type(fn) ~= 'function' then return false end
+    return v
+end
+
 --- Call one listener, positional or one table as it registered.
 ---@param reg table
 ---@param wildcard boolean
@@ -742,9 +749,9 @@ local function callListener(reg, wildcard, source, name, value, old, reason)
     if reg.asTable then
         ok, err = pcall(reg.fn, { source = source, key = name, value = value, old = old, reason = reason })
     elseif wildcard then
-        ok, err = pcall(reg.fn, source, name, value, old, reason)
+        ok, err = pcall(reg.fn, source, name, noneFor(reg.fn, value), noneFor(reg.fn, old), reason)
     else
-        ok, err = pcall(reg.fn, source, value, old, reason)
+        ok, err = pcall(reg.fn, source, noneFor(reg.fn, value), noneFor(reg.fn, old), reason)
     end
     if not ok then
         print(('[whip_core:stats] OnStatChanged listener (%s) for "%s" errored: %s')

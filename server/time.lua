@@ -371,8 +371,8 @@ function TimeWeather.setPlayerLayer(source, name, opts, owner)
     if type(name) ~= 'string' or name == '' or #name > 64 then
         return false, 'a layer needs a name (at most 64 characters)'
     end
-    source = tonumber(source)
-    if not source or GetPlayerName(source) == nil then return false, 'no such player' end
+    source = Sanitize.player(source)
+    if not source then return false, 'no such player' end
     owner = owner or CORE
 
     local owners = TimeWeather._layerOwners[source]

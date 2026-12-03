@@ -340,8 +340,8 @@ local function askField(f)
     if f.kind == 'yes/no' then return { type = 'checkbox', label = f.label, placeholder = f.label } end
     if f.kind == 'pick one' then
         local opts = {}
-        for c in f.choices:gmatch('[^,]+') do
-            c = c:match('^%s*(.-)%s*$')
+        for part in f.choices:gmatch('[^,]+') do
+            local c = part:match('^%s*(.-)%s*$')
             if c ~= '' then opts[#opts + 1] = c:sub(1, 60) end
         end
         if #opts == 0 then return nil, ('"%s" is pick one: write its choices, comma separated (red, green, blue)'):format(f.label) end

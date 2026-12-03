@@ -61,6 +61,12 @@ local function callDataListener(reg, key, vehicleId, value, old, entity)
             cleared = value == nil, entity = entity,
         })
     else
+        -- A listener in another resource is called across it, where FiveM Enhanced loses every value after
+        -- a nil: there a cleared value or a first value's `old` is `false`, so `entity` still arrives.
+        if type(reg.fn) ~= 'function' then
+            if value == nil then value = false end
+            if old == nil then old = false end
+        end
         ok, err = pcall(reg.fn, vehicleId, value, old, entity)
     end
     if not ok then
@@ -254,6 +260,7 @@ exports('OnVehicleDataChanged', function(key, callback, id, opts)
     -- Listeners are pcall'd when they fire. Refusals answer `false, why`.
     if type(key) ~= 'string' or key == '' then return false, 'key is required (a vehicle data key)' end
     if callback == nil then return false, 'callback is required' end
+    if id == false then id = nil end   -- false = not given
     if type(id) == 'table' and opts == nil then id, opts = nil, id end
     opts = type(opts) == 'table' and opts or {}
 

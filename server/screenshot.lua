@@ -21,8 +21,8 @@ local _next = 0
 local _asked = {}   -- [source] = { [reqId] = { done, data, why } }
 
 local function request(source, opts)
-    source = tonumber(source)
-    if not source or not GetPlayerName(source) then return false, 'no such player' end
+    source = Sanitize.player(source)
+    if not source then return false, 'no such player' end
     opts = type(opts) == 'table' and opts or {}
     _next = _next + 1
     local reqId = _next

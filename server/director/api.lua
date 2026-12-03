@@ -181,6 +181,7 @@ end)
 
 --- IsPlayerInScenarioRun(who, key?, opts?) -> boolean   (key: of that scenario; none: of any)
 exports('IsPlayerInScenarioRun', function(who, key, opts)
+    if key == false then key = nil end   -- false = not given
     local src = sourceOf(who)
     if not src then return false end
     for _, run in ipairs(R.list()) do
@@ -499,6 +500,7 @@ end
 ---   opts     { runId }: only that run hears it
 exports('SendDirectorEvent', function(name, payload, opts)
     local by = Registry.caller()
+    if payload == false then payload = nil end   -- false = not given
     if type(name) ~= 'string' or #name > 64 or not name:match('^[%a][%w_]*%.[%a][%w_.]*$') then
         return false, 'an event is named "<yours>.<name>", like police.backupArrived'
     end

@@ -528,13 +528,13 @@ function LoreVoice.playFrom(npcId, v, opts)
         -- the hand when the NPC went over to another player's game: WLVF's review), so every game is told; and so is
         -- every game of the first line after one, which ends that hold, gestures on or off.
         held[npcId] = hold and (now + d) or nil
-        TriggerClientEvent('whip_core:client:loreTalk', -1, n.netId, line, d, hold, gestures)
+        TriggerClientEvent('whip_core:client:loreTalk', -1, n.netId, line or false, d, hold or false, gestures)
     elseif gestures then
         -- Gestures alone: only the game that owns it plays them.
         held[npcId] = nil
         local ent = NetworkGetEntityFromNetworkId(n.netId)
         local owner = ent and ent ~= 0 and NetworkGetEntityOwner(ent) or nil
-        if owner and owner > 0 then TriggerClientEvent('whip_core:client:loreTalk', owner, n.netId, line, d, nil, true) end
+        if owner and owner > 0 then TriggerClientEvent('whip_core:client:loreTalk', owner, n.netId, line or false, d, false, true) end
     else
         held[npcId] = nil
     end

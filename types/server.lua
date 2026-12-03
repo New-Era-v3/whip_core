@@ -483,6 +483,7 @@ function whip_core:TestDirectorCard(cardType, props, opts) end
 ---@param opts { player: number, seconds?: number, vars?: table, steer?: table[], wait?: boolean }  seconds: 1-600 (60)
 ---@return table|false result  { runId, status, reason, faultNode, late, vars, steps, fired, entered, waiting, things, made, players, steered, left, done }
 ---@return string|nil reason
+---@return number|nil runId  refused because the player already has a scripted test going, and it is yours: its id, to end with SteerDirectorTest
 ---@async
 function whip_core:TestDirectorScenario(doc, opts) end
 
@@ -1358,12 +1359,15 @@ function whip_core:GetInventory(source) end
 --- does the same server-wide.) A mistyped item or a bad amount is REFUSED — (false, 'Unknown item
 --- "x"') — never dropped.
 ---
----     local where, err = exports.whip_core:AddItem(source, 'drink', 2, nil, 'quest reward')
+---     local where, err = exports.whip_core:AddItem(source, 'drink', 2, false, 'quest reward')
 ---     if not where then print(err) elseif where == 'ground' then --[[ dropped ]] end
+---
+--- A skipped value before another is `false`, not nil: on FiveM Enhanced every value after a nil is lost
+--- across resources. Every export with an optional value before another reads `false` as not given.
 ---@param source number Player server ID
 ---@param item string Item key (must be registered)
----@param amount? number A whole number, 1 or more (default: 1)
----@param metadata? table Item metadata
+---@param amount? number|false A whole number, 1 or more (default: 1)
+---@param metadata? table|false Item metadata (false: none)
 ---@param opts? string|WhipAddItemOpts A reason for the activity log ('quest reward'), or options
 ---@return 'inventory'|'ground'|false where  where it went; false when nothing was given
 ---@return string|nil err
@@ -1373,11 +1377,11 @@ function whip_core:AddItem(source, item, amount, metadata, opts) end
 --- Remove an item from any container (scans every PlayerContainers entry), as AddItem's shape: `metadata` takes
 --- only the stacks whose metadata carries every one of its values.
 ---
----     exports.whip_core:RemoveItem(source, 'repair_kit', 1, nil, { reason = 'repair' })
+---     exports.whip_core:RemoveItem(source, 'repair_kit', 1, false, { reason = 'repair' })
 ---@param source number Player server ID
 ---@param item string Item key
----@param amount? number Amount to remove (default: 1)
----@param metadata? table Only stacks carrying these values ({ serial = 'AB12' })
+---@param amount? number|false Amount to remove (default: 1)
+---@param metadata? table|false Only stacks carrying these values ({ serial = 'AB12' }); false: any stack
 ---@param opts? string|{ reason: string } For the activity log (see AddItem) — either shape
 ---@return boolean success
 ---@return string|nil error

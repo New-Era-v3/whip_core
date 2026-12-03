@@ -990,6 +990,19 @@ exports('__TestSetVehicleDataAs', function(vehicleId, key, value, resource)
     return VehicleData.set(vehicleId, key, value, resource)
 end)
 
+--- __TestSetVehicleDataAs with the value cleared. Its own seam: a nil value before the resource is lost
+--- across resources on FiveM Enhanced, and false is a value vehicle data keeps.
+---@param vehicleId number
+---@param key string
+---@param resource string  the resource to pretend to be
+---@return boolean ok
+---@return string|nil err
+exports('__TestClearVehicleDataAs', function(vehicleId, key, resource)
+    if not seamsEnabled() then return false, 'test seams are off' end
+    if type(resource) ~= 'string' or resource == '' then return false, 'no resource named' end
+    return VehicleData.set(vehicleId, key, nil, resource)
+end)
+
 --- Is a key that fits this car in its ignition?
 ---
 --- For SpawnTempVehicle's `keyInIgnition` test. There is no public read of the ignition —

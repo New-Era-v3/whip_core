@@ -123,8 +123,8 @@ end
 function Seats.who(ref)
     local kind = type(ref)
     if kind == 'number' or kind == 'string' then
-        local src = Sanitize.id(ref)
-        if not src or not GetPlayerName(src) then return nil, SAY.noWho end
+        local src = Sanitize.player(ref)
+        if not src then return nil, SAY.noWho end
         return { key = playerKey(src), src = src }
     end
     if kind ~= 'table' then return nil, SAY.noWho end

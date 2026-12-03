@@ -560,7 +560,7 @@ end
 local function accountRank(account)
     local rank = devtoolsStatus(account, nil)
     for _, src in ipairs(sessionsOf(account.userId)) do
-        if GetPlayerName(src) then rank = higherRank(rank, devtoolsStatus(account, src)) end
+        if Sanitize.player(src) then rank = higherRank(rank, devtoolsStatus(account, src)) end
     end
     return rank
 end
@@ -686,7 +686,7 @@ end
 ---@return string|nil why
 function DevTools.kick(source, targetSource, reason)
     -- Anyone connected: in the world, or at the character screen (PendingPlayers), as Ban does (audit 20, SEC-5).
-    if not GetPlayerName(targetSource) then return false, 'They are not on the server' end
+    if not Sanitize.player(targetSource) then return false, 'They are not on the server' end
     local theirs = rankOfSource(targetSource)
     if source ~= 0 and not outranks(rankOfSource(source), theirs) then
         return false, theirs == 'permanent' and 'They are an admin in server.cfg: they cannot be kicked from the panel'
@@ -712,7 +712,7 @@ function DevTools.kick(source, targetSource, reason)
         if source ~= 0 then NotifyPlayer(source, 'Kicked, but the note about it did not save', 'error') end
     end
     -- Asked again after the write: they may have left while it waited.
-    if GetPlayerName(targetSource) then DropPlayer(targetSource, 'Kicked: ' .. reason) end
+    if Sanitize.player(targetSource) then DropPlayer(targetSource, 'Kicked: ' .. reason) end
     print(('[whip_core:admin] %s kicked %s: %s'):format(tostring(by), tostring(name), reason))
     return true
 end
@@ -1017,7 +1017,7 @@ function DevTools.goToPlayer(source, target)
         return false, 'They are in another world (routing bucket)'
     end
     local c = GetEntityCoords(ped)
-    TriggerClientEvent('whip_core:client:fadeTeleport', source, c.x, c.y, c.z, nil, true)
+    TriggerClientEvent('whip_core:client:fadeTeleport', source, c.x, c.y, c.z, false, true)
     local who = ('%s [%d]'):format(them.fullName or GetPlayerName(target) or '?', target)
     DevTools.logTeleport(source, 'to ' .. who)
     return true, 'Going to ' .. who
@@ -1113,7 +1113,7 @@ SecureEvent('whip_core:server:pmShot', {
             end
         end
         for admin in pairs(waiting) do
-            if GetPlayerName(admin) and DevTools.hasAce(admin, 'whip.devtools') then
+            if Sanitize.player(admin) and DevTools.hasAce(admin, 'whip.devtools') then
                 if data then
                     TriggerLatentClientEvent('whip_core:client:plmShot', admin, PM_SHOT_BPS, targetSource, data, false, pos)
                 else

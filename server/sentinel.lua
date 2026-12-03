@@ -529,7 +529,7 @@ end)
 exports('SetSentinelPlayerKey', function(src, key, value)
     local caller = Registry.caller()   -- first, before anything can yield
     if type(key) ~= 'string' or key == '' then return false, 'key (string) is required' end
-    if type(src) ~= 'number' or not GetPlayerName(src) then return false, 'no such player' end
+    if type(src) ~= 'number' or not Sanitize.player(src) then return false, 'no such player' end
 
     local reg = Sentinel._registry[key]
     if reg and reg.owner ~= caller then

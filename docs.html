@@ -1613,7 +1613,7 @@ end)</code></pre>
         -- Six seconds went by: still the same character?
         if not exports.whip_core:IsSessionCurrent(source, player.session) then return end
 
-        local given, gwhy = exports.whip_core:AddItem(source, 'mycafe_coffee', 1, nil, 'brewed')
+        local given, gwhy = exports.whip_core:AddItem(source, 'mycafe_coffee', 1, false, 'brewed')
         if not given then return false, gwhy end
         exports.whip_core:PayPlayer(source, Config.BrewPay, { reason = 'Brewed a coffee' })
     end)
@@ -1837,7 +1837,7 @@ ok, why = exports.whip_core:CommitWithAction({
   <tr><td>item</td><td>string</td><td>Item key</td></tr>
   <tr><td>amount, metadata, opts</td><td>number?, table?, table?</td><td>As for <code>AddItem</code>; <code>opts.reason</code> goes in the log</td></tr></table>
   <div class="return-info"><strong>Returns: </strong><code>'now'</code> or <code>'login'</code>, or <code>false, why</code> (unknown item, bad amount, no such charId)</div>
-<pre><code class="lang-lua">exports.whip_core:GiveOnLogin({ charId = winner }, 'mycafe_voucher', 1, nil, { reason = 'raffle prize' })</code></pre>
+<pre><code class="lang-lua">exports.whip_core:GiveOnLogin({ charId = winner }, 'mycafe_voucher', 1, false, { reason = 'raffle prize' })</code></pre>
 </div></div>
 <h2 id="patterns">Return values</h2>
 <p class="lede">Every export follows one rule: <strong>the first value is the result or <code>false</code>; the second is why.</strong> Exports don't throw, and never return <code>nil, 'reason'</code>, because an export's return values are cut off at the first <code>nil</code>.</p>
@@ -1855,6 +1855,8 @@ if not ok then return false, why end</code></pre>
 <tr><td>Look up</td><td>A table</td><td><code>nil</code> when there's nothing; <code>false, why</code> when the question is wrong (a bad address)</td></tr>
 <tr><td>Return an id</td><td>The id: <code>AddAction</code>, <code>AddPoint</code>, <code>HoldMoney</code>, <code>WatchVehicleStat</code></td><td><code>false, why</code>. Where there's a third value (the <code>warnings</code> of <code>AddAction</code>, <code>UpdateAction</code>, <code>AddPoint</code>), the second is <code>false</code> on success so the third gets through</td></tr>
 </table>
+
+<p><strong>Skipping an optional value:</strong> pass <code>false</code>, not <code>nil</code>, when more values follow it. On FiveM for GTAV Enhanced every value after a <code>nil</code> is lost on its way to another resource, so <code>AddItem(source, 'drink', 2, nil, 'quest reward')</code> arrives without its reason. Every whip export reads <code>false</code> there as not given: <code>AddItem(source, 'drink', 2, false, 'quest reward')</code>. Do the same in your own exports, events and callbacks. A listener whip calls in your resource gets <code>false</code> for a value that is not there (the old value of a first change).</p>
 
 <h3 id="patterns-why">Codes and sentences</h3>
 <table class="event-table">
@@ -1989,7 +1991,7 @@ end)</code></pre>
 <tr><td>Your own code: <code>Whip.register</code>, a thread, a command, a timer, an NUI callback, your own net event, a key press</td><td><code>Whip.core:Name(…)</code></td><td>whip_core may not be ready yet (early in a start, or while a player's game loads); this returns <code>false, why</code> where a direct call would throw. In <code>Whip.register</code>, a refused declaration is printed</td></tr>
 <tr><td>Code that runs every frame</td><td><code>exports.whip_core:Name(…)</code> behind <code>Whip.isReady()</code>, quick exports only</td><td><code>Whip.core</code> checks whip_core and guards every call, and an export that waits (<span class="export-side side-waits">WAITS</span>) gets a thread of its own: too much at 60 a second</td></tr>
 </table>
-<p>A card marked <span class="export-side side-waits">WAITS</span> can wait on the database or the player. Call it from a thread or handler, never at file scope, and afterwards re-read anything that may have changed meanwhile. Your editor shows these as <code>async</code>.</p>
+<p>A card marked <span class="export-side side-waits">WAITS</span> can wait on the database or the player. Call it from a thread or handler, and afterwards re-read anything that may have changed meanwhile. Never call it at file scope or inside a <code>table.sort</code> or <code>gsub</code> function: Lua can't pause there, and on FiveM's Enhanced server such a call can crash the server. <code>Whip.core</code> and <code>Whip.call</code> start it in a thread of its own there, and answer that it started. Your editor shows these as <code>async</code>.</p>
 <h2 id="whip-way">The WHIP way</h2>
 <p class="lede">The rules WHIP's own resources follow. A resource that keeps them works on every WHIP server, survives a whip_core restart, and doesn't fight other resources.</p>
 
@@ -3485,7 +3487,7 @@ end
 
 -- a listener is a registration; now = true calls it at once
 Whip.register(function()
-    Whip.core:OnStatChanged('drunk', setWalk, nil, { now = true })
+    Whip.core:OnStatChanged('drunk', setWalk, false, { now = true })
 end)
 AddEventHandler('whip_core:player:logout', function() setWalk(0) end)   -- logging out ends the night</code></pre>
 <h2 id="guide-death">Death &amp; Revive</h2>
@@ -3994,7 +3996,7 @@ if not holdId then return false, why end
 <tr><td><a href="#getitemcount"><code>GetItemCount</code></a></td><td>How many they carry in total</td></tr>
 </table>
 <pre><code class="lang-lua">if not exports.whip_core:HasItem(source, 'lockpick') then return false, 'You need a lockpick' end
-exports.whip_core:RemoveItem(source, 'lockpick', 1, nil, { reason = 'snapped' })</code></pre>
+exports.whip_core:RemoveItem(source, 'lockpick', 1, false, { reason = 'snapped' })</code></pre>
 <p>To act on one slot, name it with an <a href="#store-addresses">address</a> and use the <a href="#guide-stores">store calls</a>. You rarely build one: a use handler and <code>FindItem</code> hand you the address of their item.</p>
 
 <h3 id="full-inventory">When an inventory is full</h3>
@@ -4191,10 +4193,10 @@ local capacity = exports.whip_core:GetItemSetting('my_guns_mag', 'capacity')   -
 <tr><td>metadata</td><td>table?</td><td>Its metadata; <code>nil</code> to skip it and still pass <code>opts</code></td></tr>
 <tr><td>opts</td><td>string|table?</td><td>A <strong>reason</strong> for the activity log (<code>'quest reward'</code>), or <code>{ reason, noDrop = true, pocket = 'player'|'accessory', coords }</code>: refuse rather than drop, only that pocket, drop there instead of at their feet</td></tr></table>
 <div class="return-info"><strong>Returns: </strong><code>'inventory'</code>, <code>'ground'</code> (they're told), or <code>false, reason</code> with nothing created: <code>'Unknown item "drnk"'</code>, <code>'Amount must be a whole number of 1 or more'</code>, <code>noDrop</code> with no room, rarely no ped or a failed drop</div>
-<pre><code class="lang-lua">local where, err = exports.whip_core:AddItem(source, 'drink', 2, nil, 'quest reward')
+<pre><code class="lang-lua">local where, err = exports.whip_core:AddItem(source, 'drink', 2, false, 'quest reward')
 if not where then print('nothing was given: ' .. err) end
 
-exports.whip_core:AddItem(source, 'cash', 100, nil, { pocket = 'accessory', noDrop = true })   -- the Money slot</code></pre>
+exports.whip_core:AddItem(source, 'cash', 100, false, { pocket = 'accessory', noDrop = true })   -- the Money slot</code></pre>
 <div class="info-box warn"><strong>A ground drop counts as given</strong>, so <code>if not where then</code> never refunds an item that exists. <code>whip_core:item:added</code> doesn't fire for it.</div>
 </div></div>
 
@@ -4801,7 +4803,7 @@ if not item or item.item ~= 'alcohol' then return end</code></pre>
 <tr><td>metadata</td><td>table?</td><td>Left out, a default generator (a gun's serial) fills each slot</td></tr>
 <tr><td>reason</td><td>string|table?</td><td>For the log, or <code>{ reason = '...' }</code></td></tr></table>
 <div class="return-info"><strong>Returns: </strong>the (first) slot it landed in, or <code>false, reason</code></div>
-<pre><code class="lang-lua">exports.whip_core:StoreGive({ kind = 'vehicle', id = vanId, sub = 'trunk' }, 'delivery_package', 20, nil, 'delivery shift')</code></pre>
+<pre><code class="lang-lua">exports.whip_core:StoreGive({ kind = 'vehicle', id = vanId, sub = 'trunk' }, 'delivery_package', 20, false, 'delivery shift')</code></pre>
 </div></div>
 
 <div class="export-card" id="storetake" data-search="storetake store take remove destroy item from stash trunk panel">
@@ -11211,7 +11213,7 @@ end)</code></pre>
   <tr><td>opts.steer</td><td>table?</td><td>Done in order: <code>{ op = 'take', node, pin }</code> and <code>{ op = 'say', node, option, amount? }</code> once their card waits; <code>'event'</code>, <code>'emit'</code> and <code>'var'</code> at once or once their <code>when</code> card waits; <code>{ op = 'end' }</code>; <code>{ op = 'wait', ms }</code></td></tr>
   <tr><td>opts.wait</td><td>boolean?</td><td><code>false</code>: return at once, and steer it as it goes</td></tr></table>
   <p><code>SteerDirectorTest</code> does one op now: <code>'take', nodeId, pin</code>; <code>'say', nodeId, option, amount?</code>; <code>'event', name, payload?</code> (a script's event); <code>'emit', name, payload?</code> (a Director event, to this run alone); <code>'var', name, value</code>; <code>'end', outcome?, reason?</code>. <code>GetDirectorTestResult</code> reads one of yours, kept ten minutes after its end.</p>
-  <div class="return-info"><strong>Returns: </strong><code>{ runId, status, reason, vars, steps, fired, entered, waiting, things, done, late }</code> (<code>fired[card][outcome]</code> counts each way it went), or <code>false, reason</code>. <code>SteerDirectorTest</code>: <code>true</code>, or <code>false, reason</code></div>
+  <div class="return-info"><strong>Returns: </strong><code>{ runId, status, reason, vars, steps, fired, entered, waiting, things, done, late }</code> (<code>fired[card][outcome]</code> counts each way it went), or <code>false, reason</code>. Refused because the player already has a scripted test going that is yours, the third value is its <code>runId</code>: end it with <code>SteerDirectorTest(runId, 'end')</code>. <code>SteerDirectorTest</code>: <code>true</code>, or <code>false, reason</code></div>
 <pre><code class="lang-lua">CreateThread(function()
     local r = exports.whip_core:TestDirectorScenario(doc, { player = source, steer = {
         { op = 'say', node = 'offer', option = 'opt1' },   -- answer 1 of the Dialog Line 'offer'
@@ -12487,7 +12489,7 @@ Whip.register(function()
             range = 6.0,
         },
     }, function(source, player, netId)
-        if not exports.whip_core:RemoveItem(source, 'repair_kit', 1, nil, { reason = 'repair' }) then
+        if not exports.whip_core:RemoveItem(source, 'repair_kit', 1, false, { reason = 'repair' }) then
             return false, 'No repair kit!'          -- shown to the player, logged as refused
         end
         TriggerClientEvent('mechanic:client:repair', source, netId)
@@ -12635,13 +12637,13 @@ Whip.register(function()
         local receipt, err = exports.whip_core:ChargePlayer(source, 5000, { method = 'cash', reason = 'Pistol' })
         if not receipt then return false, err end
 
-        local ok, why = exports.whip_gunny:GiveWeapon(source, 'gunny_pistol', nil, 'Pistol purchase')
+        local ok, why = exports.whip_gunny:GiveWeapon(source, 'gunny_pistol', false, 'Pistol purchase')
         if not ok then
             Whip.core:RefundPlayer(receipt)
             return false, why
         end
         exports.whip_gunny:GiveMagazine(source, 'gunny_mag_pistol', 12, 'Pistol purchase')
-        Whip.core:AddItem(source, 'ammo_9mm', 24, nil, 'Pistol purchase')
+        Whip.core:AddItem(source, 'ammo_9mm', 24, false, 'Pistol purchase')
         Whip.core:NotifyPlayer(source, 'Pistol purchased!', 'success')
     end)
 end)</code></pre>

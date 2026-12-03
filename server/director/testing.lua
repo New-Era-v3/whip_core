@@ -243,7 +243,9 @@ local function view(t)
     return plain(t.result) or {}
 end
 
---- TestDirectorScenario(doc, opts) -> result | false, why
+--- TestDirectorScenario(doc, opts) -> result | false, why, runId?
+---   runId: refused because the player already has a scripted test going, and it is yours: that test's id, to end
+---          with SteerDirectorTest (a caller whose call failed while it ran on has no other way to know it)
 ---   doc   a scenario document, as the editor saves it (Check must pass but for a run that can never succeed)
 ---   opts  { player = <server id> on a character (required: the run is theirs);
 ---           seconds = 1 to 600 (60): ended (aborted, result.late) when it is still going;
@@ -274,7 +276,11 @@ exports('TestDirectorScenario', function(doc, opts)
     for _, t in pairs(tests) do
         if not t.endedAt then
             if t.owner == by then mine = mine + 1 end
-            if t.src == src then return false, 'that player already has a scripted test going' end
+            if t.src == src then
+                -- The test in the way, to its owner only (as CreateDoor hands back the door in the way).
+                if t.owner == by then return false, 'that player already has a scripted test going', t.run.id end
+                return false, 'that player already has a scripted test going'
+            end
         end
     end
     if mine >= AT_ONCE then return false, ('%d scripted tests of yours at a time'):format(AT_ONCE) end

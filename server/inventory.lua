@@ -2295,7 +2295,11 @@ function Inventory.give(source, item, amount, metadata, opts)
     if not ok then return false, err --[[@as string|nil]] end
     return placement --[[@as string]]   -- (ok: 'inventory' or 'ground')
 end
-exports('AddItem', Inventory.give)
+exports('AddItem', function(source, item, amount, metadata, opts)
+    if amount == false then amount = nil end       -- false = not given: one
+    if metadata == false then metadata = nil end   -- false = not given: none
+    return Inventory.give(source, item, amount, metadata, opts)
+end)
 
 --- Remove an item from the player, from wherever it is.
 --- Totals across containers first and removes nothing unless the full amount is present.
@@ -2328,9 +2332,11 @@ end
 --- RemoveItem(source, item, amount?, metadata?, opts?), as AddItem: `metadata` takes only the stacks whose metadata
 --- carries every one of its values (a serial, your job's own package); `opts` is a reason or { reason }.
 exports('RemoveItem', function(source, item, amount, metadata, opts)
+    if amount == false then amount = nil end       -- false = not given: one
+    if metadata == false then metadata = nil end   -- false = not given: any stack
     -- A reason in metadata's place is the old shape: said, not taken as a filter that matches nothing
     if metadata ~= nil and type(metadata) ~= 'table' then
-        return false, 'metadata is a table or nil: the reason goes in opts (RemoveItem(source, item, amount, nil, { reason = ... }))'
+        return false, 'metadata is a table, or false for any stack: the reason goes in opts (RemoveItem(source, item, amount, false, { reason = ... }))'
     end
     -- (Refused while a bank payment holds the pockets: Inventory.take asks.)
     return Inventory.take(source, item, amount, opts, metadata and Inventory.onlyStamped(metadata) or nil)
@@ -2893,6 +2899,7 @@ end)
 ---@return boolean fits
 ---@return string|nil err
 exports('CanFitItem', function(source, item, amount, metadata)
+    if amount == false then amount = nil end   -- false = not given: one
     local player = Players[source]
     if not player or not player.inventory then return false, 'Player not loaded' end
     if type(item) ~= 'string' or not Config.Items[item] then

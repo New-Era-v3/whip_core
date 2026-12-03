@@ -579,8 +579,12 @@ local function callDataListener(reg, key, change)
             cleared = change.cleared == true, resource = change.resource,
         })
     else
-        -- `old` is FOURTH, after `cleared`: listeners read `cleared` third.
-        ok, err = pcall(reg.fn, change.vehicleId, change.value, change.cleared == true, change.old)
+        -- `old` is FOURTH, after `cleared`: listeners read `cleared` third. A cleared value is nil, and a
+        -- listener in another resource gets `false` for it: FiveM Enhanced loses every value after a nil,
+        -- `cleared` with them (`cleared` says which a false is).
+        local value = change.value
+        if value == nil and type(reg.fn) ~= 'function' then value = false end
+        ok, err = pcall(reg.fn, change.vehicleId, value, change.cleared == true, change.old)
     end
     if not ok then
         print(('[whip_core:vehdata] a "%s" listener errored: %s'):format(key, tostring(err)))
@@ -645,6 +649,7 @@ exports('OnVehicleDataChanged', function(key, callback, id, opts)
     -- `false, why`, as OnStatChanged answers.
     if type(key) ~= 'string' or key == '' then return false, 'key is required (a vehicle data key)' end
     if callback == nil then return false, 'callback is required' end
+    if id == false then id = nil end   -- false = not given
     if type(id) == 'table' and opts == nil then id, opts = nil, id end
     opts = type(opts) == 'table' and opts or {}
 

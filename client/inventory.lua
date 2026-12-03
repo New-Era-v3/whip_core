@@ -714,6 +714,7 @@ exports('SetScreenOpen', function(open, key, opts)
     local res = GetInvokingResource()
     -- nil means the call came from inside whip_core, which sets its own state directly.
     if not res then return false end
+    if key == false then key = nil end   -- false = not given
     key = key ~= nil and tostring(key) or 'default'
     local mine = externalUIs[res]
     if open then

@@ -518,10 +518,10 @@ SecureEvent('whip_core:server:takeCopyHit', {
     end
     -- A rider's copy: its ped, if it is a whip NPC in or on this car, to the game that owns that ped.
     local n = 0
-    for pedNet, v in pairs(type(hit.peds) == 'table' and hit.peds or {}) do
+    for key, v in pairs(type(hit.peds) == 'table' and hit.peds or {}) do
         n = n + 1
         if n > 16 then break end
-        pedNet = math.tointeger(tonumber(pedNet))
+        local pedNet = math.tointeger(tonumber(key))
         local ped = pedNet and NetworkGetEntityFromNetworkId(pedNet)
         if ped and ped ~= 0 and DoesEntityExist(ped) and GetEntityType(ped) == 1 and not IsPedAPlayer(ped)
             and (GetVehiclePedIsIn(ped, false) == s.ent or GetEntityAttachedTo(ped) == s.ent) then

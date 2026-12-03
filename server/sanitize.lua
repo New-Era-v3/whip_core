@@ -115,6 +115,17 @@ function Sanitize.id(val, min, max)
     return math.tointeger(n) or n
 end
 
+--- A connected player's server id: the value as an id while somebody holds it, or nil. Any value is safe to pass:
+--- on FiveM's Enhanced server the player natives throw for an id outside 1-65535 (0, the console, among them), so
+--- the range is checked before GetPlayerName sees it. The "is this a player" check every export and command uses.
+---@param val any
+---@return integer|nil
+function Sanitize.player(val)
+    local id = Sanitize.id(val, 1, 65535)
+    if not id or not GetPlayerName(id) then return nil end
+    return id
+end
+
 --- The refusal every item and bank export gives for a bad amount, word for word, so a caller (and a test)
 --- can recognise it. A sentence, as a player may be shown it. (Money.charge / pay take 0 too: money.lua's own.)
 Sanitize.AMOUNT_ERR = 'Amount must be a whole number of 1 or more'

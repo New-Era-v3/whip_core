@@ -563,6 +563,13 @@ function VehicleStats.onChange(name, id, fn)
     list[('%s:%s'):format(owner, tostring(id))] = { fn = fn, owner = owner, asTable = true }
 end
 
+--- A value for a positional listener: a listener in another resource is called across it, where FiveM Enhanced
+--- loses every value after a nil, so there `false` stands for "none". whip_core's own listeners get nil.
+local function noneFor(fn, v)
+    if v == nil and type(fn) ~= 'function' then return false end
+    return v
+end
+
 --- Call one listener, one table or positional as it registered. A '*' listener is also told which
 --- stat moved: positional, the name comes second, as OnStatChanged's '*' does for players.
 ---@param reg table
@@ -576,10 +583,10 @@ local function callListener(reg, wildcard, vehicleId, name, entry)
             cleared = entry.cleared == true, source = entry.source,
         })
     elseif wildcard then
-        ok, err = pcall(reg.fn, vehicleId, name, entry.value, entry.previous,
+        ok, err = pcall(reg.fn, vehicleId, name, noneFor(reg.fn, entry.value), noneFor(reg.fn, entry.previous),
                         entry.cleared == true, entry.source)
     else
-        ok, err = pcall(reg.fn, vehicleId, entry.value, entry.previous,
+        ok, err = pcall(reg.fn, vehicleId, noneFor(reg.fn, entry.value), noneFor(reg.fn, entry.previous),
                         entry.cleared == true, entry.source)
     end
     if not ok then
@@ -1829,6 +1836,7 @@ exports('OnVehicleStatChanged', function(name, callback, id, opts)
     -- `false, why`, as OnStatChanged answers.
     if type(name) ~= 'string' or name == '' then return false, 'name is required (a vehicle stat name)' end
     if callback == nil then return false, 'callback is required' end
+    if id == false then id = nil end   -- false = not given
     if type(id) == 'table' and opts == nil then id, opts = nil, id end
     opts = type(opts) == 'table' and opts or {}
 
@@ -1857,9 +1865,9 @@ exports('OnVehicleStatChanged', function(name, callback, id, opts)
                 ok, err = pcall(reg.fn, { vehicleId = vehicleId, key = statName, value = v,
                                           cleared = false, source = 'now' })
             elseif wildcard then
-                ok, err = pcall(reg.fn, vehicleId, statName, v, nil, false, 'now')
+                ok, err = pcall(reg.fn, vehicleId, statName, v, noneFor(reg.fn, nil), false, 'now')
             else
-                ok, err = pcall(reg.fn, vehicleId, v, nil, false, 'now')
+                ok, err = pcall(reg.fn, vehicleId, v, noneFor(reg.fn, nil), false, 'now')
             end
             if not ok then
                 print(('[whip_core:vehstats] "%s" listener errored on now: %s'):format(statName, tostring(err)))

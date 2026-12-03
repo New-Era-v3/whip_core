@@ -885,6 +885,7 @@ exports('OnVehicleStatChanged', function(name, callback, id, opts)
     -- `callback ~= nil`, not a type check: an export callback is a callable of another type. Answers `false, why` as OnStatChanged does.
     if type(name) ~= 'string' or name == '' then return false, 'name is required (a vehicle stat name)' end
     if callback == nil then return false, 'callback is required' end
+    if id == false then id = nil end   -- false = not given
     if type(id) == 'table' and opts == nil then id, opts = nil, id end
     opts = type(opts) == 'table' and opts or {}
 

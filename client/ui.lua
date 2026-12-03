@@ -877,15 +877,30 @@ end
 -- The caller is read here at the boundary and handed in: GetInvokingResource is only right before anything yields.
 local function caller() return GetInvokingResource() or RESOURCE end
 
-exports('Notify', UI.Notify)
-exports('Progress', function(label, duration, opts) return UI.Progress(label, duration, opts, caller()) end)
+-- (false = not given, for a value skipped before another: a nil there is lost on FiveM Enhanced.)
+exports('Notify', function(text, type, duration)
+    if type == false then type = nil end
+    return UI.Notify(text, type, duration)
+end)
+exports('Progress', function(label, duration, opts)
+    if duration == false then duration = nil end
+    return UI.Progress(label, duration, opts, caller())
+end)
 exports('Input', function(title, fields) return UI.Input(title, fields, caller()) end)
 exports('SkillCheck', function(difficulty) return UI.SkillCheck(difficulty, caller()) end)
-exports('Alert', function(title, message, btnText) return UI.Alert(title, message, btnText, caller()) end)
+exports('Alert', function(title, message, btnText)
+    if message == false then message = nil end
+    return UI.Alert(title, message, btnText, caller())
+end)
 exports('Confirm', function(title, message, confirmText, cancelText)
+    if message == false then message = nil end
+    if confirmText == false then confirmText = nil end
     return UI.Confirm(title, message, confirmText, cancelText, caller())
 end)
-exports('ShowText', function(text, position, progress) return UI.ShowText(text, position, progress, caller()) end)
+exports('ShowText', function(text, position, progress)
+    if position == false then position = nil end
+    return UI.ShowText(text, position, progress, caller())
+end)
 exports('HideText', function() return UI.HideText(caller()) end)
 
 -- A resource's own held props (server: HoldProps, tags named '<resource>:<tag>') in this player's hand on this game:

@@ -2023,6 +2023,7 @@ end
 --- opts: { by = person } — the player hiring them: recorded, and checked (see byOf). Offline
 --- characters can be hired ({ charId = n }).
 exports('HirePlayer', function(who, job, role, opts)
+    if role == false then role = nil end   -- false = not given: the lowest role
     local charId = WhoIs(who)
     if not charId then return false, WHY.player end
     local def = Jobs.resolve(job)
@@ -2040,6 +2041,7 @@ end)
 --- Would HirePlayer with these arguments be allowed? Every one of its rules, nothing written: for a step that
 --- waits on someone first (the phone's job offer, which hires when the other player accepts).
 exports('CanHirePlayer', function(who, job, role, opts)
+    if role == false then role = nil end   -- false = not given: the lowest role
     local charId = WhoIs(who)
     if not charId then return false, WHY.player end
     local def = Jobs.resolve(job)

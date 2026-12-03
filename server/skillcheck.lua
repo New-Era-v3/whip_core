@@ -513,6 +513,7 @@ end)
 --- restarts mid-check, the wait here dies with it and the export never answers.
 exports('SkillCheck', function(source, difficulty, opts)
     local caller = Registry.caller()   -- first, before anything can yield: the owner of opts.tag
+    if difficulty == false then difficulty = nil end   -- false = not given
     return Skill.run(source, difficulty, opts, caller)
 end)
 

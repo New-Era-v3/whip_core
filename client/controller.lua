@@ -738,7 +738,10 @@ exports('IsCancelPressed', function() return WhipCancelJustPressed() end)
 exports('CancelHint',      WhipCancelHint)
 exports('IsKeyPressed', function(key, button) return WhipKeyPressed(tonumber(key), tonumber(button)) end)
 exports('IsKeyHeld',    function(key, button) return WhipKeyHeld(tonumber(key), tonumber(button)) end)
-exports('KeyHint',      function(keyText, button) return WhipKeyHint(keyText, button) end)
+exports('KeyHint',      function(keyText, button)
+    if keyText == false then keyText = nil end   -- false = not given
+    return WhipKeyHint(keyText, button)
+end)
 
 -- (SetNuiFocusKeepInput outlives whip_core: client/focus.lua clears it, and the focus, when whip_core
 -- stops.)

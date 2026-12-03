@@ -1515,6 +1515,7 @@ exports('GetJobBankAccounts', function(job)
 end)
 
 exports('GetBankTransactions', function(accountId, limit, offset)
+    if limit == false then limit = nil end   -- false = not given
     return outRows(Bank.GetTransactions(accountId, limit, offset))
 end)
 
@@ -1532,6 +1533,7 @@ end)
 ---@return table|false account
 ---@return string|nil err
 exports('CreateBankAccount', function(owner, label, opts)
+    if label == false then label = nil end   -- false = not given
     if opts ~= nil and type(opts) ~= 'table' then return false, "opts is { type?, job? }: CreateBankAccount(owner, label, { type = 'savings' })" end
     local accountType, job = opts and opts.type, opts and opts.job
     local ownerCharId, why = WhoIs(owner)

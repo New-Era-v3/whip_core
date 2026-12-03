@@ -549,8 +549,8 @@ local function targetOf(source, arg, usage, self)
         reply(source, usage, 'error')
         return nil
     end
-    local id = Sanitize.id(arg)
-    if not id or not GetPlayerName(id) then
+    local id = Sanitize.player(arg)
+    if not id then
         reply(source, ('Nobody on the server has the id %s'):format(arg), 'error')
         return nil
     end
@@ -755,7 +755,7 @@ devCommand('car', function(source, args)
             return
         end
         -- Asked again after the wait: they may have left.
-        if not GetPlayerName(source) then
+        if not Sanitize.player(source) then
             Vehicles.cleanupSessionVehicle(vehicleId, 'despawned')
             return
         end

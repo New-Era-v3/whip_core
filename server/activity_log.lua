@@ -302,7 +302,7 @@ function Log.storeLabel(store)
         return 'Container: ' .. ((h.def and h.def.name) or ('#' .. tostring(store.id)))
     end
 
-    local ok, label = pcall(store.kind.label, nil, h)
+    local ok, label = pcall(store.kind.label, store.key, h)
     label = (ok and label) and tostring(label) or kid
     if kid == 'panel' then return 'Panel: ' .. label end
     return label

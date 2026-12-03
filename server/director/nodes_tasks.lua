@@ -978,7 +978,7 @@ local function rideBegin(ctx, ent, take)
     end
     local answer = Citizen.Await(r.p)
     rides[token] = nil
-    if answer ~= true or not GetPlayerName(src) then
+    if answer ~= true or not Sanitize.player(src) then
         TriggerClientEvent('whip_core:client:takeRideOver', src, token, false)
         return nil, ('player %s could not be put at the wheel%s'):format(tostring(src), r.why and (': ' .. tostring(r.why)) or '')
     end
