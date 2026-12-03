@@ -4820,7 +4820,9 @@ function Stores.takeAt(addr, amount, opts, askedBy)
     end
     local removed, slots
     if slot then
-        if not accepts(store.kind.get(store.handle, slot)) then return false, 'Item does not match' end
+        local entry = store.kind.get(store.handle, slot)
+        if not entry or not entry.item then return false, 'Empty slot' end
+        if not accepts(entry) then return false, 'Item does not match' end
         if amount ~= nil then
             amount = Sanitize.amount(amount)
             if not amount then return false, Sanitize.AMOUNT_ERR end

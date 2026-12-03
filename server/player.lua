@@ -904,10 +904,11 @@ local function onlinePlayerOf(who)
     if who.userId ~= nil then return PlayersByUserId[Sanitize.id(who.userId)] end
     local identifier = who.identifier
     if type(identifier) ~= 'string' then return nil end
-    local kind = identifier:match('^(%w+):.')
+    -- The player holds the value bare (ExtractIdentifiers), so the kind's prefix comes off first.
+    local kind, value = identifier:match('^(%w+):(.+)$')
     if not kind or not IDENTIFIER_TYPES[kind] then return nil end
     for _, player in pairs(Players) do
-        if player[kind] == identifier then return player end
+        if player[kind] == value then return player end
     end
     return nil
 end

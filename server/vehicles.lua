@@ -1063,7 +1063,7 @@ function Vehicles.create(data)
             plate,
             data.state or 'garaged',
             garage,
-            json.encode(stats),
+            next(stats) and json.encode(stats) or '{}',   -- an empty table encodes as '[]'
             propsJson,
             data.x or nil,
             data.y or nil,
@@ -4405,20 +4405,20 @@ function Vehicles.spawnTempFor(model, coords, opts, owner)
         if not bucket or bucket < 0 or bucket > 0x7fffffff then return false, 'bucket is a routing bucket, a whole number 0 or more' end
     end
 
+    -- A run's car: opts.tag files it under the caller's tag, so ReleaseTag removes it with the rest,
+    -- and a tag that has ended gets none, whatever stands on the spot (its own car may still be going).
+    -- opts.secure: no lockpick or ignition hack (events_vehicles.lua); only its key opens it.
+    if opts.tag ~= nil then
+        local tagWhy = Registry.badTag(opts.tag)   -- the one tag rule, as every tagged thing
+        if tagWhy then return false, tagWhy end
+        if not Registry.claimTag(owner, opts.tag) then return false, opts.tag .. ' has ended' end
+    end
+
     -- The spot must be clear, as for every spawn (Vehicles.spotBlocked). The player it is for may
     -- stand there. `force`: made there whatever is on it.
     if opts.force ~= true then
         local blocked = Vehicles.spotBlocked(where.x, where.y, where.z, { exceptSource = forSource, bucket = bucket or 0 })
         if blocked then return false, blocked end
-    end
-
-    -- A run's car: opts.tag files it under the caller's tag, so ReleaseTag removes it with the rest,
-    -- and a tag that has ended gets none. opts.secure: no lockpick or ignition hack
-    -- (events_vehicles.lua); only its key opens it.
-    if opts.tag ~= nil then
-        local tagWhy = Registry.badTag(opts.tag)   -- the one tag rule, as every tagged thing
-        if tagWhy then return false, tagWhy end
-        if not Registry.claimTag(owner, opts.tag) then return false, opts.tag .. ' has ended' end
     end
 
     local vehicleId, err = Vehicles.spawnTemp(model, where.x, where.y, where.z, where.heading, {

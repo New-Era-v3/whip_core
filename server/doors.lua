@@ -408,7 +408,8 @@ Doors.normaliseRequirements = normaliseRequirements
 ---@return table|false data
 ---@return string|nil why
 function Doors.takeRequire(data, what)
-    if type(data) ~= 'table' or data.require == nil then return data end
+    if type(data) ~= 'table' then return false, ('%s: the data must be a table'):format(what) end
+    if data.require == nil then return data end
     if data.requirements ~= nil then
         return false, ('%s: give requirements or require, not both'):format(what)
     end

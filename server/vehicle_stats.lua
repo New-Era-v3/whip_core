@@ -958,7 +958,9 @@ local function statsQuery(vehicleId, stats)
         end
     end
     if #removes == 0 and #sets == 0 then return nil end
-    local expr = "COALESCE(`vehStats`, '{}')"
+    -- From the stored object, or an empty one when there is none. An empty Lua table encodes as '[]', and
+    -- JSON_SET by name on a list changes nothing, so a row holding '[]' (or NULL) starts from '{}'.
+    local expr = "IF(JSON_TYPE(`vehStats`) = 'OBJECT', `vehStats`, '{}')"
     if #removes > 0 then expr = ('JSON_REMOVE(%s, %s)'):format(expr, table.concat(removes, ', ')) end
     if #sets > 0 then expr = ('JSON_SET(%s, %s)'):format(expr, table.concat(sets, ', ')) end
     values[#values + 1] = vehicleId
