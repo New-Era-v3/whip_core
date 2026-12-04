@@ -32,7 +32,7 @@
 
 import { screenRect } from './pad-cursor.js';
 import { assetUrl } from './utils.js';
-import { pref, onPrefs } from './prefs.js';
+import { onPrefs, pref } from './prefs.js';
 
 /** px0 per world metre (toPx0's slope). Screen px per metre is K0 * 2^zoom. */
 const K0 = 0.33 / 16;
@@ -81,6 +81,7 @@ const glFailFns = [];        // ...and what each wants told if it never starts
 let glOwner = null;          // who last pointed and drew it: a PauseMap, or 'minimap'
 let glAimed = null;          // the view it is pointed at: { map, key }
 let glLines = null;          // whose route and lines it holds: { map, route, lines }
+let drawPostals;             // undefined until requested; null while loading or unavailable
 
 /** fn(map, module) once the page's 3D map is built: at once if it is. If it did not start, never; `failed()` is
  *  called instead, when given (the spawn picker tells Lua so). */
@@ -199,7 +200,7 @@ const mapDetail = () => pref('map.detail', 'medium');
 
 /** Follow the setting: GTA's shapes on or off, the finer detail on or off. */
 function applyDetail() {
-    if (!gl) return;
+    if (!gl || typeof gl.useReal !== 'function' || typeof gl.setDetail !== 'function') return;
     const d = mapDetail();
     if (d === 'classic') gl.useReal(false);
     else {
@@ -239,10 +240,7 @@ function loadGl() {
         import('./map3d/map3d.js').then((mod) => {
             // Off the page (each map copies the picture: draw). antialias 2: a 2-sample target, about two thirds of the
             // canvas's own 4x MSAA in GPU memory (the 3D map's README, section 5).
-            // GTA's shapes load with it unless the player chose the classic map (if their files fail, it carries on
-            // with its own: map3d.js)
-            const m = new mod.WhipMap3D(document.createElement('canvas'),
-                { data: window.WHIP_MAP3D, antialias: 2, real: mapDetail() === 'classic' ? null : REAL });
+            const m = new mod.WhipMap3D(document.createElement('canvas'), { data: window.WHIP_MAP3D, antialias: 2 });
             return m.ready.then(() => {
                 window.WHIP_MAP3D = null;   // the built map is all that is kept
                 gl = m;
@@ -801,12 +799,40 @@ export class PauseMap {
             this.aim(W, H);
             this.syncLines();
             const dpr = window.devicePixelRatio || 1, cw = Math.round(W * dpr), ch = Math.round(H * dpr);
-            const key = gl.frameKey();
-            if (key !== this.glKey || this.canvas.width !== cw || this.canvas.height !== ch) {
+            const key = gl.frameKey?.();
+            const pauseMap = this.root.classList.contains('pm-map');
+            if (pauseMap && drawPostals === undefined) {
+                drawPostals = null;
+                import('./nerp-pause-map-postals.js').then(({ drawNerpPauseMapPostals }) => {
+                    drawPostals = drawNerpPauseMapPostals;
+                    this.render();
+                }).catch((err) => console.warn('[pause map] Postal overlay unavailable:', err));
+            }
+
+            const postals = pauseMap ? drawPostals : null;
+            if (key == null || key !== this.glKey || postals !== this.glPostals
+                || this.canvas.width !== cw || this.canvas.height !== ch) {
                 gl.render();
-                if (this.canvas.width !== cw || this.canvas.height !== ch) { this.canvas.width = cw; this.canvas.height = ch; }
+                if (this.canvas.width !== cw || this.canvas.height !== ch) {
+                    this.canvas.width = cw;
+                    this.canvas.height = ch;
+                }
                 this.ctx.drawImage(gl.canvas, 0, 0, cw, ch);
-                this.glKey = gl.frameKey();   // as drawn (a streamed piece let go while drawing is in it)
+                this.glKey = key;
+                this.glPostals = postals;
+
+                if (postals) {
+                    const projectPostal = this.flat()
+                        ? (x, y) => {
+                            const [sx, sy] = this.screenOf(x, y);
+                            return { sx, sy, visible: true };
+                        }
+                        : (x, y) => gl.project(x, y);
+                    postals(this.ctx, projectPostal, W, H, dpr, () => {
+                        this.glKey = undefined;
+                        this.render();
+                    });
+                }
             }
         }
 

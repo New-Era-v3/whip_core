@@ -466,13 +466,23 @@ end)
 --- ['<resource>:<key>'] = { left, top, right, bottom }
 local areaStore = {}
 
-local function sendUIAreas()
+local function listAreas()
     local list = {}
     for _, a in pairs(areaStore) do
         list[#list + 1] = { left = a.left, top = a.top, right = a.right, bottom = a.bottom }
     end
-    SendNUIMessage({ action = 'uiAreas', areas = list })
+    return list
 end
+
+local function sendUIAreas()
+    local list = listAreas()
+    SendNUIMessage({ action = 'uiAreas', areas = list })
+    -- NERP: other HUD pages (nerp_hud's speedometer) step aside too; GetScreenAreas() for one that starts later.
+    TriggerEvent('whip_core:ui:areasChanged', list)
+end
+
+-- NERP: the areas held now, as the list 'whip_core:ui:areasChanged' carries.
+exports('GetScreenAreas', listAreas)
 
 local uiAreas = Registry.new('uiArea', {
     label    = 'screen area',

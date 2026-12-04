@@ -174,8 +174,8 @@ local function HoldThrottle(veh)
     end
 end
 
---- Set the engine and driveable state, skipping natives that would change nothing. The only writer,
---- so `_ignitionAsserted` stays true to the car.
+--- Set the engine and driveable state, skipping natives that would change nothing. The only writer for the car being
+--- driven, so `_ignitionAsserted` stays true to it (a parked car's engine is client/vehicle_engine.lua's).
 ---@param veh number|nil
 ---@param engine boolean
 ---@param undriveable boolean
@@ -199,7 +199,7 @@ local function SetIgnitionState(veh, engine, undriveable)
         _ignitionAsserted.engine = engine
 
         -- `instantly` is false when starting (starter turns over) and true when stopping.
-        SetVehicleEngineOn(veh, engine, not engine, true)
+        VehicleEngine.setNative(veh, engine, not engine)
     end
 
     if stale or _ignitionAsserted.undriveable ~= undriveable then
@@ -428,23 +428,14 @@ local function ReportEngine(on)
     TriggerServerEvent('whip_core:server:setVehicleEngine', currentVehicleId, on)
 end
 
---- Tell the car what its ignition should be right now. Runs on the 200ms occupant tick and directly when the key
---- table moves. Reads engineOn and the key table; writes engineOn only to correct it when the key has gone.
---- Is a resource holding this car's engine off (server/vehicle_stats.lua HoldVehicleEngine: out of fuel, a flat
---- battery...)? Its reason, off the car's state bag, or nil.
----@return string|nil
-local function EngineHold(veh)
-    if not veh or veh == 0 then return nil end
-    -- Read by the bag's name directly: this runs on every occupant tick.
-    local bag = NetworkGetEntityIsNetworked(veh) and ('entity:%d'):format(NetworkGetNetworkIdFromEntity(veh))
-        or ('localEntity:%d'):format(veh)
-    local why = GetStateBagValue(bag, VEHICLE_ENGINE_HOLD_KEY)
-    return type(why) == 'string' and why or nil
-end
+local EngineHold = VehicleEngine.hold
 
 --- The hold's reason said once a car, not every tick (reset when there is none).
 local holdNotified = nil
 
+--- Tell the car what its ignition should be right now. Runs on the 200ms occupant tick and directly when the key
+--- table moves. Reads engineOn and the key table; writes engineOn only to stop it when the engine is held or dead.
+--- A running engine keeps running without its key (leaving the seat takes the key home).
 ---@param veh number
 ---@param vId number|nil
 local function AssertIgnition(veh, vId)
@@ -457,8 +448,7 @@ local function AssertIgnition(veh, vId)
     end
     if ignitionTakeCar == veh then
         ignitionTakeCar = nil
-        local running = GetIsVehicleEngineRunning(veh)
-        engineOn = running == true or running == 1
+        engineOn = VehicleEngine.running(veh)
         ReportEngine(engineOn)
     end
 
@@ -468,28 +458,25 @@ local function AssertIgnition(veh, vId)
         return
     end
 
-    if not ignitionHasKey[vId] then
-        -- No key: engine off and undriveable. Also the path a removed key arrives on.
-        SetIgnitionState(veh, false, true)
+    local why = EngineHold(veh)
+    if why or VehicleEngine.dead(veh) then
+        -- Stopped; still driveable with the key, so it can be pushed.
         engineOn = false
-        -- Change-gated inside, so re-asserting costs nothing when it has not moved.
+        SetIgnitionState(veh, false, not ignitionHasKey[vId])
         ReportEngine(false)
-    elseif engineOn and EngineHold(veh) then
-        -- Held off (out of fuel...): stopped but still driveable, so it can be pushed. Said once.
-        engineOn = false
-        SetIgnitionState(veh, false, false)
-        ReportEngine(false)
-        local why = EngineHold(veh) --[[@as string]]   -- the elseif just found it
-        if holdNotified ~= why then
+        if why and holdNotified ~= why then
             holdNotified = why
             UI.Notify(why, 'error')
         end
     elseif engineOn then
         SetIgnitionState(veh, true, false)
+        holdNotified = nil
+    elseif not ignitionHasKey[vId] then
+        SetIgnitionState(veh, false, true)
+        ReportEngine(false)
     else
-        -- Key in, engine off. Driveable, so the car can still roll.
         SetIgnitionState(veh, false, false)
-        if not EngineHold(veh) then holdNotified = nil end
+        holdNotified = nil
     end
 end
 
@@ -841,7 +828,12 @@ local function RepaintIfOurs(bagName, key, value)
     Vehicles.refreshHudThrottled()
 end
 
-AddStateBagChangeHandler(VEHICLE_STATS_KEY, nil, RepaintIfOurs)
+AddStateBagChangeHandler(VEHICLE_STATS_KEY, nil, function(bagName, key, value)
+    RepaintIfOurs(bagName, key, value)
+    -- The new value, not the bag's: the bag still holds the old one while this runs. Cleared is false, not nil
+    -- (nil would read the bag).
+    VehicleEngine.noteStats(GetEntityFromStateBagName(bagName), value or false)
+end)
 
 -- The live key as well, so live gauges repaint for passengers.
 AddStateBagChangeHandler(VEHICLE_LIVE_KEY, nil, RepaintIfOurs)
@@ -893,6 +885,7 @@ AddStateBagChangeHandler(VEHICLE_STATE_KEY, nil, function(bagName, _, value)
     local entity = GetEntityFromStateBagName(bagName)
     if not entity or entity == 0 then return end
     _vehicleIdByEntity[entity] = (type(value) == 'number') and value or false
+    if type(value) == 'number' then VehicleEngine.noteStats(entity) end
 
     -- The blocks that were waiting for this id (Vehicles.awaitBagId).
     local waiting = type(value) == 'number' and _awaitingId[entity]
@@ -1205,13 +1198,8 @@ RegisterNetEvent('whip_core:client:ignitionState', function(vehicleId, hasKey, h
         currentVehicleId = vehicleId
     end
 
-    -- (A bicycle has no ignition to empty; an add-on one answered "no key" is left rideable.)
-    if currentVehicleId == vehicleId and not hasKey and not isBicycle(currentVehicle) then
-        -- Key removed: kill the engine through SetIgnitionState so the cache stays true.
-        engineOn = false
-        ReportEngine(false)
-        SetIgnitionState(currentVehicle, false, true)
-    end
+    -- The key table moved: the ignition follows at once rather than on the next tick (a running engine keeps running).
+    if ignitionActive and currentVehicleId == vehicleId then AssertIgnition(ignitionVeh, vehicleId) end
 
     -- A press held while the key was on its way runs now.
     if heldIgnition and heldIgnition.vId == vehicleId and not ignitionComing[vehicleId] then
@@ -2117,8 +2105,8 @@ CreateThread(function()
 
             announceSeat(seatOf(veh, ped))
 
-            -- Inherit the engine state GTA has.
-            engineOn = GetIsVehicleEngineRunning(veh) == true
+            -- Inherit the engine GTA has. If the stat says on, the native may have dropped while we were out.
+            engineOn = VehicleEngine.running(veh) or VehicleEngine.shouldRun(veh)
             lastReportedEngine = nil   -- a new vehicle reports afresh
 
             -- Show the vehicle panel, then clear the change cache (the NUI starts with no values). One message

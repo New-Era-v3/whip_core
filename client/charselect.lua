@@ -45,6 +45,7 @@ local _chars = {}      -- place index -> character row
 local _props = {}      -- place index -> { object } held by that place's character (an emote's props)
 local _scenes = {}     -- shot index -> { object } the shot's own props (the scene), made once per shot
 local _switching = false
+local joinLoadscreenClosed = false
 
 -- The spawn picker (see "The spawn picker" below).
 local _canPick = false -- the page has the map built and the picker loaded (spawnselCan)
@@ -442,6 +443,18 @@ function CharSelect.SelectSlot(n, opening)
         Curtain.Cover(T.slotCover)
         if abandoned() then return end
 
+        local finishingJoin = opening and not joinLoadscreenClosed
+            and (GetConvar('nerp_loading_handoff', '0') == '1'
+                or GetResourceMetadata('nerp_loadingscreen', 'loadscreen_manual_shutdown', 0) == 'yes')
+        if finishingJoin then
+            -- FiveM can change the game view on shutdown. Let it finish while the
+            -- New Era overlay is still up, before streaming and starting our camera.
+            ShutdownLoadingScreen()
+            ShutdownLoadingScreenNui()
+            Wait(0)
+            if abandoned() then return end
+        end
+
         -- 1. Stand the player in the shot so the game loads it.
         parkLocalPed(slot.pos)
         if abandoned() then return end
@@ -460,7 +473,7 @@ function CharSelect.SelectSlot(n, opening)
         -- 4. The shot itself. transitionIn is 0 (curtain is down). exitKey is off: the default ends the
         --    camera on Escape, dropping the player into a frozen invisible ped.
         local cam = slot.camera
-        Camera.Play({
+        local started, reason = Camera.Play({
             pos           = cam.pos,
             rot           = cam.rot,
             fov           = cam.fov,
@@ -471,6 +484,9 @@ function CharSelect.SelectSlot(n, opening)
             canMove       = false,
             exitKey       = false,
         }, GetCurrentResourceName())
+        if not started then
+            print(('[whip_core:charselect] Could not start slot %s preview camera: %s'):format(n, tostring(reason)))
+        end
 
         _slot = n
 
@@ -484,6 +500,16 @@ function CharSelect.SelectSlot(n, opening)
         if abandoned() then return end
 
         Curtain.Uncover(opening and T.fadeIn or T.slotUncover)
+        if finishingJoin then
+            Wait(math.max(T.fadeIn, 500))
+            if abandoned() then return end
+            print('[nerp_loadingscreen] Character shot ready. Revealing character selection.')
+            joinLoadscreenClosed = true
+            SetNewEraJoinCoverVisible(false)
+            Wait(0)
+            if abandoned() then return end
+            Focus.reassert()
+        end
         _switching = false
     end)
 end

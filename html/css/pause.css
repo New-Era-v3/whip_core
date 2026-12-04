@@ -88,6 +88,37 @@
 .pm-logo .ld-hole    { fill: var(--ld-hole); }
 .pm-logo .ld-icon    { color: var(--ld-icon); }
 
+/* NEW ERA in gold, in place of the whip logo (pause.js). */
+.pm-logo-ne text {
+    font-family: var(--ui-font-display);
+    font-size: 180px;
+    font-weight: 800;
+    fill: url(#pm-gold);
+    stroke: #5c3f08;
+    stroke-width: 2;
+    paint-order: stroke;
+    filter: drop-shadow(0 4px 10px rgba(212, 160, 23, 0.35));
+}
+
+/* ROLEPLAY under the word, between two gold rules (the New Era lockup the phone and the pages share). */
+.pm-logo-ne text.pm-sub {
+    font-family: 'Nerp Text', var(--ui-font);
+    font-size: 40px;
+    font-weight: 600;
+    fill: #f5c542;
+    fill-opacity: 0.85;
+    stroke: none;
+    filter: none;
+}
+
+/* The shimmer: a light band sweeping across the letters every 3s (its gradient animates in pause.js). */
+.pm-logo-ne text.pm-shine {
+    fill: url(#pm-shine);
+    stroke: none;
+    filter: none;
+    pointer-events: none;
+}
+
 /* The I's circles: a lit one comes on at once, and fades when the light moves on. */
 .pm-logo .ld-dot .ld-light {
     opacity: 0;

@@ -62,8 +62,6 @@
 <!-- The script-owned blackout. Lua covers it, waits to be told it is genuinely black, moves
      the world about behind it, and lifts it again. See css/curtain.css and js/curtain.js. -->
 <div id="curtain"></div>
-<!-- ...and whip's logo over it, bottom right, while the black is a load (js/curtain.js builds it). -->
-<div id="loadLogo" aria-hidden="true"></div>
 
 <!-- The death screen (client/death.lua → js/death.js, css/death.css): the red band at the bottom
      with the countdown, then "Hold E to respawn" (E: the Interact key, which death.js sets), and the key that hides it, bottom right. Under
@@ -241,21 +239,61 @@
      the top-left corner of this screen usable. -->
 <div id="creator">
     <div class="cr-scale">
+        <!-- NERP PATCH creator-layout: the groups as tabs along the top, Q and E at their ends; the wallet on the right. -->
+        <div class="cr-top">
+            <button type="button" class="cr-key cr-tabkey" data-action="clusterStep" data-step="-1" aria-label="Previous tab">Q</button>
+            <div id="cr-groups"></div>
+            <button type="button" class="cr-key cr-tabkey" data-action="clusterStep" data-step="1" aria-label="Next tab">E</button>
+            <div id="cr-wallet" class="cr-wallet" hidden></div>
+        </div>
         <div class="cr-left">
             <div class="cr-head">
                 <div class="cr-title">
                     <div class="cr-title-name">Character Creator</div>
                     <div class="cr-title-sub">Appearance</div>
                 </div>
-                <div id="cr-groups"></div>
+                <!-- NERP PATCH creator-layout: the group in big letters, the category beside it. -->
+                <div class="cr-section"><span id="cr-section-name"></span><span id="cr-crumb"></span></div>
             </div>
+            <div class="cr-body">
             <div id="cr-rail"></div>
+            <div class="cr-panel">
             <div id="cr-subtabs"></div>
-            <div id="cr-options"></div>
+            <!-- NERP PATCH creator-wardrobe: search the cards by name (the game's, in English; common
+                 Portuguese words work too) or number. creator.js shows it where cards have names. -->
+            <div id="cr-search" class="cr-search" hidden>
+                <input id="cr-search-input" class="cr-input" type="text" autocomplete="off" spellcheck="false"
+                       placeholder="Search: black jacket, leather, 245..." aria-label="Search pieces">
+            </div>
             <div id="cr-grid"></div>
+            </div>
+            </div>
+        </div>
 
-            <!-- The panel's foot: the view controls on one line, so the world on
-                 the right shows only the character and Cancel / Save. -->
+        <!-- NERP PATCH creator-layout: the picked item's options on the right, under "Personalização". -->
+        <div class="cr-right">
+            <div class="cr-right-title">Customise</div>
+            <div id="cr-options"></div>
+        </div>
+
+        <div id="cr-stage"></div>
+
+        <div class="cr-footer">
+            <!-- A store's checkout (creator.js, EditAppearance's methods): the total, and how to pay -->
+            <div id="cr-pay" class="cr-pay" hidden>
+                <div class="cr-pay-total"><span>Total</span><b id="cr-pay-total">$0</b></div>
+                <div class="cr-pay-tiles">
+                    <button class="cr-btn cr-pay-tile" data-action="pay" data-method="cash"><b>Cash</b><span id="cr-pay-cash">From your pockets</span></button>
+                    <button class="cr-btn cr-pay-tile" data-action="pay" data-method="bank"><b>Bank</b><span id="cr-pay-bank">Your default account</span></button>
+                </div>
+            </div>
+            <div class="cr-btns">
+                <button id="cr-cancel" class="cr-btn" data-action="cancel">Cancel</button>
+                <button id="cr-save" class="cr-btn cr-btn-primary" data-action="save">Save</button>
+            </div>
+        </div>
+
+        <!-- The view controls on one line, centred at the bottom of the screen (NERP PATCH creator-layout). -->
             <div class="cr-left-foot">
                 <!-- Control legend. The mouse is authored SVG so its buttons can light
                      up as they are used: creator.js toggles .on for whichever input is
@@ -283,24 +321,10 @@
                      see the body under them. Preview only: Save keeps the clothes. Built by creator.js
                      (buildUndress); empty for a body it has no underwear for. -->
                 <div id="cr-undress" class="cr-undress"></div>
-            </div>
-        </div>
 
-        <div id="cr-stage"></div>
-
-        <div class="cr-footer">
-            <!-- A store's checkout (creator.js, EditAppearance's methods): the total, and how to pay -->
-            <div id="cr-pay" class="cr-pay" hidden>
-                <div class="cr-pay-total"><span>Total</span><b id="cr-pay-total">$0</b></div>
-                <div class="cr-pay-tiles">
-                    <button class="cr-btn cr-pay-tile" data-action="pay" data-method="cash"><b>Cash</b><span id="cr-pay-cash">From your pockets</span></button>
-                    <button class="cr-btn cr-pay-tile" data-action="pay" data-method="bank"><b>Bank</b><span id="cr-pay-bank">Your default account</span></button>
-                </div>
-            </div>
-            <div class="cr-btns">
-                <button id="cr-cancel" class="cr-btn" data-action="cancel">Cancel</button>
-                <button id="cr-save" class="cr-btn cr-btn-primary" data-action="save">Save</button>
-            </div>
+            <!-- NERP PATCH creator-faces: the camera keys (1-4 framing, Q/E turn, R front, H panels) and Esc,
+                 on their own line under the mouse; each is also a button. Built by creator.js (buildKeyLegend). -->
+            <div class="cr-hints cr-key-hints" id="cr-key-hints"></div>
         </div>
     </div>
 </div>

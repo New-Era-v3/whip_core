@@ -94,12 +94,12 @@ local function beginBlackout()
     -- The watch for a picture that comes back without Curtain.Uncover (see above).
     CreateThread(function()
         local open = 0
-        while _logoOn and gen == _blackGen do
+        while _blackout and gen == _blackGen do
             Wait(LOADER_CHECK_MS)
             if gen ~= _blackGen then return end
             open = screenIsBlack() and 0 or open + 1
             if open >= 2 then
-                print('[whip_core:curtain] the picture came back without Curtain.Uncover — loading logo off')
+                print('[whip_core:curtain] the picture came back without Curtain.Uncover — ending blackout')
                 endBlackout()
             end
         end

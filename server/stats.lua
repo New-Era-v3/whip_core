@@ -1509,7 +1509,12 @@ AddEventHandler('onResourceStop', function(res)
                 TriggerClientEvent('whip_core:client:effectRemoved', src, effectName)
             end
         end
-        if touched and Players[src] then Stats._syncModifierStatebag(src) end
+        -- NERP patch: the bag write runs its change handlers at once; inside onResourceStop that clobbered the
+        -- event's data for every resource handling it after whip_core ("msgpack format data is incomplete").
+        -- So it waits for the next tick.
+        if touched and Players[src] then
+            SetTimeout(0, function() if Players[src] then Stats._syncModifierStatebag(src) end end)
+        end
     end
 end)
 

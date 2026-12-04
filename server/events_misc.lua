@@ -683,6 +683,8 @@ local function sanitizeAppearance(appearance)
             faceWeight = clampFloat(hb.faceWeight, 0.0, 1.0, 0.5),
             skinWeight = clampFloat(hb.skinWeight, 0.0, 1.0, 0.5),
             thirdWeight = clampFloat(hb.thirdWeight, 0.0, 1.0, 0.0),
+            -- NERP PATCH creator-skin: a skin picked for any face (a head number), absent for the parents' blend.
+            skin = (type(hb.skin) == 'number' and hb.skin >= 0) and clampInt(hb.skin, 0, 45, 0) or nil,
         },
         faceFeatures = {},
         eyeColor = clampInt(appearance.eyeColor, 0, 31, 0),

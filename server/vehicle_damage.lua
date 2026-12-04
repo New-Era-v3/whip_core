@@ -101,6 +101,23 @@ local function undamaged(d)
     return d.engine >= 1000 and d.body >= 1000 and d.doors == 0 and d.flat == 0 and d.rim == 0
 end
 
+local SELF = GetCurrentResourceName()
+
+--- A dead engine or a wrecked car is held off like any other (server/vehicle_stats.lua engine holds): the stat goes
+--- off, a start is refused, and the next driver is told why. `held` places the hold under `key`, or lets it go; only
+--- a change reaches the registry (reads repeat every sweep).
+local deadHolds = {}   -- ['<vehicleId>:<key>'] = true
+local function holdDeadEngine(vehicleId, key, held, reason)
+    local id = vehicleId .. ':' .. key
+    if (deadHolds[id] == true) == held then return end
+    if held then
+        if VehicleStats.holdEngine(SELF, vehicleId, key, reason) then deadHolds[id] = true end
+    else
+        deadHolds[id] = nil
+        VehicleStats.releaseEngine(SELF, vehicleId, key)
+    end
+end
+
 --- Write one, taking the stat off at its default: an undamaged car carries none of them.
 local function put(vehicleId, name, value)
     if value == STATS[name].default then return VehicleStats.clear(vehicleId, name) end
@@ -165,6 +182,7 @@ function VehicleDamage.read(vehicleId, entity)
         put(vehicleId, 'engineHealth', engine)
         put(vehicleId, 'bodyHealth', body)
     end)
+    holdDeadEngine(vehicleId, 'engineDead', engine <= 0, 'The engine is dead')
 end
 
 --- The car sweep's turn (Vehicles' position sweep, every car out): read it, or offer it again.
@@ -188,6 +206,8 @@ function VehicleDamage.clear(vehicleId)
     end)
     local d = done[vehicleId]
     if d then d.at = GetGameTimer() end
+    -- Fixed: it starts now, not at the next sweep's read.
+    holdDeadEngine(vehicleId, 'engineDead', false)
     Vehicles.announce('damageCleared', { vehicleId = vehicleId })
     return true
 end
@@ -292,7 +312,12 @@ local wrecked = {}
 
 for _, kind in ipairs({ 'despawned', 'deleted', 'released' }) do
     Vehicles.onLife(kind, function(e)
-        if type(e) == 'table' and e.vehicleId then wrecked[e.vehicleId] = nil end
+        if type(e) == 'table' and e.vehicleId then
+            wrecked[e.vehicleId] = nil
+            -- Out of the world: a car brought back is judged afresh (the next read holds a dead engine again).
+            holdDeadEngine(e.vehicleId, 'wrecked', false)
+            holdDeadEngine(e.vehicleId, 'engineDead', false)
+        end
     end)
 end
 
@@ -327,4 +352,5 @@ SecureEvent('whip_core:server:vehicleWrecked', {
     local entity = Vehicles.getEntity(vehicleId)
     if not entity or NetworkGetEntityOwner(entity) ~= source then return end
     wrecked[vehicleId] = isWrecked and entity or nil
+    holdDeadEngine(vehicleId, 'wrecked', isWrecked, 'The car is wrecked')
 end)

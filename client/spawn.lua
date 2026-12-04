@@ -190,7 +190,32 @@ end
 ---
 --- The loading screen covers the join, and the picture goes black UNDER it before it is dismissed (see
 --- the end), so the spawn point is never on screen.
+local function useNewEraLoadingHandoff()
+    return GetConvar('nerp_loading_handoff', '0') == '1'
+        or GetResourceMetadata('nerp_loadingscreen', 'loadscreen_manual_shutdown', 0) == 'yes'
+end
+
+local newEraJoinCoverVisible
+
+function SetNewEraJoinCoverVisible(visible)
+    if newEraJoinCoverVisible == visible then return end
+    newEraJoinCoverVisible = visible
+    TriggerEvent('nerp_loadingscreen:joinCover', visible)
+end
+
+exports('IsNewEraJoinCoverVisible', function()
+    return newEraJoinCoverVisible == true
+end)
+
+exports('GetNewEraLoadingHandoffState', function()
+    if not useNewEraLoadingHandoff() then return nil end
+    if newEraJoinCoverVisible == nil then return 'pending' end
+    return newEraJoinCoverVisible and 'visible' or 'finished'
+end)
+
 local function CompleteJoinSpawn()
+    if useNewEraLoadingHandoff() then SetNewEraJoinCoverVisible(true) end
+
     local sp = Config.DefaultSpawn or vector4(-1023.03, -1660.96, 4.62, 44.92)
 
     -- + 0.0, as SpawnPlayer: natives read an integer in a float slot as raw bits.
@@ -240,7 +265,12 @@ local function CompleteJoinSpawn()
 
     -- The handler below also fades as its first statement (for a restart, where no loading screen
     -- covers anything); here the picture is black already. TriggerEvent is synchronous for local handlers.
-    ShutdownLoadingScreen()
+    if useNewEraLoadingHandoff() then
+        print(('[nerp_loadingscreen] Keeping the loading screen open for character select. Config=%s, manifest=%s')
+            :format(GetConvar('nerp_loading_handoff', '0'), tostring(GetResourceMetadata('nerp_loadingscreen', 'loadscreen_manual_shutdown', 0))))
+    else
+        ShutdownLoadingScreen()
+    end
     TriggerEvent('playerSpawned', { x = x, y = y, z = z, heading = heading })
 
     -- After the event: its handler has taken the picture to black by now (its first statement).
@@ -284,7 +314,7 @@ end
 --- takes the restart route (see isRestart), and a restart is a fresh login anyway.
 --- The landing returns with the screen black; nothing when Config.Landing is switched off.
 local function LandThenShowCharacterSelect()
-    if Landing then Landing.Run() end
+    if Landing and not useNewEraLoadingHandoff() then Landing.Run() end
     ShowCharacterSelect()
 end
 

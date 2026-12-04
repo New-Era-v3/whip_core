@@ -3911,8 +3911,14 @@ end
 --- which is about the key itself (it unlocks a car out of a garage and lets whoever sits in it lock it or reach inside).
 ---@param vehicleId number
 ---@return boolean
-function Vehicles.ignitionReady(vehicleId)
+function Vehicles.ignitionReady(vehicleId)  -- // Nerp Patch
     if Vehicles.isBicycle(vehicleId) then return true end
+
+    local vehicle = Vehicles.getDef(vehicleId)
+    if vehicle and vehicle.session and not vehicle.temp and not vehicle.secure then
+        return true
+    end
+
     return Vehicles.hasKeyInIgnition(vehicleId)
 end
 

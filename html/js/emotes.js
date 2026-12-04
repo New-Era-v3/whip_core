@@ -380,6 +380,25 @@ function setTab(next) {
         if (fn) fn(el);
     });
 
+    // NERP PATCH (emote hover preview): which emote card the cursor rests on, so a resource can show it on a copy of
+    // the player. '' = none. A short delay keeps a sweep across the list from loading every dictionary on the way.
+    let hoverTimer = null;
+    let hoverCmd = '';
+    const hoverEmote = (cmd) => {
+        if (cmd === hoverCmd) return;
+        hoverCmd = cmd;
+        nuiCallback('emoteHover', { cmd });
+    };
+    root.addEventListener('mouseover', (e) => {
+        if (!open || pick || tab !== 'emotes') return;
+        const el = e.target.closest('[data-em="play"]');
+        const cmd = el ? el.dataset.cmd : '';
+        clearTimeout(hoverTimer);
+        hoverTimer = setTimeout(() => hoverEmote(cmd), cmd ? 250 : 120);
+    });
+    root.addEventListener('mouseleave', () => { clearTimeout(hoverTimer); hoverEmote(''); });
+    window.addEventListener('emotesmenu', (e) => { if (!(e.detail && e.detail.open)) { clearTimeout(hoverTimer); hoverEmote(''); } });
+
     root.addEventListener('input', (e) => {
         if (!open || e.target.id !== 'em-search') return;
         search = e.target.value || '';

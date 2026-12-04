@@ -148,6 +148,11 @@ SecureEvent('whip_core:server:me', {
         local id = tonumber(idStr)
         if id and GetPlayerRoutingBucket(id) == bucket and IsPlayerNear(id, at.x, at.y, at.z, range) then
             TriggerClientEvent('whip_core:client:bubble', id, source, text)
+            TriggerClientEvent('chat:addMessage', id, {
+                color = { 192, 132, 252 },
+                template = '{0}: <span style="color: #40e0d0">(({1}))</span>',
+                args = { text, player.fullName },
+            })
         end
     end
 

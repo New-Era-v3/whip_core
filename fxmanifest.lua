@@ -24,6 +24,7 @@ shared_script 'shared/inventory_shape.lua'
 shared_script 'shared/statebags.lua'
 shared_script 'shared/vehicle_logos.lua'
 shared_script 'shared/emote_list.lua'
+shared_script 'shared/emote_list_nerp.lua'
 
 -- before every server and client file
 shared_script 'shared/registry.lua'
@@ -341,6 +342,8 @@ client_scripts {
     'client/vehicle_properties.lua',
     -- before vehicles.lua
     'client/seats.lua',
+    -- Before vehicles.lua, which reads the engine through VehicleEngine.
+    'client/vehicle_engine.lua',
     'client/vehicles.lua',
     -- the next files: after vehicles.lua
     'client/vehicle_points.lua',
@@ -470,8 +473,8 @@ client_scripts {
 
 ui_page 'html/index.html'
 
--- the for-sale sign props
-data_file 'DLC_ITYP_REQUEST' 'stream/forsale_signs/whip_forsale_signs.ytyp'
+-- Registers the for-sale sign post props so CreateObject can spawn them.
+data_file 'DLC_ITYP_REQUEST' 'stream_enhanced/forsale_signs/whip_forsale_signs.ytyp'
 
 -- NUI callbacks answer only whip_core's own page
 nui_callback_strict_mode 'true'

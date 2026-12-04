@@ -87,7 +87,33 @@ root.innerHTML = `
         </div>
     </section>
     <aside class="pm-side">
-        <div class="pm-logo" role="img" aria-label="whip">${logoMarkup('pm-clip')}</div>
+        <div class="pm-logo pm-logo-ne" role="img" aria-label="New Era">
+            <svg viewBox="0 0 1000 250" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <linearGradient id="pm-gold" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stop-color="#fff3b0"/>
+                        <stop offset="0.45" stop-color="#f5c542"/>
+                        <stop offset="0.55" stop-color="#d4a017"/>
+                        <stop offset="1" stop-color="#8a6212"/>
+                    </linearGradient>
+                    <linearGradient id="pm-rule-l" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f5c542" stop-opacity="0"/><stop offset="1" stop-color="#f5c542" stop-opacity="0.9"/></linearGradient>
+                    <linearGradient id="pm-rule-r" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f5c542" stop-opacity="0.9"/><stop offset="1" stop-color="#f5c542" stop-opacity="0"/></linearGradient>
+                    <linearGradient id="pm-shine" gradientUnits="userSpaceOnUse" x1="-300" y1="0" x2="0" y2="60">
+                        <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+                        <stop offset="0.5" stop-color="#fffbe6" stop-opacity="0.9"/>
+                        <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+                        <animateTransform attributeName="gradientTransform" type="translate"
+                            values="-300 0; 1300 0; 1300 0" keyTimes="0; 0.6; 1" dur="3s" repeatCount="indefinite"/>
+                    </linearGradient>
+                </defs>
+                <text x="500" y="150" text-anchor="middle" textLength="980" lengthAdjust="spacingAndGlyphs">NEW ERA</text>
+                <text class="pm-shine" x="500" y="150" text-anchor="middle" textLength="980" lengthAdjust="spacingAndGlyphs">NEW ERA</text>
+                <!-- ROLEPLAY between two gold rules, as the phone's and the pages' New Era lockup (nerp_theme gold-kit .nerp-brand) -->
+                <rect class="pm-rule" x="70" y="213" width="250" height="3" fill="url(#pm-rule-l)"/>
+                <rect class="pm-rule" x="680" y="213" width="250" height="3" fill="url(#pm-rule-r)"/>
+                <text class="pm-sub" x="500" y="228" text-anchor="middle" textLength="300" lengthAdjust="spacing">ROLEPLAY</text>
+            </svg>
+        </div>
         <nav class="pm-menu"></nav>
         <div class="pm-confirm">
             <p class="pm-confirm-q"></p>

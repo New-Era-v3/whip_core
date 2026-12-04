@@ -1565,11 +1565,10 @@ Vehicles.onLife('registered', function(data) showEngineHold(data.vehicleId) end)
 Vehicles.onLife('released', function(data) if data then dropHolds(data.vehicleId) end end)
 Vehicles.onLife('deleted', function(data) if data then dropHolds(data.vehicleId) end end)
 
---- Hold `vehicleId`'s engine off, saying `reason` to its driver. `key` names the hold (the caller's own: a resource
---- may hold one car for two reasons); the same key again replaces its reason. A running engine stops.
+--- Hold `vehicleId`'s engine off for `owner` (a resource name; whip_core's own holds use CORE), saying `reason` to
+--- its driver. `key` names the hold; the same key again replaces its reason. A running engine stops.
 ---@return boolean ok, string|nil why
-exports('HoldVehicleEngine', function(vehicleId, key, reason)
-    local owner = Registry.caller()
+function VehicleStats.holdEngine(owner, vehicleId, key, reason)
     vehicleId = tonumber(vehicleId)
     if not vehicleId or not Vehicles.getDef(vehicleId) then return false, 'no such vehicle' end
     local id = ('%d:%s'):format(vehicleId, tostring(key or 'hold'))
@@ -1580,6 +1579,19 @@ exports('HoldVehicleEngine', function(vehicleId, key, reason)
     if not ok then return false, why --[[@as string]] end
     if (VehicleStats.get(vehicleId, 'engine') or 0) > 0 then VehicleStats.set(vehicleId, 'engine', 0, 'held') end
     return true
+end
+
+--- Let go of `owner`'s hold `key` on `vehicleId`. true when one went.
+---@return boolean released
+function VehicleStats.releaseEngine(owner, vehicleId, key)
+    return (holdReg:remove(owner, ('%d:%s'):format(vehicleId, tostring(key)))) == true
+end
+
+--- Hold `vehicleId`'s engine off, saying `reason` to its driver. `key` names the hold (the caller's own: a resource
+--- may hold one car for two reasons); the same key again replaces its reason. A running engine stops.
+---@return boolean ok, string|nil why
+exports('HoldVehicleEngine', function(vehicleId, key, reason)
+    return VehicleStats.holdEngine(Registry.caller(), vehicleId, key, reason)
 end)
 
 --- Let go of the caller's hold `key` on `vehicleId` (with no key: all of the caller's on it). true when one went, or
@@ -1590,7 +1602,7 @@ exports('ReleaseVehicleEngine', function(vehicleId, key)
     vehicleId = tonumber(vehicleId)
     if not vehicleId then return false, 'vehicleId is a number' end
     if key ~= nil then
-        if (holdReg:remove(owner, ('%d:%s'):format(vehicleId, tostring(key)))) == true then return true end
+        if VehicleStats.releaseEngine(owner, vehicleId, key) then return true end
         return false, ('you hold no engine hold %q on that car'):format(tostring(key))
     end
     local went = false

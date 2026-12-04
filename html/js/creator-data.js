@@ -55,6 +55,8 @@ export const GLYPHS = {
     watch:    svg('<circle cx="12" cy="12" r="4.5"/><path d="M12 9.5V12l1.8 1"/><path d="M9.5 7.8 10 3h4l.5 4.8"/><path d="M9.5 16.2 10 21h4l.5-4.8"/>'),
     bracelet: svg('<path d="M5 12a7 7 0 0 1 14 0 7 7 0 0 1-14 0Z"/><path d="M12 5v1.5"/><path d="M12 17.5V19"/><path d="M5.5 9.5 7 10.2"/><path d="M18.5 9.5 17 10.2"/>'),
     none:     svg('<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>'),
+    // A gloved hand, fingers up (NERP PATCH creator-wardrobe: the Gloves tab).
+    glove:    svg('<path d="M8 20v-4.5L5.5 11.8a1.3 1.3 0 0 1 2-1.6L9 12V5.2a1.2 1.2 0 0 1 2.4 0V11V4.2a1.2 1.2 0 0 1 2.4 0V11V5.2a1.2 1.2 0 0 1 2.4 0V12v-4a1.2 1.2 0 0 1 2.4 0v6.5c0 2.6-1.4 4.2-3 5.5"/><path d="M8 17.5h7.5"/>'),
     // An anchor, the tattoo-flash classic.
     tattoo:   svg('<circle cx="12" cy="5" r="2"/><path d="M12 7v13"/><path d="M8.5 10h7"/><path d="M5 13c0 4 3 7 7 7s7-3 7-7"/><path d="M3.5 14.5 5 13l1.5 1.5"/><path d="M20.5 14.5 19 13l-1.5 1.5"/>'),
     // A coat hanger: a saved outfit.
@@ -123,6 +125,42 @@ export const FEATURE_GROUPS = [
       x: { idx: 19, label: 'Thickness', neg: 'Thin',  pos: 'Thick' } },
 ];
 
+// ---- Heritage heads by sex (NERP PATCH creator-faces) ----
+// GTA's 46 heritage heads as SetPedHeadBlendData numbers them: 0-20 and 42-44 are men's faces,
+// 21-41 and 45 women's. The Heritage grid shows one side at a time (HERITAGE_SEX below).
+export const HEADS = {
+    female: [...Array.from({ length: 21 }, (_, i) => 21 + i), 45],
+    male:   [...Array.from({ length: 21 }, (_, i) => i), 42, 43, 44],
+};
+// The filter chips over the Heritage grid, and the side each parent tab opens on.
+export const HERITAGE_SEX = [
+    { id: 'female', label: 'Female' },
+    { id: 'male',   label: 'Male' },
+    { id: 'all',    label: 'All' },
+];
+export const HERITAGE_SEX_DEFAULT = ['female', 'male', 'all'];   // Mother, Father, Grandparent
+
+// ---- Skin tones (NERP PATCH creator-skin) ----
+// The skin of each of the 46 heritage heads, by head number: the colour of the forehead in its picture (whip_media
+// 00_head). Picking one puts that skin on any face (headBlend.skin), apart from the parents' shape blend.
+export const SKIN_TONES = [
+    '#fecdb6', '#fec6b0', '#8d6256', '#926354', '#db9b7d', '#dda183', '#f0b38b', '#f0b28a', '#be8067', '#cc896e',
+    '#de9c7d', '#e29b7a', '#fecebb', '#fdc9ae', '#926352', '#845e50', '#dea087', '#f5ba93', '#eeb48a', '#c28266',
+    '#efa989', '#fed7bc', '#ffd8bc', '#8f6759', '#946656', '#d1957c', '#d4987c', '#efb990', '#fbbf96', '#ca8a6f',
+    '#cc8a6d', '#e9a27f', '#e6a280', '#fedcc3', '#fed9be', '#93685a', '#926a5c', '#d49a83', '#d2987b', '#f4c098',
+    '#f5c29d', '#e49c7a', '#feccb7', '#fecfb9', '#fecab4', '#fedec5',
+];
+
+// ---- Camera keys (NERP PATCH creator-faces) ----
+// The framings the number keys jump to (client/appearance.lua CAM_FRAMINGS), and how far Q/E turn.
+export const CAM_KEYS = [
+    { key: '1', preset: 'face',  label: 'Face' },
+    { key: '2', preset: 'torso', label: 'Torso' },
+    { key: '3', preset: 'legs',  label: 'Legs' },
+    { key: '4', preset: 'body',  label: 'Body' },
+];
+export const CAM_TURN_STEP = 30;
+
 // ---- Category tree ----
 //
 // The left rail, in render order. `cluster` breaks the rail into its visual
@@ -160,9 +198,14 @@ export const CATEGORIES = [
       overlays: [ { key: 'chestHair', label: 'Chest Hair' } ] },
 
     { id: 'mask',      label: 'Mask',       cluster: 'apparel', kind: 'component', glyph: 'mask',     cam: 'torso', comp: 1 },
-    { id: 'tops',      label: 'Tops',       cluster: 'apparel', kind: 'component', glyph: 'jacket',   cam: 'torso', comp: 11, one: 'Top' },
+    // NERP PATCH creator-wardrobe: the top, its undershirt and its arms are one piece, "Upper body": the
+    // undershirt is picked in the top's band (Combinations) and the arms follow the top (nerp_clothing wardrobe). The
+    // Undershirt tab shows only where the editor has no Tops tab (a store that sells undershirts alone).
+    { id: 'tops',      label: 'Upper body', cluster: 'apparel', kind: 'component', glyph: 'jacket', cam: 'torso', comp: 11, one: 'Top' },
     { id: 'undershirt', label: 'Undershirt', cluster: 'apparel', kind: 'component', glyph: 'tshirt',  cam: 'torso', comp: 8 },
-    { id: 'arms',      label: 'Arms',       cluster: 'apparel', kind: 'component', glyph: 'shirt',    cam: 'torso', comp: 3 },
+    // The arms tab is Gloves (nerp_clothing wardrobe gloves-<body>): the gloves that fit the arms the top wears, and None.
+    // The arms themselves follow the top, or are picked in its band when GTA says nothing.
+    { id: 'arms',      label: 'Gloves',     cluster: 'apparel', kind: 'component', glyph: 'glove',    cam: 'torso', comp: 3, one: 'Gloves' },
     { id: 'legs',      label: 'Legs',       cluster: 'apparel', kind: 'component', glyph: 'pants',    cam: 'legs',  comp: 4 },
     { id: 'shoes',     label: 'Shoes',      cluster: 'apparel', kind: 'component', glyph: 'shoe',     cam: 'legs',  comp: 6 },
     { id: 'accessory', label: 'Accessory',  cluster: 'apparel', kind: 'component', glyph: 'chain',    cam: 'torso', comp: 7 },

@@ -15,7 +15,7 @@ Config = {}
 
 -- 1. New characters
 
-Config.MaxCharacters = 4      -- Characters per player, up to 30. Each has a hero shot (Config.CharSelect.slots);
+Config.MaxCharacters = 2      -- Characters per player, up to 30. Each has a hero shot (Config.CharSelect.slots);
                               -- one with no shot of its own shows another until it has one.
 
 -- Where a brand new character wakes up. vector4 is x, y, z, heading.
@@ -42,19 +42,20 @@ Config.BlockOwnCharacterTransfers = true
 Config.ContainerSlots = {
     -- Main inventory: five columns, four rows showing, then it scrolls. Any number works.
     player    = 30,
-    accessory = 5,    -- The small strip: Phone, Money and three Keys (Config.AccessoryStrip below).
+    accessory = 21,   -- The Equipped strip: Phone, Money and three Keys (Config.AccessoryStrip below),
+                      -- then nerp_clothing's worn clothes (6-16) and nerp_inventory's gear slots (17-21).
 }
 
 Config.MaxWeight = {   -- Kilograms
     player    = 80.0,   -- everything a character carries, the accessory strip included
-    accessory = 10.0,   -- the strip on its own, inside the 80
+    accessory = 25.0,   -- the strip on its own, inside the 80 (raised for the nerp_inventory gear slots)
 }
 
 -- What the inventory and shops show weights in, until a player picks their own (Server Settings → Map & HUD).
 --   'kg' = grams under a kilo, kilograms from one up
 --   'lb' = ounces under a pound, pounds from one up
 -- Weights in this file and in RegisterItem are kilograms either way.
-Config.WeightUnit = 'kg'
+Config.WeightUnit = 'lb'
 
 -- The small strip beside the inventory: slot 1 Phone, slot 2 Money (cash or a wallet), slots 3 to 5 Key. A car key
 -- in a Key slot goes into the ignition by itself when its holder takes the driver's seat, and back when they get
@@ -327,7 +328,7 @@ Config.MinimapMask = 'rounded'
 --   'black'    black discs in a white rim that drains as the stat does, no capsule behind them (it shows only for a
 --              notification or chat), a white frame and whip's dark map on the minimap, the waypoint route in blue
 --   'classic'  the gauges as discs that fill white, inside the capsule
-Config.HudSkin = 'black'
+Config.HudSkin = 'classic'   -- nerp_hud replaces these gauges and only hides the classic ones; 'black' brings WHIP's HUD back on load
 
 -- true: while a player aims, GTA's reticle is replaced by a small dot where the weapon points (red against a wall).
 -- Not for melee weapons or the petrol can. false: GTA's own reticle.
@@ -678,10 +679,10 @@ Config.VehicleDamage = {
 -- There is no list of locations: client/atm.lua looks for these models near the player and puts a prompt on what it
 -- finds, so an MLO that adds a bank works with no edit here.
 Config.AtmProps = {
-    'prop_atm_01',
-    'prop_atm_02',
-    'prop_atm_03',
-    'prop_fleeca_atm',
+    -- 'prop_atm_01',
+    -- 'prop_atm_02',
+    -- 'prop_atm_03',
+    -- 'prop_fleeca_atm',
 }
 
 -- Cash machines the server should know besides GTA's own (server/atm_positions.lua): those a map mod or an MLO adds,
@@ -1345,16 +1346,15 @@ Config.LoreVoice = {
 -- to the catalog, list them in Config.PropSeeds, or look at a prop in game and type /prop add <category>. To take
 -- one out, place it, look at it and type /prop remove. Pictures come from whip_media_props (img/props/<model>.webp).
 -- Categories are listed in the order written here. Clusters are the rail's top row: pick a group and only that
--- group's categories show. A category with no cluster, or an unknown one, falls into the first. A cluster's model is
--- the prop pictured on its card (its glyph shows without one, or while the picture is missing).
+-- group's categories show. A category with no cluster, or an unknown one, falls into the first.
 Config.PropClusters = {
-    { key = 'furniture', label = 'Furniture', glyph = 'sofa',    model = 'apa_mp_h_stn_chairarm_23' },        -- Armchair 8
-    { key = 'fittings',  label = 'Fittings',  glyph = 'tap',     model = 'ba_prop_battle_lights_wall_l_a' },  -- Wall light 12 (warm)
-    { key = 'dressing',  label = 'Dressing',  glyph = 'plant',   model = 'bkr_prop_coke_doll' },              -- Coke doll
-    { key = 'scenes',    label = 'Scenes',    glyph = 'barrier', model = 'bkr_prop_meth_table01a' },          -- Meth table 1a (crates, barriers, loot: the Director's too)
-    { key = 'everyday',  label = 'Everyday',  glyph = 'food',    model = 'ba_prop_club_water_bottle' },       -- Club water bottle
-    { key = 'leisure',   label = 'Leisure',   glyph = 'ball',    model = 'ch_prop_arcade_claw_plush_01a' },   -- Arcade claw plush 1a
-    { key = 'outside',   label = 'Outside',   glyph = 'tree',    model = 'apa_prop_flag_australia' },         -- Flag australia
+    { key = 'furniture', label = 'Furniture', glyph = 'sofa' },
+    { key = 'fittings',  label = 'Fittings',  glyph = 'tap' },
+    { key = 'dressing',  label = 'Dressing',  glyph = 'plant' },
+    { key = 'scenes',    label = 'Scenes',    glyph = 'barrier' },   -- crates, barriers, loot: the Director's too
+    { key = 'everyday',  label = 'Everyday',  glyph = 'food' },
+    { key = 'leisure',   label = 'Leisure',   glyph = 'ball' },
+    { key = 'outside',   label = 'Outside',   glyph = 'tree' },
 }
 
 Config.PropCategories = {
@@ -1418,9 +1418,9 @@ Config.GroundItemPickupRange = 2.0     -- How close before dropped items show in
 Config.GroundItemStreamRange = 100.0   -- How far away dropped items still appear in the world (door lock changes ride this too: keep it 50 or more)
 Config.PlaceItemRange        = 10.5    -- How far away you can set an item down (metres, from the camera)
 
--- The item's picture and "Burger x2" in the capsule at the bottom when a player gets (green) or loses (red) an item,
--- any way: a shop, a job, an admin, a pick up, another player. `removed` false shows only what they get.
-Config.ItemNotices = { enabled = true, removed = true }
+-- The box at the side of the screen when a player gets or loses an item (any way: a shop, a job, an admin, a
+-- pick up, another player). `removed` false shows only what they get; `position` is 'right', 'left' or 'bottom'.
+Config.ItemNotices = { enabled = true, removed = true, position = 'right' }
 
 -- How the player moves while holding an item out to give it: `walk` is a /walk name ('trash'), or nil for their own
 -- walk; `speed` is 'jog' (no sprint), 'walk' (no running) or nil (as fast as they like). A resource can set its own
@@ -1533,7 +1533,8 @@ Config.SkillCheckDifficulty = {
 -- The game whip's own lockpicks play (car and door lockpicks at medium, the ignition hack at hard): 'ring', the
 -- check above, or the name of a game another resource adds (Whip.skillCheckGame). If that resource is not
 -- running, the ring is played and the console says so.
-Config.LockpickGame = 'ring'
+-- NERP EDIT: lockpicks play nerp_minigames' Skillcheck (falls back to the ring if nerp_minigames is not running).
+Config.LockpickGame = 'nerp.skillcheck'
 
 
 -- 11. Character select screen
@@ -1545,7 +1546,7 @@ Config.LockpickGame = 'ring'
 -- The landing page: the first thing a player sees after the loading screen, a camera shot with the whip logo and
 -- "Press any button to continue". Only when joining; /logout and a whip_core restart go straight to the character screen.
 Config.Landing = {
-    enabled = true,   -- false = straight to the character screen
+    enabled = false,   -- false = straight to the character screen
 
     -- Where the shot is taken from. `rot` is pitch, roll, yaw.
     camera = {

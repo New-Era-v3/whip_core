@@ -649,6 +649,7 @@ end
 function Emotes.closeMenu()
     if not menuOpen then return end
     menuOpen = false
+    TriggerEvent('whip_core:emotePreview', nil)   -- NERP PATCH: end the hover preview
     Focus.release('emotes')
     SendNUIMessage({ action = 'emotesClose' })
     local p = picker
@@ -662,6 +663,18 @@ end
 RegisterNUICallback('emotesClose', function(_, cb)
     cb('ok')
     Emotes.closeMenu()
+end)
+
+-- NERP PATCH (emote hover preview): the card under the cursor. A resource listens for 'whip_core:emotePreview' and shows
+-- the emote on a copy of the player (nerp_emotepreview). nil = nothing hovered or the menu closed.
+RegisterNUICallback('emoteHover', function(d, cb)
+    cb('ok')
+    if picker then return end
+    local def = byCmd[tostring(d and d.cmd or '')]
+    TriggerEvent('whip_core:emotePreview', def and {
+        cmd = def.cmd, dict = def.dict, anim = def.anim, scenario = def.scenario,
+        loop = def.loop, move = def.move, freeze = def.freeze, props = def.props,
+    } or nil)
 end)
 
 RegisterNUICallback('emotePlay', function(d, cb)

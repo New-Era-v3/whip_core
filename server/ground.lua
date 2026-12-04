@@ -1206,7 +1206,20 @@ function GroundItems.deleteItem(id)
     -- would lose the caller.
     local row = GroundItems.cache[id]
     local askedBy = Log.byCaller() or 'by whip_core'
+    -- NERP patch: a resource deleting a pile takes the pickup lock like whip_core's own handlers. A split or
+    -- a partial pickup waiting on its database write still shows the old amount in the cache; a delete that
+    -- ran beside it let the caller give that stale amount while the split kept its half (duplication).
+    -- Locked for the whole delete, so neither can start while the other waits.
+    if row then
+        local held = GroundItems._pickupLocks[id]
+        if held and (GetGameTimer() - held) < PICKUP_LOCK_TTL_MS then
+            return false, 'Someone else is using that'
+        end
+        GroundItems._pickupLocks[id] = GetGameTimer()
+    end
     local ok, err = GroundItems.delete(id)
+    -- A delete that took the row forgot the lock with it; one that failed must hand it back.
+    if row and not ok and GroundItems.cache[id] then GroundItems._pickupLocks[id] = nil end
     if ok and row then
         Log.write(nil, 'lost', {
             itemKey = row.item, amount = row.amount,
