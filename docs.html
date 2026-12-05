@@ -10424,7 +10424,7 @@ exports.whip_gunny:ApplyWeaponAttachments(npc, `WEAPON_PISTOL`, 'gunny_pistol', 
 
 <h3 id="rope-owners">Settings<span class="owner-tag">Server owners</span></h3>
 <ul>
-<li><strong>/whip → Settings → Rope</strong> has the rules (who may handle a rope, tying, reach), length and node count, ropes per player, collisions, hanging and holding. How it pulls and looks is in whip_rope's <code>config.lua</code>.</li>
+<li><strong>/whip → Settings → Rope</strong> has the length and node count, ropes per player, the rope engine and look, the rules (who may handle a rope, tying, hanging) and what a rope bumps into. Everything else, how it pulls, each look's details, reach, holding and being dragged, is in whip_rope's <code>config.lua</code>.</li>
 <li>A rope keeps the length and node count it was made with.</li>
 <li>Players who leave with ropes out get them back at their next login, even after a restart.</li>
 <li>With <code>Config.Rules.AnyoneCanHandle</code> on (the default), anyone can pick up, untie or coil up anyone's rope; coiling gives the item to whoever coils it.</li>
@@ -10576,7 +10576,7 @@ local id, why = exports.whip_rope:CreateRope({
 })
 if not id then print('no tow line: ' .. why) return end</code></pre>
   <details class="more"><summary>How <code>maxStretch</code> holds</summary>
-  <p>The pull is at most a very strong hose's: a snag jolts the car, and the rope stretches for a moment up to twice <code>maxStretch</code> (<code>Config.Coupling.HardCeiling</code>), where it holds. A car driving away from something that doesn't move is never held back. With <code>watch.stretch</code> above <code>maxStretch</code>, the notice comes only when neither end can follow: whip_fuel's hose (0.3 and 0.35) is told only when a car drives off with the nozzle in.</p>
+  <p>The pull is at most a very strong hose's: a snag jolts the car, and the rope stretches for a moment up to twice <code>maxStretch</code> (<code>Config.Coupling.HardCeiling</code>), where it holds, and a prop on it is dragged along whatever it weighs. A car driving away from something that doesn't move is held only at that ceiling, so the notice comes first. With <code>watch.stretch</code> above <code>maxStretch</code>, the notice comes only when neither end can follow: whip_fuel's hose (0.3 and 0.35) is told only when a car drives off with the nozzle in.</p>
   </details>
 </div></div>
 
@@ -10612,14 +10612,14 @@ if not id then print('no tow line: ' .. why) return end</code></pre>
 <div class="export-header"><span class="export-name">RemoveRope(id)</span><span class="export-side side-server">SERVER</span></div>
 <div class="export-body">
   <p>Removes a rope your resource made, on every game.</p>
-  <div class="return-info"><strong>Returns: </strong><code>true</code>, or <code>false</code> when it's another resource's or already gone</div>
+  <div class="return-info"><strong>Returns: </strong><code>true</code>, or <code>false, reason</code>: <code>'not your rope'</code> (another resource's, or already gone)</div>
 </div></div>
 
 <div class="export-card" id="getrope" data-search="getrope rope read ends length kind held">
 <div class="export-header"><span class="export-name">GetRope(id)</span><span class="export-side side-server">SERVER</span></div>
 <div class="export-body">
   <p>Any rope's tag, ends and length, a player's or a resource's.</p>
-  <div class="return-info"><strong>Returns: </strong><code>{ kind, origin, tail, length }</code> (its <a href="#rope-ends">ends</a> as the server keeps them), or <code>nil</code></div>
+  <div class="return-info"><strong>Returns: </strong><code>{ kind, origin, tail, length }</code> (its <a href="#rope-ends">ends</a> as the server keeps them), or <code>false, reason</code>: <code>'no such rope'</code></div>
 <pre><code class="lang-lua">local rope = exports.whip_rope:GetRope(id)
 if rope and rope.tail.type == 'held' then print(rope.tail.heldBy, rope.length) end</code></pre>
 </div></div>
@@ -10635,7 +10635,7 @@ if rope and rope.tail.type == 'held' then print(rope.tail.heldBy, rope.length) e
   <tr><td>id</td><td>number</td><td>The rope's id</td></tr>
   <tr><td>which</td><td>string</td><td><code>'origin'</code> or <code>'tail'</code></td></tr>
   </table>
-  <div class="return-info"><strong>Returns: </strong>the entity, or <code>nil</code>: not tied to one, not streamed in yet, or no such rope here</div>
+  <div class="return-info"><strong>Returns: </strong>the entity, or <code>false, reason</code>: <code>'not tied to a car or prop here'</code> (not tied to one, or not streamed in yet), <code>'no such rope here'</code>, or a bad <code>which</code></div>
 </div></div>
 
 <h3 id="rope-notices">The notices</h3>
