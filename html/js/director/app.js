@@ -25,7 +25,8 @@ import { groupName, expandThings } from './refs.js';
 import { TABS, isTab, ICON, renderTab, writeField, writeSeg, writeValue, refreshMenuUnder, growRows,
          tasksOf, pointNumbers, taskPoints, sliderPct, sliderText, renderCards, takesOf, rollLoot, worldsOf,
          dhmsChoices, carModels, MAX_CAR_MODELS, problemsFor, outfitRandom, defaultLore, FREEMODE, lookOf, repeatShown,
-         MANY, multiThings, sharedOf, lootContainer, thingTabText, isStage, taskCount, FIRST_STAGE } from './panels.js';
+         MANY, multiThings, sharedOf, lootContainer, thingTabText, isStage, taskCount, FIRST_STAGE,
+         setFold, hintsHidden, setHintsHidden, cardHead, tabCount } from './panels.js';
 import { initTutorial, tutorialOpened, tutorialKey, tutorialMenu, tutorialRunning } from './tutorial.js';
 import { initPad, padAnalog, padNav, padHints, padHide } from './pad.js';
 import { trySkillCheck, tryProgress } from './try.js';
@@ -62,9 +63,9 @@ const ed = {
     weapons: [],           // GTA's weapons this game has: { name, label, group } (directorOpen)
     tasks: null,           // what a placed thing's Tasks can hold (readTasks): { groups, types, order, max }
     taskOpen: null,        // the task row open on a thing's page: '<worldId>~<step key>'
-    taskPick: null,        // the thing whose + Task picker is up, over its page
-    taskPickStage: null,   // + Task inside a stage: the stage it goes at the end of (panels.js FIRST_STAGE, or its Stage's key)
-    taskCopy: null,        // Copy existing, over a thing's page: { id, from } (from: the thing whose tasks are shown, or null)
+    taskPick: null,        // the thing whose Add a task picker is up, over its page
+    taskPickStage: null,   // a stage's Add a task: the stage it goes at the end of (panels.js FIRST_STAGE, or its Stage's key)
+    taskCopy: null,        // Copy tasks, over a thing's page: { id, from } (from: the thing whose tasks are shown, or null)
     voicePick: null,       // a GTA Speech step's voice picker, over its thing's page: { id, k, query, group }
     cardPickFor: null,     // a Wait step picking its card: { id, k } (the next card clicked on the grid: ed.select)
     speech: null,          // the game's voices and their lines, once read (loadSpeech)
@@ -94,6 +95,7 @@ const ed = {
 let root, colEl, sideEl, canvas, statusTimer = null;
 let drawnView = '';   // the tab or page the column last drew (drawColumn keeps its scroll while it stays)
 let sideView = '';    // the same for the card's page on the right (drawSide)
+let sideHead = '';    // its head as last drawn (drawSide)
 let shown = false, away = false;
 let framePending = false;   // the scenario was opened out of sight: its grid is framed once the page shows
 let modal = null;   // { resolve }
@@ -1688,7 +1690,12 @@ function drawColumn() {
         if (list) list.scrollTop = ed.palScroll;
     }
     const tabs = colEl.querySelector('.dr-tabs');
-    tabs.querySelectorAll('.dr-tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === ed.homeTab));
+    tabs.querySelectorAll('.dr-tab').forEach((t) => {
+        t.classList.toggle('on', t.dataset.tab === ed.homeTab);
+        const count = tabCount(ed, t.dataset.tab);
+        const em = t.querySelector('em');
+        if (em && em.textContent !== count) em.textContent = count;
+    });
     showUses(false);
     // The world builder's panel draws the same page (builder.page), and hears what changed.
     drawPane();
@@ -1723,7 +1730,7 @@ function drawSide() {
     const body = sideEl.querySelector('.dr-side-body');
     root.classList.toggle('side-open', on);
     if (!on) {
-        if (!sideEl.hidden) { sideEl.hidden = true; body.innerHTML = ''; sideView = ''; }
+        if (!sideEl.hidden) { sideEl.hidden = true; body.innerHTML = ''; sideView = ''; sideHead = ''; }
         return;
     }
     sideEl.hidden = false;
@@ -1731,11 +1738,23 @@ function drawSide() {
     const scroll = view === sideView ? body.scrollTop : 0;
     sideView = view;
     body.classList.toggle('split', !!ed.picker);
-    // (No way back at its top: its X is.)
+    // The card's head stays at the top as its page (or the item picker over it) scrolls. (No way back at its top: its
+    // X is.)
+    const head = cardHead(ed);
+    if (sideHead !== head) { sideEl.querySelector('.dr-side-head').innerHTML = head; sideHead = head; }
     ed.sidePage = true;
     body.innerHTML = renderTab(ed);
     ed.sidePage = false;
     body.scrollTop = scroll;
+    fitMore(body);
+}
+
+/** A card's description's More only where its two lines cut it short (panels.js descHtml). */
+function fitMore(body) {
+    for (const d of body.querySelectorAll('.dr-card-desc.clamp')) {
+        const more = d.nextElementSibling;
+        if (more && more.dataset.act === 'desc-more') more.hidden = d.scrollHeight <= d.clientHeight + 1;
+    }
 }
 
 // ---- THE COLUMN AWAY (the full editor): the blueprint the whole screen ----
@@ -2166,7 +2185,7 @@ async function onAct(act, el) {
             ed.changed();
             return;
         }
-        // Simulate randomness: one roll of every slot in place of the layout (Roll again), until Return to edit.
+        // Simulate (the card's toolbar): one roll of every slot in place of the layout (Roll again), until Return to edit.
         case 'loot-sim': {
             const n = findNode(ed.doc, el.dataset.id);
             // (Laid out on the one of its containers with the most slots: panels.js lootContainer.)
@@ -2203,15 +2222,6 @@ async function onAct(act, el) {
             if (changed) ed.changed();
             return;
         }
-        // The card list's chips: the list scrolled to that kind.
-        case 'pal-jump': {
-            // (The list beside these chips: the column's, or the Blueprint window's in the world builder.)
-            const top = el.closest('.dr-pal-top');
-            const list = (top && top.parentNode.querySelector('.dr-pal-list')) || colEl.querySelector('.dr-pal-list');
-            const head = list && list.querySelector(`.dr-cat[data-cat="${CSS.escape(el.dataset.cat)}"]`);
-            if (head) list.scrollTop = head.offsetTop - 4;   // the list is the heads' offset parent
-            return;
-        }
         // A Dialog Line answer's rules (panels.js ruleField): open one at a time, or take them off.
         case 'rule-open': {
             const k = el.dataset.id + ':' + el.dataset.k;
@@ -2230,12 +2240,6 @@ async function onAct(act, el) {
         case 'build-open': return openBuilder(null);
         case 'autosave': {
             try { localStorage.setItem(AUTOSAVE_KEY, autosaveOn() ? 'off' : 'on'); } catch (_) { /* no storage: it stays on */ }
-            return drawColumn();
-        }
-        case 'card-style': {
-            const style = el.dataset.style === 'classic' ? 'classic' : 'board';
-            try { localStorage.setItem(CARD_STYLE_KEY, style); } catch (_) { /* no storage: for this time only */ }
-            canvas.setStyle(style);
             return drawColumn();
         }
         case 'build': {
@@ -2262,6 +2266,45 @@ async function onAct(act, el) {
         }
         // ---- a placed thing's page: its tabs (panels.js thingTabs) ----
         case 'thing-tab': commitField(); ed.thingTab = el.dataset.tab; ed.taskPick = null; ed.taskCopy = null; ed.voicePick = null; return drawColumn();
+        // A group of its page folded or opened (panels.js groupsHtml): in place, so the page keeps where it is scrolled to;
+        // remembered per kind on this PC.
+        case 'fold': {
+            const sec = el.closest('.dr-fold');
+            if (!sec) return;
+            const open = !sec.classList.contains('open');
+            sec.classList.toggle('open', open);
+            el.setAttribute('aria-expanded', String(open));
+            // (One with no name, the card list's while a search opens them all, is not remembered.)
+            if (el.dataset.fold) setFold(ed, el.dataset.fold, open);
+            // (Folded with one of its items open, a route's point or a start point: that item shuts too, else the next
+            // draw opens the group again to show it: panels.js groupsHtml's `force`.)
+            if (!open && sec.dataset.held === '1' && ed.taskOpen) {
+                commitField();
+                ed.taskOpen = null;
+                return drawColumn();
+            }
+            return;
+        }
+        // A head's Hints switch (a thing's, a card's): every page's hints shown or hidden, on this PC (why a control is
+        // off still shows). In place, on every page up (a card's head is outside its page: the panel's own).
+        case 'hints': {
+            const off = !hintsHidden(ed);
+            setHintsHidden(ed, off);
+            document.querySelectorAll('.dr-thing, .dr-card-page').forEach((p) => p.classList.toggle('hints-off', off));
+            document.querySelectorAll('.dr-hints-btn[data-act="hints"]').forEach((b) => {
+                b.setAttribute('aria-checked', String(!off));
+                const sw = b.querySelector('.dr-switch');
+                if (sw) sw.classList.toggle('on', !off);
+            });
+            return;
+        }
+        // A card's description past two lines: all of it, or two again (kept for this session).
+        case 'desc-more': {
+            ed.descOpen = !ed.descOpen;
+            document.querySelectorAll('.dr-card-desc').forEach((d) => d.classList.toggle('clamp', !ed.descOpen));
+            document.querySelectorAll('[data-act="desc-more"]').forEach((b) => { b.textContent = ed.descOpen ? 'Less' : 'More'; });
+            return;
+        }
         // ---- another resource's button on a thing's page (panels.js thingButtons) ----
         case 'thing-button': {
             const w = findWorld(ed.doc, el.dataset.id);
@@ -2358,7 +2401,7 @@ async function onAct(act, el) {
         // ---- a placed thing's tasks (panels.js tasksGroup) ----
         case 'task-add': commitField(); ed.taskPick = el.dataset.id; ed.taskPickStage = el.dataset.stage || null; ed.taskOpen = null; return drawColumn();
         case 'task-pick-back': commitField(); ed.taskPick = null; ed.taskCopy = null; return drawColumn();
-        // Copy existing (panels.js taskCopier): another thing of its kind, its tasks looked at, then copied onto this one.
+        // Copy tasks (panels.js taskCopier): another thing of its kind, its tasks looked at, then copied onto this one.
         case 'task-copy': commitField(); ed.taskCopy = { id: el.dataset.id, from: null }; ed.taskOpen = null; return drawColumn();
         case 'task-copy-from': if (ed.taskCopy) ed.taskCopy.from = el.dataset.from || null; return drawColumn();
         case 'task-copy-back': ed.taskCopy = null; return drawColumn();
@@ -2400,9 +2443,9 @@ async function onAct(act, el) {
             if (!Array.isArray(w.def.tasks.list)) w.def.tasks.list = [];
             const k = stepKey(w.def.tasks.list, w);
             const step = newStep(k, def);
-            // (+ Stage: a name none of its stages has yet, "Stage 2" on: the tasks before any Stage are stage 1.)
+            // (Add a stage: a name none of its stages has yet, "Stage 2" on: the tasks before any Stage are stage 1.)
             if (def.stage) step.name = freeStageName(w.def.tasks.list);
-            // (+ Task inside a stage: at the end of that stage; a Stage, and the + Task under the list, at the end.)
+            // (A stage's Add a task: at the end of that stage; a Stage, and a list's with no stages, at the end.)
             const list = w.def.tasks.list;
             list.splice(def.stage || ed.taskPick !== w.id ? list.length : stageEnd(list, ed.taskPickStage), 0, step);
             ed.taskPickStage = null;
@@ -2413,6 +2456,22 @@ async function onAct(act, el) {
             // One that goes somewhere: its point at once, in front of the camera, when the world builder is open.
             if (building && def.fields.some((f) => f.kind === 'point')) placePoint(w, k);
             return;
+        }
+        // Start a new stage here (panels.js splitHere): a Stage put in before this task, so it and the ones after it are
+        // a stage of their own, opened for its name. Never before a stage's first task (the stage before would be empty).
+        case 'task-split': {
+            const w = findWorld(ed.doc, el.dataset.id);
+            const list = w ? tasksOf(w).list : [];
+            const i = list.findIndex((s) => s.k === el.dataset.k);
+            const def = w && ed.tasks && ed.tasks.order.map((t) => ed.tasks.types.get(t)).find((d) => d && d.stage && d.kinds.includes(w.kind));
+            if (i < 1 || isStage(ed, list[i - 1]) || !def || list.length >= (ed.tasks.max || 40)) return;
+            commitField();
+            const k = stepKey(list, w);
+            const step = newStep(k, def);
+            step.name = freeStageName(list);
+            list.splice(i, 0, step);
+            ed.taskOpen = w.id + '~' + k;
+            return ed.changed();
         }
         case 'task-open': {
             const key = el.dataset.id + '~' + el.dataset.k;
@@ -2553,7 +2612,8 @@ async function onAct(act, el) {
             const f = def && (def.props || []).find((x) => x.key === 'difficulty');
             const difficulty = typeof n.props.difficulty === 'string' && n.props.difficulty ? n.props.difficulty : (f && f.default) || 'hard';
             // (The page may be up twice: the editor's column and the world builder's panel.)
-            const out = (text) => document.querySelectorAll(`[data-try-out="${CSS.escape(n.id)}"]`).forEach((o) => { o.textContent = text; });
+            // (Its line sits in the toolbar, cut short when long: its tooltip has all of it.)
+            const out = (text) => document.querySelectorAll(`[data-try-out="${CSS.escape(n.id)}"]`).forEach((o) => { o.textContent = text; o.title = text; });
             out('');
             nuiCallback('directorSkillLevel', { difficulty }).then((r) => {
                 if (!r || !r.ok) { out((r && r.why) || 'The ring could not be drawn'); return; }
@@ -2760,6 +2820,7 @@ async function onAct(act, el) {
         case 'add-var': {
             const id = freeId(new Set(ed.doc.vars.map((v) => v.id)), 'var');
             ed.doc.vars.push({ id, type: 'number', default: 0 });
+            setFold(ed, 'var:' + id, true);   // (open, to be named: panels.js varsTab)
             return ed.changed();
         }
         case 'remove-var': {
@@ -3198,7 +3259,7 @@ function freeStageName(list) {
     return `Stage ${n}`;
 }
 
-/** Copy existing: `fromId`'s tasks become `id`'s, their points where `fromId`'s are, asked first when `id` has tasks of
+/** Copy tasks: `fromId`'s tasks become `id`'s, their points where `fromId`'s are, asked first when `id` has tasks of
  *  its own (they are replaced). Each step gets a key of its own, so none is taken for one of the old steps' points. */
 async function copyTasks(id, fromId) {
     const w = findWorld(ed.doc, id), x = findWorld(ed.doc, fromId);
@@ -3439,7 +3500,9 @@ function openItemPicker(t, k, label, required, el) {
     // the card's page let go of (the card stays picked).
     if (sideOn() && el && colEl.contains(el)) ed.tab = ed.homeTab;
     const page = pageBody();
-    const head = page.querySelector('.dr-title2, .dr-page-head .dr-item-main b');
+    // (A card's name is its head's: the panel's own on the right, the page's top in the world builder.)
+    const head = page.querySelector('.dr-title2, .dr-page-head .dr-item-main b, .dr-card-name b')
+        || (page === sideEl.querySelector('.dr-side-body') ? sideEl.querySelector('.dr-card-name b') : null);
     const words = head ? [...head.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim() : '';
     const tab = TABS.find((x) => x.id === ed.homeTab);
     // (`only`: a field for the scenario's own items: the list is those it places or gives, panels.js scenarioItems.)
@@ -3503,14 +3566,6 @@ function autosaveOn() {
     try { return localStorage.getItem(AUTOSAVE_KEY) !== 'off'; } catch (_) { return true; }
 }
 ed.autosaveOn = autosaveOn;
-
-// How the cards look on the grid: the Board (the heist board, the default) or Classic, the Cards tab's choice (canvas.js
-// STYLES). This player's choice, kept on this PC.
-const CARD_STYLE_KEY = 'whip_director_card_style';
-function cardStyle() {
-    try { return localStorage.getItem(CARD_STYLE_KEY) === 'classic' ? 'classic' : 'board'; } catch (_) { return 'board'; }
-}
-ed.cardStyle = cardStyle;
 
 /** A new thing of a kind from the builder, as + NPC, + Car and the rest made one: what it is, and how
  *  it starts (an NPC standing, free to move and nothing else, a car locked, a container of 10 slots...). */
@@ -3834,6 +3889,7 @@ function drawPane() {
     body.classList.toggle('split', !!ed.picker);
     body.innerHTML = renderTab(ed);
     body.scrollTop = scroll;
+    fitMore(body);
     if (pane.hooks && pane.hooks.title) {
         // (Several selected: their own pickers are MANY's.)
         const mine = (v) => v === (ed.multi ? MANY : thing && thing.id);
@@ -4164,7 +4220,9 @@ export const builder = {
         if (!w || !thingIs(w.kind, 'remodel')) return 'That cannot change its model';
         if (w.kind === 'vehicle' && w.def.random) return 'A vehicle pool\'s models are on its page';
         // (Its model and parts are its animation's: shared/director/anim_props.lua.)
-        if (w.kind === 'prop' && w.def.anim) return 'An animated prop is its animation\'s model: place another from More';
+        if (w.kind === 'prop' && w.def.anim) return 'An animated prop is its animation\'s model: place another from Places';
+        // (Its model follows its Gun: panels.js generalGroups, writeField.)
+        if (w.kind === 'prop' && w.def.weapon) return 'A Remote Control Firearm is its gun\'s model: change its Gun';
         const model = pick && typeof pick.model === 'string' ? pick.model : '';
         const lore = w.kind === 'npc' && pick && typeof pick.lore === 'string' && pick.lore ? pick.lore : null;
         if (!model) return 'Pick a model';
@@ -4271,7 +4329,7 @@ export const builder = {
         return true;
     },
 
-    /** Add task (the bubble's, on an NPC): its page on the Tasks tab with + Task's list of what it can do up, as + Task
+    /** Add task (the bubble's, on an NPC): its page on the Tasks tab with the list of what it can do up, as Add a task
      *  there opens it. Answers why not, or null. */
     addTask(id) {
         const w = building && ed.doc && findWorld(ed.doc, id);
@@ -4462,6 +4520,7 @@ function renameField(el) {
         ed.doc.vars.find((v) => v.id === old).id = id;
         // (Every variant's cards: the variables are the scenario's.)
         for (const nodes of [ed.doc.nodes, ...otherVariantNodes()]) renameVar({ nodes }, ed.cards, old, id);
+        setFold(ed, 'var:' + id, true);   // (still open under its new name: panels.js varsTab)
     }
     ed.changed();
 }
@@ -4524,6 +4583,9 @@ function bindPanel(pane, bodyOf, render = () => renderTab(ed)) {
     });
     pane.addEventListener('input', (ev) => {
         const el = ev.target;
+        // A thing's name, typed in its head: its hidden twin follows, so the box (and the pen after it) is as wide as the
+        // name. (Then written as any field is, below.)
+        if (el.classList.contains('dr-name-in') && el.previousElementSibling) el.previousElementSibling.textContent = el.value || el.placeholder;
         // A random vehicle's chance (its Models): every slider of the list follows.
         if (el.classList.contains('dr-chance')) { chanceInput(el); return; }
         if (el.classList.contains('dr-pal-search')) {
@@ -4615,14 +4677,18 @@ function bindPanel(pane, bodyOf, render = () => renderTab(ed)) {
             }
         }
     });
-    // The card list: the card under the pointer (the mouse's, or the pad's circle, which moves it too) says
-    // what it does in the strip under the list; and where the list is scrolled to is kept for a redraw.
+    // The card list: the card under the pointer (the mouse's, or the pad's circle, which moves it too) shows its Add
+    // (.pointed: the pad's circle makes no :hover) and says what it does in the strip under the list; and where the
+    // list is scrolled to is kept for a redraw.
     pane.addEventListener('mousemove', (ev) => {
         const row = ev.target.closest && ev.target.closest('.dr-pal-row.line:not([data-act])');
         const strip = row && pane.querySelector('.dr-pal-strip');
         if (!strip || strip.dataset.type === row.dataset.type) return;
         const def = ed.cards.get(row.dataset.type);
         if (!def) return;
+        const was = pane.querySelector('.dr-pal-row.pointed');
+        if (was) was.classList.remove('pointed');
+        row.classList.add('pointed');
         strip.dataset.type = row.dataset.type;
         strip.querySelector('b').textContent = def.title;
         strip.querySelector('p').textContent = def.desc || '';
@@ -4802,12 +4868,12 @@ function build() {
     root.className = 'dr-root';
     root.innerHTML = '<div class="dr-field-host"></div>'
         + '<div class="dr-col"><div class="dr-head"></div><div class="dr-bar tools"></div>'
-        + `<div class="dr-tabs chips">${TABS.map((t) => `<button class="dr-tab" data-tab="${t.id}">${e(t.label)}</button>`).join('')}</div>`
+        // (Each tab says how many it holds: drawColumn.)
+        + `<div class="dr-tabs under">${TABS.map((t) => `<button class="dr-tab" data-tab="${t.id}">${e(t.label)}<em></em></button>`).join('')}</div>`
         + '<div class="dr-body"></div><div class="dr-foot"></div></div>'
-        // A card's page, on the right (drawSide); its X lets the card go, as Esc does.
-        + '<div class="dr-side" hidden><div class="dr-side-head"><span class="dr-side-title">Card</span>'
-        + `<button class="dr-icon" data-act="page-back" aria-label="Close" title="Close (Esc)">${ICON.close}</button></div>`
-        + '<div class="dr-side-body"></div></div>'
+        // A card's page, on the right (drawSide): its head the card's (its X lets the card go, as Esc does), the page
+        // under it.
+        + '<div class="dr-side" hidden><div class="dr-side-head"></div><div class="dr-side-body"></div></div>'
         + '<div class="dr-dock"></div>'
         // The column away (its X): what brings it back, and what it would say (drawColHidden).
         + `<div class="dr-colback"><button class="dr-dock-btn dr-colback-btn" data-act="col-show" title="The card list, and the rest of the panel">${ICON.plus}Add card</button></div>`
@@ -4815,7 +4881,8 @@ function build() {
     colEl = root.querySelector('.dr-col');
     sideEl = root.querySelector('.dr-side');
     canvas = new Canvas(root.querySelector('.dr-field-host'), ed);
-    canvas.setStyle(cardStyle());
+    // (The Director's cards are the Board's: canvas.js STYLES.)
+    canvas.setStyle('board');
     // The variant buttons over the grid (drawVariants): in its host, so the Blueprint window carries them too.
     const strip = document.createElement('div');
     strip.className = 'dr-variants';
@@ -5289,7 +5356,7 @@ export function message(d) {
         // The test window (testwin.js): on and off with the test, its mouse, and the run's steps as they come.
         case 'directorTestWindow':
         case 'directorTestFlow':
-            testWindowMessage(d, ed, cardStyle());
+            testWindowMessage(d, ed);
             if (d.action === 'directorTestWindow' && typeof d.on === 'boolean') {
                 roomTesting = d.on;
                 roomSay();

@@ -666,7 +666,8 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     display: flex;
     flex-wrap: wrap;
     flex: 0 0 auto;
-    column-gap: 16px;
+    /* (The Director's five on one line: Props, NPCs, Vehicles, Places and Placed.) */
+    column-gap: 13px;
     row-gap: 4px;
     margin-bottom: 12px;
     border-bottom: 1px solid var(--ui-border);
@@ -681,7 +682,7 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     margin: 0;
     padding: 0 0 9px;
     font-family: var(--ui-font-display);
-    font-size: var(--ui-fs-lg);
+    font-size: 15px;
     font-weight: 800;
     letter-spacing: -0.01em;
     line-height: 1.05;
@@ -693,6 +694,8 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     transition: color 0.18s var(--ui-ease);
 }
 .fz-subtab:hover { color: rgba(255, 255, 255, 0.75); }
+/* What is placed, at the row's far end: the lists to place from read left to right before it. */
+.fz-subtab[data-tab="placed"] { margin-left: auto; }
 .fz-subtab.active { color: var(--fz-bright); }
 .fz-subtab::after {
     content: '';
@@ -815,8 +818,9 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
 
 /* ---- the groups and their categories ---- */
 
-/* The groups in one row, their categories under them as chips. Neither scrolls: the grid below is
-   the one thing in the column that does. */
+/* The groups in one row, their categories under it in another: each one line high, sliding sideways when it holds
+   more than the column's width (.fz-slide), so the grid below starts high. A search steps the rail aside for its count
+   (.fz-finding, #fz-found); a list with one group and one category has no rail (.fz-rail-empty). */
 #fz-rail {
     display: flex;
     flex-direction: column;
@@ -825,29 +829,54 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     margin-bottom: 11px;
     min-width: 0;
 }
+#fz-rail.fz-rail-empty,
+.fz-columns.fz-finding #fz-rail { display: none; }
 
-/* The groups: the creator's cards, four across (flex-wrap, not a grid: the creator's rule, below),
-   the one open blue with a white ring. */
+/* A ROW THAT SLIDES (the groups, the categories): no scrollbar; a fade on each edge that has more past it
+   (furnisher.js slideEdges). The wheel slides it (onSlideWheel), the pad ring slides it to what it lights
+   (pad-ring.js reveal). */
+.fz-slide {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+}
+.fz-slide::-webkit-scrollbar { display: none; }
+.fz-slide.fz-more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+.fz-slide.fz-more-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 40px); }
+.fz-slide.fz-more-l.fz-more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+
+/* A search's count, where the rail was: "214 props from every group". */
+.fz-found {
+    flex: 0 0 auto;
+    margin: 0 0 10px 2px;
+    font-size: 12px;
+    color: var(--ui-text-mid);
+}
+.fz-found:empty { display: none; }
+
+/* The groups: the creator's cards, small, in one row (flex, not a grid: the creator's rule, below), the one open blue
+   with a white ring. When they all fit, they share the row's whole width; when they don't, each keeps 66px and the row
+   slides. */
 .fz-clusters {
     display: flex;
-    flex-wrap: wrap;
     flex: 0 0 auto;
-    gap: 7px;
+    gap: 6px;
 }
 .fz-clusters:empty { display: none; }
 
 .fz-cluster {
     position: relative;
-    flex: 0 0 calc((100% - 21px) / 4);
+    flex: 1 0 66px;
     min-width: 0;
     box-sizing: border-box;
-    height: 75px;
+    height: 68px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 0 4px;
+    gap: 3px;
+    padding: 0 3px;
     font-family: var(--ui-font);
     color: var(--ui-text);
     background: var(--ui-slot-bg-filled);
@@ -865,14 +894,14 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65), var(--ui-slot-lift);
 }
 
-.fz-cluster-art { width: 22px; height: 22px; color: rgba(255, 255, 255, 0.75); }
+.fz-cluster-art { width: 20px; height: 20px; color: rgba(255, 255, 255, 0.75); }
 .fz-cluster-art svg { width: 100%; height: 100%; }
 
 /* A group shown by one of its own (its `model`, furnisher.js clusterArt): the thing as big as the card allows over
    its name (fitPicture), the glyph standing in when the picture fails. */
 .fz-cluster-pic {
     width: 100%;
-    height: 44px;
+    height: 32px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -883,17 +912,11 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
 .fz-cluster-pic.fz-noimg .fz-cluster-img { display: none; }
 .fz-cluster-pic.fz-noimg .fz-cluster-fallback { display: block; }
 
-/* A group shown by one of its own's face (its `face`: the NPCs' People and Story Mode Characters): a square, the head
-   and shoulders as the selection's picture shows one (fitPicture's head). */
-.fz-cluster-face {
-    width: 44px;
-    max-width: 100%;
-    height: 44px;
-    border-radius: 6px;
-}
+/* A group shown by one of its own's face (its `face`: the NPCs' People and Story Mode): the head and shoulders as the
+   selection's picture shows one (fitPicture's head), in the card's whole width so the shoulders are not cut off. */
 .fz-cluster-face .fz-cluster-fallback { width: 16px; height: 16px; color: rgba(255, 255, 255, 0.75); }
 
-/* Two lines at most ("Story Mode Characters", "Lore characters" beside it on the NPCs' four). */
+/* Two lines at most ("Lore characters" on the NPCs' four). */
 .fz-cluster-label {
     font-size: 10.7px;
     font-weight: var(--ui-fw-bold);
@@ -907,10 +930,9 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     -webkit-line-clamp: 2;
 }
 
-/* The categories: chips that wrap, the one shown white. */
+/* The categories: chips in one row (.fz-slide), the one shown white. */
 .fz-rail-list {
     display: flex;
-    flex-wrap: wrap;
     gap: 4px;
 }
 
@@ -965,13 +987,15 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     line-height: 1.3;
 }
 
-/* The world builder's list says what kind each thing is (Prop, NPC, Car, Spot...). */
+/* Under a placed thing's name, what it is: a prop's category, else its kind (NPC, Vehicle, Spot...). */
 .fz-row-kind {
-    flex: 0 0 auto;
-    font-size: var(--ui-fs-sm);
-    letter-spacing: 0.3px;
-    color: var(--ui-text-label);
-    text-transform: uppercase;
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--ui-text-mid);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* FLEX-WRAP, NOT CSS GRID, and that is deliberate: in the creator, track resolution inside a
@@ -1004,13 +1028,14 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 6px;
-    /* Two across: the container's width less the one gap, halved. */
-    flex: 0 0 calc((100% - 8px) / 2);
+    justify-content: flex-start;
+    gap: 5px;
+    /* Three across: the container's width less the two gaps, in thirds. Its name two lines at most, so the end of a
+       name that tells two alike apart ("... 1 (cool)", "... 2 (cool)") is not cut. */
+    flex: 0 0 calc((100% - 16px) / 3);
     box-sizing: border-box;
-    height: 128px;
-    padding: 8px 8px 9px;
+    height: 118px;
+    padding: 8px 6px 7px;
     /* The creator's card. */
     background: var(--ui-slot-bg-filled);
     border: 1px solid var(--ui-slot-line-filled);
@@ -1025,18 +1050,22 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
 /* The thing itself fills it: fitPicture (utils.js) leaves out the empty room round it in its picture, so a
    wide bed or a car is as big as the box's width allows, a chair as its height does. */
 .fz-tile-img {
+    flex: 0 0 auto;
     width: 100%;
     /* Fixed, so a tile whose picture failed to load does not collapse the row it is in. */
-    height: 84px;
+    height: 66px;
     object-fit: contain;
 }
+/* A tile with a line under its name (a place's words, a search's category): a line taller. */
+.fz-tile.fz-tile-subbed { height: 130px; }
 
 /* NO IMAGE YET is a normal state, not an error: a prop added with /prop add has no picture until
    one is added to a media pack. Its CATEGORY's glyph stands in, which says more than a broken-image icon
    and exactly as much as a generic box would. */
 .fz-tile-art {
-    width: 34px;
-    height: 84px;
+    flex: 0 0 auto;
+    width: 30px;
+    height: 66px;
     display: block;
     color: rgba(255, 255, 255, 0.32);
     transition: color 0.16s var(--ui-ease);
@@ -1069,8 +1098,44 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     color: var(--ui-text);
     text-align: center;
     text-shadow: var(--ui-rim);
-    /* Model names are long and uniform-ish; truncating beats wrapping to three lines and making
-       every tile a different height. */
+    /* Two lines at most: names are long ("Bed with side tables 2") and the end often tells two apart; past two,
+       cut, so every tile stays one height. */
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    line-height: 1.25;
+}
+/* A VEHICLE'S NAME FILLS THE ROOM UNDER ITS PICTURE (furnisher.js fitNames): as big as fits, on one line or two, in the
+   middle of that room. The room is the same on every tile, so every tile stays one height. */
+.fz-tile[data-kind="vehicle"] .fz-tile-name {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.fz-tile-fit {
+    max-width: 100%;
+    line-height: 1.08;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+/* (While fitNames tries a size: the whole name, not cut at two lines.) */
+#fz-grid.fz-fitting .fz-tile-fit { display: block; overflow: visible; -webkit-line-clamp: none; }
+/* The vehicle pool's dice in a vehicle picture's height, so its name has the same room. */
+.fz-tile-input[data-kind="vehicle"] .fz-tile-art { height: 66px; }
+
+/* The line under it (furnisher.js tileSub): what a place or an action is for, or a search hit's category. */
+.fz-tile-sub {
+    width: 100%;
+    margin-top: -2px;
+    font-size: 10.5px;
+    color: var(--ui-text-label);
+    text-align: center;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1094,18 +1159,34 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
 #fz-grid.fz-grid-rows {
     flex-wrap: nowrap;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
 }
+
+/* A section of the placed list (NPCs, Vehicles, Props, Places: furnisher.js byKind), its count at the end; only when
+   the list has more than one. */
+.fz-sect {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: space-between;
+    margin: 10px 2px 2px;
+    font-size: 11px;
+    font-weight: var(--ui-fw-bold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ui-text-label);
+}
+.fz-sect:first-child { margin-top: 0; }
+.fz-sect-n { font-variant-numeric: tabular-nums; }
 
 .fz-row {
     flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     width: 100%;
     box-sizing: border-box;
-    min-height: 42px;
-    padding: 7px 12px 7px 8px;
+    min-height: 54px;
+    padding: 5px 12px 5px 5px;
     background: var(--ui-slot-bg-filled);
     border: 1px solid var(--ui-slot-line-filled);
     border-radius: var(--ui-radius-row);
@@ -1126,39 +1207,41 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
 
 /* The row's picture box: what spills past it is cut (an NPC's body under its head), as .fz-sel-pic does. */
 .fz-row-pic {
-    flex: 0 0 34px;
-    width: 34px;
-    height: 26px;
+    flex: 0 0 64px;
+    width: 64px;
+    height: 42px;
     display: flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    border-radius: 6px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.04);
 }
 
 .fz-row-img {
-    width: 34px;
-    height: 26px;
+    width: 64px;
+    height: 42px;
     flex: 0 0 auto;
     object-fit: contain;
 }
 
 .fz-row-art {
-    width: 34px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     flex: 0 0 auto;
     display: block;
-    color: rgba(255, 255, 255, 0.34);
+    color: rgba(255, 255, 255, 0.55);
 }
 .fz-row-art svg { width: 100%; height: 100%; }
 .fz-row.selected .fz-row-art { color: var(--ui-text); }
 
+/* Its name over what it is (.fz-row-kind). */
+.fz-row-text { flex: 1 1 auto; min-width: 0; }
 .fz-row-name {
-    flex: 1 1 auto;
-    min-width: 0;
-    font-size: 11.5px;
+    display: block;
+    font-size: 13px;
     font-weight: var(--ui-fw-bold);
-    color: rgba(255, 255, 255, 0.82);
+    color: rgba(255, 255, 255, 0.88);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

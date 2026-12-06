@@ -25,7 +25,7 @@ local function isWeapon(v, doc)
     for _, id in ipairs(DirectorNodes.expandThings(world, v, 'prop')) do
         local w = worldOf(doc, id)
         if w and (w.kind ~= 'prop' or type(w.def) ~= 'table' or not WeaponCatalog.modelOf(w.def.weapon)) then
-            return ('"%s" is not a Remote Control Firearm (place one from the world builder\'s More)'):format(tostring(w.label or w.id))
+            return ('"%s" is not a Remote Control Firearm (place one from the world builder\'s Places)'):format(tostring(w.label or w.id))
         end
     end
     return nil

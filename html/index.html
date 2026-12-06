@@ -932,8 +932,9 @@
 
         <!-- THE CATALOG, under the bar's left end: shown by the bar's Furniture switch
              (#furnisher.fz-catalog-open). One column, top to bottom: the tabs (Catalog | Placed, or the
-             world builder's own), the search, the groups in one row and their categories as chips
-             (#fz-rail), then the grid. The Placed tab hides the rail (.fz-list), because a list of
+             world builder's own), the search, the groups and their categories as chips, a row each that
+             slides sideways (#fz-rail), then the grid. A search steps the rail aside for its count
+             (#fz-found, .fz-finding). The Placed tab hides the rail (.fz-list), because a list of
              what is in the room wants rows rather than a filtered grid. -->
         <div class="fz-columns">
             <div id="fz-subtabs"></div>
@@ -954,6 +955,7 @@
                 <button class="fz-byname-btn" type="button" data-fz="byname"><span class="fz-byname-text">Place <span id="fz-byname-model" class="fz-byname-model"></span> by its name</span><span class="fz-key" aria-hidden="true">Enter</span></button>
             </div>
             <div id="fz-rail"></div>
+            <div id="fz-found" class="fz-found"></div>
             <div id="fz-grid"></div>
         </div>
 

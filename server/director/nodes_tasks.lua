@@ -736,7 +736,7 @@ define({
             for _, wid in ipairs(list) do
                 local w = worldOf(doc, wid)
                 if w and DirectorTasks.has(w) and not DirectorTasks.stage(w.def.tasks, stage) then
-                    return ('"%s" has no stage called "%s" (its page: Tasks, + Stage)'):format(tostring(w.label or w.id), stage)
+                    return ('"%s" has no stage called "%s" (its page: Tasks, Add a stage)'):format(tostring(w.label or w.id), stage)
                 end
             end
         end

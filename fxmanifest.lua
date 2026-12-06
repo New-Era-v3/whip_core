@@ -513,6 +513,8 @@ files {
     'html/img/items/*.png',
     'html/img/jobs/*.png',
     'html/img/pad/*.svg',
+    -- the world builder's Places pictures
+    'html/img/places/*.webp',
     -- only the "no picture" stand-in; the vehicle pictures are in the media packs
     'html/img/vehicles/*.png',
     -- loaded by satellites, not by whip_core

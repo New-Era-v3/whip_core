@@ -59,10 +59,19 @@ export function nearestThatWay(cur, dir, items) {
     return best;
 }
 
-/** Scroll the list it is in (only that list) so the element can be seen. */
+/** Scroll the list it is in (only that list) so the element can be seen; a row that slides sideways on the way (the
+ *  furnisher's groups and categories) slides to it too. Rects are the screen's and scroll is the element's own px, so a
+ *  scaled screen's step is divided by its scale. */
 function reveal(el) {
     for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
         const s = getComputedStyle(n);
+        if ((s.overflowX === 'auto' || s.overflowX === 'scroll') && n.scrollWidth > n.clientWidth) {
+            const er = el.getBoundingClientRect(), nr = n.getBoundingClientRect();
+            // (Clear of the row's edge fades too.)
+            const k = nr.width / (n.offsetWidth || 1) || 1, m = 32 * k;
+            if (er.left < nr.left + m) n.scrollLeft -= (nr.left + m - er.left) / k;
+            else if (er.right > nr.right - m) n.scrollLeft += (er.right - (nr.right - m)) / k;
+        }
         if ((s.overflowY === 'auto' || s.overflowY === 'scroll') && n.scrollHeight > n.clientHeight) {
             const er = el.getBoundingClientRect(), nr = n.getBoundingClientRect();
             if (er.top < nr.top + 4) n.scrollTop -= nr.top + 4 - er.top;
