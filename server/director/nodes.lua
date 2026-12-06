@@ -15,7 +15,8 @@
 --                                        -- document is read (doc.lua), so nothing else reads an old shape
 --     category = 'flow',                 -- the palette group
 --     title    = 'Wait',
---     desc     = 'Waits, then carries on.',   -- the palette's one line, in plain English
+--     desc     = 'Waits, then carries on.',   -- one short plain line: what it does (its page and the card list
+--                                             -- show it while Hints are on; how it does it belongs in a field's hint)
 --     labels   = { done = 'Done' },      -- what the editor writes beside a pin (default: its name)
 --     inputs   = { 'in' },               -- exec pins in (named, never numbered)
 --     outputs  = { 'done' },             -- exec pins out: one per outcome (Done, Failed, Timeout...)
@@ -818,8 +819,7 @@ validate = function(def)
         if not def._fields.onlyOnce then
             local said = def.labels and def.labels[out] or (out ~= 'out' and out:sub(1, 1):upper() .. out:sub(2)) or nil
             local f = { key = 'onlyOnce', kind = 'bool', label = 'Only once', default = false, group = 'Played again',
-                        hint = said and ('If the scenario comes back to it, it is skipped: straight on through ' .. said)
-                            or 'If the scenario comes back to it, it is skipped: it goes straight on' }
+                        hint = said and ('Skipped if reached again: on through ' .. said) or 'Skipped if reached again' }
             def.props[#def.props + 1] = f
             def._fields.onlyOnce = f
         end

@@ -268,14 +268,15 @@ function worldsField(ed, node, f, lab) {
     }
     if (tasks) {
         if (!full && !free.length) {
-            html += `<div class="dr-hint">${ids.length ? 'Everything with tasks is on it.' : 'Nothing has tasks yet.'}`
-                + ' Only an NPC, vehicle or prop with tasks (its page: Tasks) can go on this card.</div>';
+            // (Why there is nothing to add, always said; what can go on it, a hint.)
+            html += `<div class="dr-hint">${ids.length ? 'Everything with tasks is on it.' : 'Nothing has tasks yet.'}</div>`
+                + '<div class="dr-line">Only things with tasks can go on it.</div>';
         }
     } else if (!full && !ed.inBuilder && !free.length) {
         // (A new one is made in the World tab, never from here: there is no New NPC button.)
-        html += `<div class="dr-hint">A new ${word}: place it in the World tab, then add it here.</div>`;
+        html += `<div class="dr-line">A new ${word}: place it in the World tab first.</div>`;
     } else if (!full && ed.inBuilder) {
-        html += `<div class="dr-hint">A new ${word}: place it from ${kind === 'npc' ? 'NPCs' : car ? 'Vehicles' : 'the tabs'} on the left, then add it here.</div>`;
+        html += `<div class="dr-line">A new ${word}: place it from ${kind === 'npc' ? 'NPCs' : car ? 'Vehicles' : 'the tabs'} first.</div>`;
     }
     if (full) html += `<div class="dr-hint">${f.max} at most on one card.</div>`;
     return html;
@@ -428,15 +429,15 @@ function lootEditor(ed, node) {
         + `<div class="inv-panel-subtitle">${slots} slots · holds ${e(String(Number(c.def.maxWeight) || 100))} kg</div></div></div></div>`
         + `<div class="inv-slots-grid">${grid}</div></div></div>`
         // Several: each rolls these for itself; one with fewer slots leaves out the ones past its last.
-        + (lc.many > 1 ? `<div class="dr-hint">${lc.many} containers each roll these for themselves.${lc.fewest < slots
-            ? ` The smallest has ${lc.fewest} slots: past those, it leaves a slot out.` : ''}</div>` : '');
+        + (lc.many > 1 ? `<div class="dr-line">Each of the ${lc.many} containers rolls its own.${lc.fewest < slots
+            ? ` The smallest has ${lc.fewest} slots.` : ''}</div>` : '');
     if (sim) {
-        return html + '<div class="dr-hint">One way it could come out, each slot rolled as the scenario rolls it.</div>'
+        return html + '<div class="dr-line">One way it could roll.</div>'
             + `<div class="dr-btns"><button class="dr-btn primary" data-act="loot-sim" data-id="${id}">Roll again</button>`
             + `<button class="dr-btn" data-act="loot-edit" data-id="${id}">Return to edit</button></div>`;
     }
     if (!sel) {
-        html += '<div class="dr-hint">Pick a slot to say what may be in it, and how likely. What is left of 100% is the slot empty.</div>';
+        html += '<div class="dr-line">Pick a slot to fill it.</div>';
     } else {
         const list = lootOf(node, sel);
         const used = list.reduce((n, x) => n + (Number(x.e.chance) || 100), 0);
@@ -658,6 +659,7 @@ export function tabCount(ed, tab) {
  *  folded, remembered on this PC; a search opens every group it finds cards in, and says how many). A row adds its card
  *  (a press, or dragged onto the grid: app.js); the one under the pointer says what it does in the strip at the foot. */
 function cardsTab(ed) {
+    hintsHidden(ed);   // (its strip at the foot is a hint: html.dr-hints-off, set as the setting is first read)
     const q = String(ed.paletteQuery || '').trim();
     const groups = groupCards(ed.cards, q);
     const total = ed.cards.size;
@@ -938,7 +940,7 @@ function seatMovesField(ed, node, f, lab) {
     const seats = Array.from({ length: count }, (_, i) => i - 1);
     const name = (s) => seatName(s, count, bike) + (s < count - 1 ? '' : ' (it has no such seat)');
     const from = seats.concat(Object.keys(v).map(Number).filter((s) => Number.isInteger(s) && s >= count - 1).sort((a, b) => a - b));
-    let html = `<div class="dr-row">${label(lab)}<div class="dr-hint">The run's players in each seat as the card plays move to the seat picked, as if they picked it on the wheel's Seats page. Stay leaves them there.</div></div>`;
+    let html = `<div class="dr-row">${label(lab)}<div class="dr-line">Where each seat's player moves. Stay leaves them.</div></div>`;
     for (const s of from) {
         const to = v[String(s)];
         const opts = seats.filter((x) => x !== s).map((x) => [String(x), name(x)]);
@@ -1133,8 +1135,8 @@ function cardFields(ed, node, def) {
     }) : [];
     if (haggles.length) {
         const by = (ed.cards.get(haggles[0].type) || {}).title || 'Haggle';
-        parts[0].body += `<div class="dr-hint">What it pays, charges or gives is the price agreed in ${haggles.length === 1 ? 'a ' + by : plural(haggles.length, by)}`
-            + ' once the scenario agrees one; until then, its own.</div>';
+        // (Said with Hints off too: it changes what the card does.)
+        parts[0].body += `<div class="dr-hint">Uses the price agreed in ${haggles.length === 1 ? 'the ' + by : plural(haggles.length, by)}, once there is one.</div>`;
     }
     for (const p of parts) p.sum = p.says.slice(0, 3).join(' · ');
     return parts;
@@ -1312,7 +1314,7 @@ function manyPage(ed, nodes) {
             return `<button class="dr-card-li ${kindOf(def)}" data-act="goto-node" data-id="${e(n.id)}"><i class="dr-dot"></i>`
                 + `<b>${e(def ? def.title : n.type)}</b><span>${stepText(steps, n.id)}</span></button>`;
         }).join('') + '</div>'
-        + '<div class="dr-line">Drag one on the grid to move them all; pick one here to change its fields.</div>';
+        + '<div class="dr-line">Pick one to change its fields.</div>';
 }
 
 /** A description: two lines, then More (a button, so the pad reaches it), kept open for this session (app.js
@@ -2733,15 +2735,19 @@ export function setFold(ed, id, open) {
     try { localStorage.setItem(FOLDS_KEY, JSON.stringify(ed.folds)); } catch (err) { /* (kept in ed.folds) */ }
 }
 
-/** Are the things' hints hidden (their head's Hints switch), on this PC. */
+/** Are the hints hidden (a page head's Hints switch), on this PC: a card's description and help, a field's hint, a
+ *  placed thing's hints, the card list's strip and the card search's lines. The page's root carries it too
+ *  (html.dr-hints-off), for what is drawn outside a page: the card list. */
 export function hintsHidden(ed) {
     if (ed.hintsOff === undefined) {
         try { ed.hintsOff = localStorage.getItem(HINTS_KEY) === 'off'; } catch (err) { ed.hintsOff = false; }
+        document.documentElement.classList.toggle('dr-hints-off', ed.hintsOff);
     }
     return ed.hintsOff;
 }
 export function setHintsHidden(ed, off) {
     ed.hintsOff = off;
+    document.documentElement.classList.toggle('dr-hints-off', off);
     try { localStorage.setItem(HINTS_KEY, off ? 'off' : 'on'); } catch (err) { /* (kept in ed.hintsOff) */ }
 }
 
@@ -3281,12 +3287,10 @@ function startFields(ed, st) {
     const placed = ed.doc.world.map((w) => [w.id, w.label || w.id]);
     const where = (label) => selectField('start', 'world', st.world, placed,
         { label, hint: placed.length ? '' : 'place something in the World tab first', none: '— pick a placed thing —' });
-    const hint = (text) => `<div class="dr-hint">${e(text)}</div>`;
+    // (A hint: the page's Hints switch hides it.)
+    const hint = (text) => `<div class="dr-line">${e(text)}</div>`;
     if (mode === 'enabled') {
-        return hint('Scenario Enabled\'s cards play as soon as it is switched on, with nobody in the scenario yet: what they '
-            + 'make is out for everyone. The first player to talk to its NPC (a Dialog Line), press its prompt (Wait for '
-            + 'Press, an Interaction Menu) or come near (Player Arrives) joins, and the job starts at Scenario Started '
-            + 'By Player (or as they join, without one). Once it is over it starts again, fresh, for the next player.');
+        return hint('Its cards play once it is switched on. The first player to join starts the job.');
     }
     if (mode === 'interaction') {
         const standing = ed.doc.world.filter((w) => w.kind === 'npc' && w.layer === 'standing').map((w) => [w.id, w.label || w.id]);
@@ -3297,7 +3301,7 @@ function startFields(ed, st) {
     if (mode === 'press') {
         return where('Press what')
             + textField('start', 'label', st.label, { label: 'Its prompt', max: 40, placeholder: 'Use' })
-            + hint('An E prompt on that placed thing (a standing prop, or a spot): a laptop, a keypad, a job board.');
+            + hint('An E prompt on that placed thing.');
     }
     if (mode === 'area') {
         // A spot with a marker says how near (and whether by car): its page.
@@ -3305,25 +3309,25 @@ function startFields(ed, st) {
         return where('Near what')
             + (spot ? bySpotRow('Within', spot)
                 : numberField('start', 'radius', st.radius, { label: 'Within', hint: 'metres', min: 1, max: 500, placeholder: '10' }))
-            + hint('A player who walks within the distance starts it. Once a visit: still standing there when it ends, they must leave and come back.');
+            + hint('Walking that near starts it, once a visit.');
     }
     if (mode === 'item') {
         return itemField('start', 'item', st.item, { label: 'Which item' })
             + switchField('start', 'consume', st.consume === true, { label: 'Used up when it starts the scenario' })
-            + hint('Using it from the inventory starts the scenario. Only an item that does nothing else when used (Check says if it does).');
+            + hint('Using the item starts it.');
     }
     if (mode === 'timer') {
         return numberField('start', 'every', st.every, { label: 'Every', hint: 'minutes', min: 1, max: 1440, placeholder: '30' })
             + where('For the players near')
             + numberField('start', 'radius', st.radius, { label: 'Within', hint: 'metres', min: 1, max: 500, placeholder: '10' })
-            + hint('The first comes that long after it is switched on. Nobody near when it comes round: it waits until the next time.');
+            + hint('Nobody near: it waits for the next time.');
     }
     if (mode === 'script') {
-        return hint('Another resource starts it for a player, once this is switched on:')
+        // (The call itself always shows: it is what to type.)
+        return hint('Another resource starts it:')
             + `<pre class="dr-code">exports.whip_core:StartScenarioRun('${e(ed.key || 'key')}', source)</pre>`;
     }
-    return hint('Only when someone starts it by hand: Start a run (here, once it is switched on), or /director start '
-        + (ed.key || '<key>') + '.');
+    return hint('Start a run here, or /director start ' + (ed.key || '<key>') + '.');
 }
 
 /** Seconds as minutes, for the line beside a long time: "45 min", "1 h 30 min", "2 d 3 h". */
@@ -3341,9 +3345,9 @@ function minutes(sec) {
  *  over. Every one busy: no run, as when Runs at once is full. */
 const VARIANT_PICKS = [['sequential', 'First free'], ['random', 'Random'], ['order', 'In order']];
 const VARIANT_PICK_SAYS = {
-    sequential: 'A new run plays the first variant nobody is playing.',
-    random: 'A new run plays any variant nobody is playing, picked at random.',
-    order: 'A new run plays the next one in this list, passing over one being played.',
+    sequential: 'The first variant nobody is playing.',
+    random: 'Any free variant, at random.',
+    order: 'The next in this list that is free.',
 };
 
 function variantsGroup(ed, s, variants) {
@@ -3355,7 +3359,7 @@ function variantsGroup(ed, s, variants) {
         return i < 0 ? null : (variants[i].name || `Variant ${i + 1}`);
     };
     let html = segField('settings', 'variantPick', s.variantPick, VARIANT_PICKS, { label: 'A run plays', fallback: 'sequential' })
-        + `<div class="dr-hint">${e(VARIANT_PICK_SAYS[pick])}</div>`;
+        + `<div class="dr-line">${e(VARIANT_PICK_SAYS[pick])}</div>`;
     if (pick !== 'order') return html;
     const order = Array.isArray(s.variantOrder) ? s.variantOrder.filter((id) => nameOf(id)) : [];
     if (!order.length) {
@@ -3369,7 +3373,7 @@ function variantsGroup(ed, s, variants) {
     const left = variants.filter((v) => !order.includes(v.id));
     if (left.length) {
         html += '<div class="dr-btns dr-btns-tight">' + left.map((v) => `<button class="dr-btn ghost" data-act="vorder-add" data-id="${e(v.id)}">+ ${numOf(v.id)} · ${e(nameOf(v.id))}</button>`).join('') + '</div>'
-            + '<div class="dr-hint">One left out of the list is never played.</div>';
+            + '<div class="dr-line">One left out is never played.</div>';
     }
     return html;
 }
@@ -3387,7 +3391,9 @@ function scenarioSettings(ed) {
     parts.push({ title: 'How it starts', open: true, sum: mode[1] + (at ? ': ' + (at.label || at.id) : ''),
         body: selectField('start', 'mode', st.mode || 'admin', START_MODES, { label: 'It starts', none: '— pick one —' })
             + startFields(ed, st)
-            + (many ? '<div class="dr-hint">The same for every variant: one start, and what is always present.</div>' : '') });
+            // (What the long description said: cards before Scenario Started By Player set the job up.)
+            + '<div class="dr-line">Cards before Scenario Started By Player never fail or count.</div>'
+            + (many ? '<div class="dr-line">The same for every variant.</div>' : '') });
     if (many) {
         const pick = VARIANT_PICKS.find(([v]) => v === s.variantPick) || VARIANT_PICKS[0];
         parts.push({ title: 'Variants', open: true, sum: pick[1], body: variantsGroup(ed, s, variants) });
@@ -3410,7 +3416,7 @@ function scenarioSettings(ed) {
         // Who waits (main.lua cooldownWho): everyone in the job, or only whoever started it.
         + selectField('settings', 'cooldownWho', s.cooldownWho === 'starter' ? 'starter' : 'everyone',
             [['everyone', 'Everyone in the job'], ['starter', 'Only who started it']], { label: 'Cooldown is for', noEmpty: true })
-        + '<div class="dr-hint">How long a player waits before they can do this job again. Put a <b>Scenario Started By Player</b> card where the job really begins (once they accept it): the cooldown counts only from there, so a player who just talks and walks away is not held up.</div>';
+        + '<div class="dr-line">The cooldown counts from Scenario Started By Player.</div>';
     parts.push({ title: 'Limits', open: true, body: html,
         sum: `${runs} at once · team of ${team} · ${minutes(longest)}` });
     // What other resources are told about it (the Director API): a police script hears a heist start, and where. Only

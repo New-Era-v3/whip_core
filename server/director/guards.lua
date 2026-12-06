@@ -176,7 +176,7 @@ end
 -- (Several guards: an outcome for each guard or group, unless One for all.)
 define(DirectorNodes.eachOutcome({
     type = 'npc.spotted', v = 3, category = 'events', title = 'Guard Spots You',
-    desc = 'When a guard (an NPC whose page has Sees players on) spots one of the scenario\'s players (each guard picked with its own outcome, or all with one). The player spotted is who set it off.',
+    desc = 'When a guard spots a player.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'npc') end,
     props = { DirectorNodes.thingsField('npc', 'npc', 'Guards (or groups)', {

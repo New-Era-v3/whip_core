@@ -726,6 +726,8 @@ ed.ui = {
         const accept = o.from ? (def) => (o.from.side === 'out' ? def.inputs.length > 0 : def.outputs.length > 0) : null;
         openSearch({
             at: { x: o.x, y: o.y }, cards: ed.cards, accept,
+            // (Each card's line under its name is a hint: none while Hints are off.)
+            noDesc: hintsHidden(ed),
             title: o.from ? 'Add a card here, wired' : 'Add a card',
             onPick: (def) => addCard(def, o.world, o.from),
         });

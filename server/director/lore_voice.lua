@@ -868,7 +868,7 @@ end)
 --- Both cards' Bonus range (reach, above): a slider on the card's page (panels.js `slider`). A new one for each card.
 local function bonusProp()
     return { key = 'bonus', kind = 'number', label = 'Bonus range', min = 0, max = MAX_BONUS, default = 0, unit = ' m',
-             slider = true, hint = 'Heard at full volume, and its subtitle seen (bigger), this much further than usual' }
+             slider = true, hint = 'Heard this much further than usual' }
 end
 
 -- Both cards' Through a megaphone and On the radio (devices, above). On the player's frequency: the one the radio of the
@@ -879,9 +879,9 @@ local RADIO = { 'No', 'On the player\'s frequency', 'On a frequency' }
 local function deviceProps()
     return {
         { key = 'megaphone', kind = 'bool', label = 'Through a megaphone', default = false,
-          hint = 'It holds a megaphone up: heard further, with the bullhorn sound' },
+          hint = 'Heard further, with a bullhorn sound' },
         { key = 'radio', kind = 'select', label = 'On the radio', options = RADIO, default = RADIO[1],
-          hint = 'Also heard by everyone on that frequency, as a player\'s radio is' },
+          hint = 'Also heard on that radio frequency' },
         { key = 'freq', kind = 'number', label = 'Frequency', min = 100, max = 999, default = 100,
           when = { key = 'radio', is = RADIO[3] }, check = function(v)
               if type(v) == 'number' and not math.tointeger(v) then return 'Frequency is a whole number (a radio has no ' .. v .. ')' end
@@ -924,8 +924,8 @@ end
 
 local ok, why = DirectorNodes.define({
     type = 'lore.say', v = 1, category = 'lore', title = 'Lore Says',
-    desc = 'A lore character says one of its voice lines out loud, from its NPC.',
-    help = 'Its lines are set in Director > Lore characters > Voice lines.',
+    desc = 'A lore character says a voice line.',
+    help = 'Set its lines in Lore characters, Voice lines.',
     outputs = { 'done', 'failed', 'timeout' },
     latent = true, yields = true,
     props = {
@@ -978,7 +978,7 @@ end
 
 ok, why = DirectorNodes.define({
     type = 'lore.voiceLine', v = 1, category = 'lore', title = 'Play Custom Voice Line',
-    desc = 'A lore character plays a recording out loud, from its NPC.',
+    desc = 'A lore character plays a recording.',
     help = 'Paste the recording\'s link.',
     outputs = { 'done', 'failed', 'timeout' },
     labels = { done = 'Said', failed = 'Could not', timeout = 'Took too long' },
@@ -987,7 +987,7 @@ ok, why = DirectorNodes.define({
         { key = 'lore', kind = 'lore', label = 'Who' },
         -- (A link the editor plays beside it, and shows on the card by its file's name: its ui.)
         { key = 'url', kind = 'text', label = 'Recording link', required = true, maxLength = 255, check = linkCheck, ui = 'hearLink' },
-        { key = 'text', kind = 'text', label = 'Subtitle', maxLength = MAX_TEXT, hint = 'Over its head while it talks (empty: none)' },
+        { key = 'text', kind = 'text', label = 'Subtitle', maxLength = MAX_TEXT, hint = 'Shown over its head while it talks' },
         { key = 'busy', kind = 'select', label = 'If it is already talking', options = IF_TALKING, default = IF_TALKING[1] },
         { key = 'wait', kind = 'bool', label = 'Wait until it has been said', default = true },
         bonusProp(),

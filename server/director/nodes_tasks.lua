@@ -690,7 +690,7 @@ end
 
 define({
     type = 'tasks.start', v = 1, category = 'world', title = 'Start Tasks',
-    desc = 'Starts the tasks of NPCs, vehicles and props this scenario made, all at once: their first stage, or the stage picked. Finished: all done. Stopped: something else took them first.',
+    desc = 'Starts the tasks of NPCs, vehicles and props.',
     outputs = { 'out', 'done', 'failed', 'stopped' },
     labels = { out = 'Started', done = 'Finished', failed = 'Could not', stopped = 'Stopped' },
     -- (Stopped is the card that stopped them's to follow on from: it need not be wired.)
@@ -772,7 +772,7 @@ define({
 
 define({
     type = 'tasks.stop', v = 2, category = 'world', title = 'Stop Tasks',
-    desc = 'Stops the tasks of the things (or groups) picked. An NPC goes back to its idle where it was, or stays where it got to. Start Tasks can pick them up from there.',
+    desc = 'Stops the tasks of the things picked.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'what') end,
     props = {
@@ -995,7 +995,7 @@ end
 
 define({
     type = 'vehicle.playTake', v = 1, category = 'world', title = 'Play Scripted Driving Event',
-    desc = 'Drives one or more vehicles at the same moment, each exactly as one of its recorded Scripted Driving Events, with whoever rides in it, from where it is: within 50 m of where it was recorded from, it slides onto the line. Ride along puts the player at the wheel of the first.',
+    desc = 'Drives vehicles as their recorded driving events.',
     outputs = { 'done', 'failed', 'timeout' },
     labels = { done = 'Finished', failed = 'Could not' },
     latent = true, yields = true, heavy = true,
@@ -1045,8 +1045,8 @@ define({
             list[#list + 1] = { key = tk, kind = 'take', of = ck, label = 'Driving event ' .. i, required = true,
                                 when = { key = ck, set = true } }
         end
-        list[#list + 1] = { key = 'riders', kind = 'bool', label = 'Their riders too', default = true, hint = 'The NPCs each vehicle\'s page seats in it, made in their seats' }
-        list[#list + 1] = { key = 'ride', kind = 'bool', label = 'Ride along', default = false, hint = 'The player is put at the wheel of the first vehicle in place of any NPC driver, with only the camera, chat and pause working until it ends. A vehicle this card makes has its key in the ignition' }
+        list[#list + 1] = { key = 'riders', kind = 'bool', label = 'Their riders too', default = true, hint = 'Each vehicle\'s NPCs, in their seats' }
+        list[#list + 1] = { key = 'ride', kind = 'bool', label = 'Ride along', default = false, hint = 'The player drives the first vehicle' }
         list[#list + 1] = { key = 'ending', kind = 'select', label = 'When each ends', options = ENDINGS, default = ENDINGS[1] }
         return list
     end)(),

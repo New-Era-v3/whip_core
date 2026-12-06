@@ -26,11 +26,7 @@ end
 -- card is a lead-in that never counts (runtime.lua run.pre) and the job starts there; without one it starts here.
 define({
     type = 'scenario.started', v = 1, category = 'events', title = 'Scenario Enabled',
-    desc = 'Triggers when the conditions for a scenario to start have been met. Cards activated after Scenario Enabled, but before '
-        .. 'Scenario Started By Player, do not trigger failures or cooldowns, therefore it is recommended to only use cards '
-        .. 'between Scenario Enabled and Scenario Started By Player as pre-scenario conditions, such as preparing to start a '
-        .. 'job, creating an environment, staging an event, etc. Use the card "Scenario Started By Player" to safely spawn '
-        .. 'items, activate failures and cooldowns.',
+    desc = 'Set up the job here, before a player starts it.',
     outputs = { 'out' },
     event = { name = 'scenario.started', once = true },   -- a run starts once: its listener goes after
 })
@@ -39,7 +35,7 @@ define({
 --- Not now: Runs at once is full, a player is cooling down, or nobody has joined yet.
 define({
     type = 'scenario.begin', v = 1, category = 'scenario', title = 'Scenario Started By Player',
-    desc = 'The job starts here: before it nothing fails or counts. Not now: the job is already going, or someone is cooling down.',
+    desc = 'The job starts here.',
     outputs = { 'started', 'notnow' },
     labels = { started = 'Started', notnow = 'Not now' },
     bad = { 'notnow' },
@@ -82,7 +78,7 @@ define({
 --- told it was called off.
 define({
     type = 'scenario.calloff', v = 1, category = 'scenario', title = 'Call Off',
-    desc = 'Ends the scenario with no result: not a success, not a failure (the player said no).',
+    desc = 'Ends the scenario with no result.',
     props = { { key = 'reason', kind = 'text', label = 'Reason', maxLength = 120 } },
     run = function(ctx)
         ctx:finish('calloff', ctx:prop('reason'))
@@ -114,7 +110,7 @@ end
 
 define({
     type = 'flow.if', v = 1, category = 'flow', title = 'If',
-    desc = 'Goes one way or the other, by what a variable holds.',
+    desc = 'Goes one way or the other by a variable.',
     outputs = { 'yes', 'no' },
     branch = true,
     props = {
@@ -129,7 +125,7 @@ define({
 
 define({
     type = 'flow.sequence', v = 1, category = 'flow', title = 'Do in Order',
-    desc = 'Starts everything wired to it at the same moment, top one first. It does not wait for one to finish before the next.',
+    desc = 'Starts everything wired to it, top one first.',
     outputs = { 'then1', 'then2', 'then3', 'then4' },
     labels = { then1 = 'Then 1', then2 = 'Then 2', then3 = 'Then 3', then4 = 'Then 4' },
     -- All outputs fire at once: the run stops here only if every branch stops.
@@ -140,7 +136,7 @@ define({
 -- A dot on a wire that only bends it; the pulse goes straight through.
 define({
     type = 'flow.reroute', v = 1, category = 'flow', title = 'Reroute',
-    desc = 'A dot to bend a wire round other cards: whatever comes in goes straight out.',
+    desc = 'A dot to bend a wire.',
     outputs = { 'out' },
     -- A dot that leads nowhere is reported by Check like the outcome it came from.
     branch = true,
@@ -150,7 +146,7 @@ define({
 
 define({
     type = 'flow.once', v = 1, category = 'flow', title = 'First Time Only',
-    desc = 'Goes on the first time the scenario reaches it. Every time after, it stops there.',
+    desc = 'Goes on the first time only.',
     outputs = { 'out' },
     run = function(ctx)
         local s = ctx:state()
@@ -180,7 +176,7 @@ define({
 --- take its Done.
 define({
     type = 'flow.waitAll', v = 1, category = 'flow', title = 'Wait for All',
-    desc = 'Goes on once every input with a wire into it has been reached, in any order: the safe is open AND the guards are down.',
+    desc = 'Goes on once every wired input is reached.',
     inputs = { 'a', 'b', 'c', 'd' },
     labels = { a = 'A', b = 'B', c = 'C', d = 'D' },
     outputs = { 'done' },
@@ -233,7 +229,7 @@ define({
 
 define({
     type = 'var.add', v = 1, category = 'scenario', title = 'Add to Variable',
-    desc = 'Adds to a number variable (a minus number takes away).',
+    desc = 'Adds to a number variable.',
     outputs = { 'out' },
     props = {
         { key = 'var', kind = 'var', label = 'Variable', required = true },

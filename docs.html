@@ -11107,7 +11107,7 @@ end)</code></pre>
   <p>Adds a card, or changes one. <code>type</code> is <code>'&lt;your namespace&gt;.&lt;name&gt;'</code>: the first running resource to use a namespace has it, for cards and events. Call it at file scope or in <code>Whip.register</code>: it's sent again whenever whip_core restarts. A refusal is printed with the reason.</p>
   <table class="param-table"><tr><th>Field</th><th>Type</th><th>Description</th></tr>
   <tr><td>title</td><td>string</td><td>Its name in the palette</td></tr>
-  <tr><td>desc, help</td><td>string?</td><td>One line under it, and the editor's longer help</td></tr>
+  <tr><td>desc, help</td><td>string?</td><td>A few words on what it does, and a short help line: its page shows both while Hints are on</td></tr>
   <tr><td>category, categoryTitle, color, icon</td><td>string?</td><td>Its palette group (default: your namespace) and the group's name; a colour (<code>blue</code>, <code>teal</code>, <code>green</code>, <code>amber</code>, <code>red</code>, <code>violet</code>, <code>slate</code>); an icon</td></tr>
   <tr><td>outputs</td><td>string[]</td><td>Its outcomes, one pin each. <code>labels = { sent = 'Sent' }</code> names them; <code>bad</code> lists the ones drawn as going wrong</td></tr>
   <tr><td>props</td><td>table[]?</td><td>Its fields, up to 40: <code>{ key, kind, label, default?, required?, hint?, unit?, group?, showIf? }</code>. <code>group</code> (30 characters) heads this field and those after it; <code>showIf</code> names a <code>bool</code> field that must be on</td></tr>

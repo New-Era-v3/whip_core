@@ -87,7 +87,7 @@ end
 
 define({
     type = 'weapon.fire', v = 2, category = 'world', title = 'Fire Weapon',
-    desc = 'The Remote Control Firearms picked fire, all at once, where each points or at a placed thing. The shots are real, in a Test too.',
+    desc = 'Fires the Remote Control Firearms picked.',
     outputs = { 'fired', 'failed', 'timeout' },
     labels = { fired = 'Fired', failed = 'Could not', timeout = 'No answer' },
     latent = true, yields = true,

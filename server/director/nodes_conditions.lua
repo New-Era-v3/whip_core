@@ -47,7 +47,7 @@ local vec = DirectorKit.vec3
 
 define({
     type = 'fail.playerDown', v = 1, title = 'Fail If a Player Goes Down',
-    desc = 'Whenever a player in the scenario goes down (or every player in it at once), the scenario fails, or that player is out of it.',
+    desc = 'Fails the scenario if a player goes down.',
     props = {
         DirectorNodes.anyAllField('Who'),
         endsField('everyone'),
@@ -72,7 +72,7 @@ define({
 
 define({
     type = 'fail.strays', v = 1, title = 'Fail If a Player Strays',
-    desc = 'The scenario fails, or that player is out of it, when a player stays too far from a placed thing for too long.',
+    desc = 'Fails the scenario if a player strays too far.',
     props = {
         { key = 'at', kind = 'world', label = 'From (a placed thing)', required = true },
         { key = 'radius', kind = 'number', label = 'Further than (metres)', default = 200, min = 10, max = 5000 },
@@ -111,7 +111,7 @@ define({
 
 define({
     type = 'fail.carLost', v = 2, title = 'Fail If the Vehicle Is Lost',
-    desc = 'Whenever one of the vehicles picked is blown up, sunk or gone (once a card has made it), the scenario fails.',
+    desc = 'Fails the scenario if a vehicle is destroyed or gone.',
     upgrade = function(props) return DirectorNodes.toList(props, 'car') end,
     props = {
         DirectorNodes.thingsField('car', 'vehicle', 'Vehicles'),
@@ -134,7 +134,7 @@ define({
 
 define({
     type = 'fail.carDamaged', v = 2, title = 'Fail If the Vehicle Is Damaged',
-    desc = 'Whenever one of the vehicles picked has taken more damage than the share you set (counted from when it was made), the scenario fails: "deliver it without a scratch".',
+    desc = 'Fails the scenario if a vehicle takes too much damage.',
     upgrade = function(props) return DirectorNodes.toList(props, 'car') end,
     props = {
         DirectorNodes.thingsField('car', 'vehicle', 'Vehicles'),
@@ -171,7 +171,7 @@ define({
 
 define({
     type = 'fail.npcDies', v = 2, title = 'Fail If an NPC Dies',
-    desc = 'Whenever one of the NPCs picked is killed (or all of them), the scenario fails: a hostage, someone to escort.',
+    desc = 'Fails the scenario if an NPC picked dies.',
     upgrade = function(props) return DirectorNodes.toList(props, 'npc') end,
     props = {
         DirectorNodes.thingsField('npc', 'npc', 'Who (NPCs or groups)'),
@@ -208,7 +208,7 @@ define({
 
 define({
     type = 'fail.variable', v = 1, title = 'Fail If a Variable',
-    desc = 'Whenever a variable passes a test (as If tests it: "alarms at least 3"), the scenario fails.',
+    desc = 'Fails the scenario when a variable passes a test.',
     props = {
         { key = 'var', kind = 'var', label = 'Variable', required = true },
         { key = 'op', kind = 'select', label = 'Is', options = DirectorNodes.VAR_OPS, default = 'at least' },
@@ -240,10 +240,10 @@ end
 
 after({
     type = 'run.afterFail', v = 1, title = 'Activate After Failure', after = 'failed',
-    desc = 'When the scenario fails, for any reason, what is wired to this plays (a text, a payment, a word from the NPC): two minutes at most, then it is over.',
+    desc = 'Plays its cards after the scenario fails.',
 })
 
 after({
     type = 'run.afterSuccess', v = 1, title = 'Activate After Success', after = 'succeeded',
-    desc = 'When the scenario succeeds, what is wired to this plays (a text, a payment, a word from the NPC): two minutes at most, then it is over.',
+    desc = 'Plays its cards after the scenario succeeds.',
 })

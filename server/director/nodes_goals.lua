@@ -201,7 +201,7 @@ end
 -- (With several places, its Get to: Individual location, an outcome for each place; Any location, the one.)
 goalCard(DirectorNodes.eachOutcome({
     type = 'goal.goTo', v = 3, title = 'Goal: Go To', objective = 'Go to the marked spot',
-    desc = 'Tells the players to go somewhere (one of several places: each with its own outcome, or any of them with one), marks it on their map, and goes on when they get there.',
+    desc = 'The players go to a place.',
     outputs = { 'done' },
     labels = { done = 'Arrived' },
     upgrade = function(props) return DirectorNodes.toList(props, 'at') end,
@@ -240,7 +240,7 @@ goalCard(DirectorNodes.eachOutcome({
 -- every one to a drop-off, the one outcome.)
 goalCard(DirectorNodes.eachOutcome({
     type = 'goal.deliverCar', v = 4, title = 'Goal: Deliver the Vehicle', objective = 'Deliver the vehicle to the marked spot',
-    desc = 'Tells the players to drive the scenario\'s vehicle (any one of several, or all of them) to a drop-off (any one of several), and marks it: one outcome, or one for each vehicle or for each drop-off. Vehicle lost: destroyed or gone.',
+    desc = 'The players drive a vehicle to a drop-off.',
     outputs = { 'done', 'lost' },
     labels = { done = 'Delivered', lost = 'Vehicle lost' },
     upgrade = function(props)
@@ -326,7 +326,7 @@ goalCard(DirectorNodes.eachOutcome({
 
 goalCard({
     type = 'goal.killAll', v = 2, title = 'Goal: Kill Them All', objective = 'Take them out',
-    desc = 'Tells the players to take out every NPC picked (and every one in the groups picked), marks each one red, and goes on when the last is down.',
+    desc = 'The players take out every NPC picked.',
     outputs = { 'done' },
     labels = { done = 'All down' },
     upgrade = function(props) return DirectorNodes.toList(props, 'npc') end,
@@ -423,7 +423,7 @@ goalCard(DirectorNodes.eachOutcome({
         end
         return ('Collect %s'):format(inWords(names))
     end,
-    desc = 'Tells the players to collect a number of the scenario\'s items (one or several kinds, each its own number: all of them, or any one with its own outcome), counted across the whole team, from wherever they were placed.',
+    desc = 'The players collect the scenario\'s items.',
     outputs = { 'done' },
     labels = { done = 'Collected' },
     upgrade = function(props) return DirectorNodes.toList(props, 'at') end,
@@ -504,7 +504,7 @@ goalCard(DirectorNodes.eachOutcome({
 -- (Several to bring it to: an outcome for each, unless One for all.)
 goalCard(DirectorNodes.eachOutcome({
     type = 'goal.bring', v = 3, title = 'Goal: Bring Item To', objective = 'Bring it to the marked spot',
-    desc = 'Tells the players to bring one of the scenario\'s items to a placed thing or an NPC (any one of several, each with its own outcome or all with one). Done when a player gets there with it.',
+    desc = 'The players bring an item somewhere.',
     outputs = { 'done' },
     labels = { done = 'Brought' },
     upgrade = function(props) return DirectorNodes.toList(props, 'at') end,
@@ -594,7 +594,7 @@ goalCard(DirectorNodes.eachOutcome({
 -- (Several to steal: an outcome for each car, unless One for all.)
 goalCard(DirectorNodes.eachOutcome({
     type = 'goal.stealCar', v = 3, title = 'Goal: Steal the Vehicle', objective = 'Steal the vehicle',
-    desc = 'Tells the players to steal one of the scenario\'s vehicles (any of those picked, each with its own outcome or all with one), and marks them. Done when one of them is in a driver\'s seat. Vehicle lost: every one destroyed or gone.',
+    desc = 'The players steal a vehicle.',
     outputs = { 'done', 'lost' },
     labels = { done = 'In the vehicle', lost = 'Vehicle lost' },
     upgrade = function(props) return DirectorNodes.toList(props, 'car') end,
@@ -649,7 +649,7 @@ goalCard(DirectorNodes.eachOutcome({
 -- (One of several: an outcome for each container, unless One for all. Each one: the one.)
 goalCard(DirectorNodes.eachOutcome({
     type = 'goal.search', v = 3, title = 'Goal: Search', objective = 'Search the marked spot',
-    desc = 'Tells the players to search the scenario\'s containers (Create Container first), marks them, and goes on when one of them is opened (each with its own outcome, or all with one), or once every one has been.',
+    desc = 'The players search the containers.',
     outputs = { 'done' },
     labels = { done = 'Opened' },
     upgrade = function(props) return DirectorNodes.toList(props, 'container') end,
@@ -752,7 +752,7 @@ end
 goalCard({
     type = 'goal.speakTo', v = 1, title = 'Goal: Speak To', objective = '',
     objectiveOf = function(ctx) return ('Speak to %s'):format(npcName(ctx.run, ctx.node.props.npc) or 'them') end,
-    desc = 'Tells the players to talk to an NPC, and marks them. Wire their Dialog Line beside this. NPC lost: dead or gone.',
+    desc = 'The players talk to an NPC.',
     outputs = { 'done', 'lost' },
     labels = { done = 'Spoke', lost = 'NPC lost' },
     props = { { key = 'npc', kind = 'world', worldKind = 'npc', label = 'Who', required = true } },
@@ -810,7 +810,7 @@ goalCard({
 goalCard({
     type = 'goal.survive', v = 1, title = 'Goal: Survive', objective = 'Survive',
     untimed = true, markLabel = 'Mark the area on the map',
-    desc = 'Tells the players to hold out for a time, and stay in an area if set. Failed: all down, or all left the area.',
+    desc = 'The players hold out for a time.',
     outputs = { 'done', 'failed' },
     labels = { done = 'Survived', failed = 'Failed' },
     props = {

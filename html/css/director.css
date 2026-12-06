@@ -2872,7 +2872,11 @@ button.inv-slot.dr-loot-slot:disabled { cursor: default; }
 .dr-card-page > .dr-solo:first-of-type { padding-top: 6px; }
 .dr-card-page > .dr-solo + .dr-fold { border-top: 1px solid var(--ui-border); margin-top: 12px; }
 .dr-card-page .dr-fold:last-child { border-bottom: 0; }
-.dr-card-page.hints-off .dr-line, .dr-card-page.hints-off .dr-sw-hint { display: none; }
+/* Hints off: the card's description and help, and every field's hint, gone (why a control is off still shows); the
+   card list's strip too (html.dr-hints-off: panels.js setHintsHidden). */
+.dr-card-page.hints-off .dr-line, .dr-card-page.hints-off .dr-sw-hint,
+.dr-card-page.hints-off .dr-card-desc, .dr-card-page.hints-off .dr-more { display: none; }
+html.dr-hints-off .dr-pal-strip, html.dr-hints-off .dr-body > .dr-line { display: none; }
 /* A number sits right of its label (its unit after its box); its hint under both. */
 .dr-card-page .dr-solo > .dr-row.num, .dr-card-page .dr-fold-b > .dr-row.num { display: flex; flex-wrap: wrap; align-items: center;
     gap: 0 var(--ui-sp-6); }

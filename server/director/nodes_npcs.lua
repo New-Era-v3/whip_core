@@ -113,7 +113,7 @@ local function lineProps(first)
         -- (Left alone, a /me's own range, Config.Bubbles.range. Set, its size stays the same out to it: Bubbles.show `range`.)
         { key = 'range', kind = 'number', label = 'Seen from', min = 5, max = 250, step = 5, unit = ' m', slider = true,
           default = math.floor((Config.Bubbles and Config.Bubbles.range) or 20),
-          hint = 'How far away players see it. It keeps its size, as the NPC does: through a camera zoomed in on them it is as big as they are' },
+          hint = 'How far away players see it' },
     }
 end
 
@@ -184,7 +184,7 @@ end
 
 define({
     type = 'npc.me', v = 2, category = 'dialog', title = 'NPC /me',
-    desc = 'A line above an NPC\'s head for everyone nearby, like a /me. Add alternatives to pick one at random or in order.',
+    desc = 'A line above an NPC\'s head, like a /me.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'npc') end,
     heavy = true,   -- every player is looked at (who is near): the pass checks its time after it
@@ -208,7 +208,7 @@ local FROM = { 'this player', 'the nearest of the run\'s players' }
 
 define({
     type = 'npc.flee', v = 2, category = 'world', title = 'NPC Runs Away',
-    desc = 'The NPCs (or groups) picked run from the player and stop fighting: a witness, a dealer who bolts.',
+    desc = 'NPCs run from the player.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'npc') end,
     props = {
@@ -251,7 +251,7 @@ define({
 
 define({
     type = 'npc.emote', v = 2, category = 'world', title = 'NPC Plays Emote',
-    desc = 'The NPCs (or groups) picked play an emote where they stand, over and over: smoking, leaning, on the phone. Leave it empty to stop.',
+    desc = 'NPCs play an emote where they stand.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'npc') end,
     props = {
@@ -280,7 +280,7 @@ local ARRIVED_WITHIN = 3.0   -- metres from its new spot (flat): there
 
 define({
     type = 'npc.walkTo', v = 2, category = 'world', title = 'NPC Walks To',
-    desc = 'The NPCs (or groups) picked walk or run to a placed thing and stay there, spread round it. Did not get there: they died or are gone.',
+    desc = 'NPCs walk to a placed thing.',
     outputs = { 'arrived', 'failed', 'timeout' },
     labels = { arrived = 'Arrived', failed = 'Did not get there', timeout = 'Too late' },
     latent = true,
@@ -343,7 +343,7 @@ local IN_HOUSE = 20.0   -- metres from an MLO NPC's post that are still that hou
 
 define({
     type = 'npc.follow', v = 2, category = 'world', title = 'NPC Follows Player',
-    desc = 'The NPCs (or groups) picked walk after the player: someone to escort. "Stop following" leaves them standing where they are.',
+    desc = 'NPCs follow the player.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'npc') end,
     props = {

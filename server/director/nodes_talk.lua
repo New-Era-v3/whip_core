@@ -115,7 +115,7 @@ define({
     type = 'npc.sell', v = 1, category = 'dialog', title = 'Sell to NPC',
     haggle = { key = 'price', toPlayer = true, unit = 'money' },   -- (a Haggle can agree its price each: below)
     once = false,   -- (the run waits here for a player's answer: never Only Once, nodes.lua)
-    desc = 'An NPC offers to buy an item the player carries, at a price each: they say yes or no in the conversation.',
+    desc = 'An NPC offers to buy an item from the player.',
     outputs = { 'sold', 'nothing', 'cancelled', 'timeout' },
     labels = { sold = 'Sold', nothing = 'Had none', cancelled = 'Said no', timeout = 'No answer' },
     latent = true, yields = true, talks = true,
@@ -239,14 +239,14 @@ local HAGGLE_FOR = DirectorNodes.HAGGLED   -- (every card with a `haggle`: fille
 define({
     type = 'npc.haggle', v = 1, category = 'dialog', title = 'Haggle',
     once = false,   -- (the run waits here for a player's answer: never Only Once, nodes.lua)
-    desc = 'The player and an NPC agree a price. A Pay, Charge or Give Item card after it can use the price.',
+    desc = 'The player and an NPC agree a price.',
     outputs = { 'deal', 'bad', 'walked', 'angry', 'timeout' },
     labels = { deal = 'Deal', bad = 'Bad deal', walked = 'Walked away', angry = 'Angry', timeout = 'No answer' },
     latent = true, talks = true,
     props = {
         { key = 'npc', kind = 'world', worldKind = 'npc', label = 'Who', required = true },
         { key = 'forCard', kind = 'card', label = 'Haggling for', options = HAGGLE_FOR,
-          hint = 'The price agreed is what that card pays, charges or gives when the scenario gets to it.' },
+          hint = 'That card uses the price agreed' },
         -- (Haggling for a card, which way it goes is that card's: it pays the player, or charges them.)
         { key = 'side', kind = 'select', label = 'They', options = SIDES, default = SIDES[1], when = { key = 'forCard', set = false } },
         { key = 'base', kind = 'number', label = 'Opening offer', default = 1000, min = 0, max = 100000000 },
@@ -532,7 +532,7 @@ end
 define({
     type = 'dialog.team', v = 1, category = 'dialog', title = 'Pick Team',
     once = false,   -- (the run waits here for a player's answer: never Only Once, nodes.lua)
-    desc = 'The player picks who joins them, up to the Team size. Each one is asked, and those who accept join.',
+    desc = 'The player picks who joins them.',
     outputs = { 'ready', 'left', 'timeout' },
     labels = { ready = 'Ready', left = 'Walked away', timeout = 'No answer' },
     latent = true, yields = true, talks = true,
@@ -805,7 +805,7 @@ local SET_TO = { 'on', 'off', 'to a value', 'add a number' }
 
 define({
     type = 'flag.set', v = 1, category = 'player', title = 'Set Player Flag',
-    desc = 'Remembers something about the player for good, across runs and restarts ("met the fence", "jobs done: 3").',
+    desc = 'Remembers something about the player.',
     outputs = { 'out' },
     props = {
         { key = 'flag', kind = 'text', label = 'Flag', required = true, maxLength = 64, check = flagName },
@@ -837,7 +837,7 @@ local IF_OPS = { 'is set', 'is not set', 'is', 'at least', 'less than' }
 
 define({
     type = 'flag.if', v = 1, category = 'flow', title = 'If Player Flag',
-    desc = 'Goes one way or the other by a flag the player has (set by Set Player Flag, in this scenario or another).',
+    desc = 'Goes one way or the other by a player flag.',
     outputs = { 'yes', 'no' },
     branch = true,
     props = {
