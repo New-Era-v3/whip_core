@@ -33,6 +33,7 @@ FurnishBuilder = {}
 ---   kindOf(it)     a thing's kind ('prop' unless its extra names one of KINDS)
 ---   session()      the open session, or nil;  items(), unloadable()  the working set and the rows not loaded
 ---   selected()     the selection's index, or nil;  select(i)  set it (pushState() sends it)
+---   selectedRows() [row] = true for every row selected now (the one, or the several): asked once a frame
 ---   padOn()        a controller drives the editor
 ---   aim(nx, ny)    the camera, and the way into the room through a point on the screen: from, dx, dy, dz
 ---   isHit(hit)     did a ray hit;  dimsOf(model)  a model's box, for pointing at it
@@ -48,7 +49,7 @@ FurnishBuilder = {}
 ---@field unloadable fun(): table
 ---@field selected fun(): integer|nil
 ---@field select fun(i: integer|nil)
----@field isSelected fun(i: integer): boolean
+---@field selectedRows fun(): table<integer, boolean>
 ---@field padOn fun(): boolean
 ---@field aim fun(nx: number, ny: number): vector3, number, number, number
 ---@field isHit fun(hit: any): boolean
@@ -257,8 +258,8 @@ end
 
 -- AN ANIMATED PROP'S COPY (its extra.anim: shared/director/anim_props.lua) is made with its parts, as a run makes it
 -- (client/prop_sets.lua): a dumpster's lids on their hinges, attached to the copy, so they follow it as it is dragged
--- and turned. Kept by the copy: those of a copy that has gone are deleted on the next frame (FurnishBuilder.frame),
--- and every one as the builder closes.
+-- and turned. Kept by the copy: those of a copy that has gone are deleted within a quarter of a second
+-- (FurnishBuilder.frame, sweepAnimParts), and every one as the builder closes.
 local animParts = {}   -- [copy entity] = { part entity, ... }
 
 local function dropAnimParts(parent)
@@ -268,8 +269,13 @@ local function dropAnimParts(parent)
     animParts[parent] = nil
 end
 
---- The parts of copies that have gone (deleted, or made again as another model), every frame.
-local function sweepAnimParts()
+--- The parts of copies that have gone (deleted, or made again as another model), every SWEEP_MS: a question of the game
+--- for every animated prop, so not every frame.
+local SWEEP_MS = 250
+local sweepAt = 0
+local function sweepAnimParts(now)
+    if now < sweepAt then return end
+    sweepAt = now + SWEEP_MS
     for parent in pairs(animParts) do
         if not DoesEntityExist(parent) then dropAnimParts(parent) end
     end
@@ -421,17 +427,16 @@ local function promptMark(it, x, y, z, selected)
 end
 
 --- One pass, from the mode loop: register, move or remove the prompts to match the things, mark the far
---- ones and the selected one, and hold the preview while there is anything to show.
-local function previewSync()
+--- ones and the selected one, and hold the preview while there is anything to show. `rows`: the things with a prompt
+--- (FurnishBuilder.frame finds them), `rowAt` their rows in the working set, `n` how many.
+local function previewSync(rows, rowAt, n, selected)
     previewTurn = previewTurn + 1
-    local any = false
+    local any = n > 0
     local cx, cy, cz = previewFrom()
     local seeFrom = Config.InteractVisibleRange or 5.0
-    local items, selected = ed.items(), ed.selected()
-    for i = 1, #items do
-        local it = items[i]
-        if hasPrompt(it) then
-            any = true
+    for k = 1, n do
+        local it, i = rows[k], rowAt[k]
+        do
             local key = previewKey(it)
             local x, y, z = promptPos(it)
             local pv = previews[key]
@@ -458,10 +463,12 @@ local function previewSync()
             pv.seen = previewTurn
             local dx, dy, dz = x - cx, y - cy, z - cz
             local see = tonumber(it.extra.prompt.see) or seeFrom
-            local far = dx * dx + dy * dy + dz * dz > see * see
+            local d2 = dx * dx + dy * dy + dz * dz
+            local far = d2 > see * see
             -- Out of the prompt's own range: the engine draws nothing, so its mark stands for it. Not while it is
-            -- selected: the engine shows it up close then, wherever it is (previewPin).
-            if far and i ~= selected then
+            -- selected: the engine shows it up close then, wherever it is (previewPin). Past the marks' own range,
+            -- none (it would not be drawn).
+            if far and i ~= selected and d2 <= WorldMarks.FAR * WorldMarks.FAR then
                 WorldMarks.add(promptMark(it, x, y, z, false))
             end
         end
@@ -562,8 +569,8 @@ end
 --- its markers say it then, and the mark is back when it is let go. A marker kind has nothing else to
 --- show it, so it stays, selected. In a property's room a prop wears none: its furniture is the room.
 --- Where a thing's mark stands: x, y, z and whether it is a ground mark (z its spot on the floor), or nil when it wears
---- none at all (thingMark).
-local function markPlace(it, kind, K)
+--- none at all (thingMark). `page`: the session is the world builder's (a property's room marks no prop).
+local function markPlace(it, kind, K, page)
     if it.mark then
         -- On the floor, not at the lift it is placed at (an item spot sits a hand over it).
         return it.x, it.y, it.z - (K.lift or 0.0), true
@@ -580,20 +587,26 @@ local function markPlace(it, kind, K)
         local x, y, z = liveAt(it)
         return x, y, z + (it.dims and it.dims.mx.z or 1.0) + WorldMarks.FLOAT_LIFT, false
     elseif kind == 'prop' and it.obj then
-        local session = ed.session()
-        if not (session and session.page) then return nil end
+        if not page then return nil end
         local x, y, z = liveAt(it)
         return x, y, z + (it.dims and it.dims.mx.z or 0.5) + WorldMarks.FLOAT_LIFT, false
     end
     return nil
 end
 
-local function thingMark(it, selected)
-    local kind = ed.kindOf(it)
+--- Is the open session the world builder's (one with a page)?
+local function onPage()
+    local session = ed.session()
+    return session ~= nil and session.page ~= nil
+end
+
+--- A thing's mark this frame, or nil. `kind`: ed.kindOf(it); `page`: onPage(); `w`: what another builder is doing on it
+--- (DirectorRoom.workAll), all asked once a frame by FurnishBuilder.frame.
+local function thingMark(it, selected, kind, page, w)
     local K = KINDS[kind]
     local m = thingMarks[it]
     if selected and not it.mark then return nil end
-    local px, py, pz, ground = markPlace(it, kind, K)
+    local px, py, pz, ground = markPlace(it, kind, K, page)
     if not px then return nil end
     m = m or {}
     m.x, m.y, m.z, m.ground = px, py, pz, ground
@@ -613,8 +626,7 @@ local function thingMark(it, selected)
     m.selected = selected
     m.lit = x.id ~= nil and lit[x.id] == true
     -- (A spot, an item spot, anything that is only its mark: in the colour of another builder on it, whole.)
-    local w = it.mark and x.id ~= nil and DirectorRoom.workOn(x.id) or nil
-    m.tint = w and w.rgb or nil
+    m.tint = it.mark and w and w.rgb or nil
     return m
 end
 
@@ -624,7 +636,7 @@ end
 ---@return number x, number y, number z, table|nil mark
 function FurnishBuilder.markAnchor(it)
     local kind = ed.kindOf(it)
-    local px, py, pz, ground = markPlace(it, kind, KINDS[kind])
+    local px, py, pz, ground = markPlace(it, kind, KINDS[kind], onPage())
     if not px then
         local x, y, z = liveAt(it)
         return x, y, z + (it.dims and it.dims.mx.z or 1.0) + WorldMarks.FLOAT_LIFT, nil
@@ -647,35 +659,54 @@ end
 --- tasks' points, from point 1 for a route's (a route is its points: it has no thing of its own here), and round
 --- to it again for a route that loops.
 local LINE = { 255, 255, 255, 200 }
--- (Every frame: one list, emptied and filled again, and one way of sorting it. Nothing made each time.)
-local pts = {}
+
+--- [owner's id] = its points on a line this frame (a car's start point is no stop on its way: not one of them):
+--- { n = how many, [1..n] = the point things }. Filled by FurnishBuilder.frame's one walk and kept frame to frame, so
+--- nothing is made; put in order only when they are not (they rarely change places).
+local lines = {}
+
 local function byNumber(a, b) return (a.extra.n or 0) < (b.extra.n or 0) end
-local function drawPointLine(items, owner)
-    local from, n = nil, 0
-    for i = 1, #items do
-        local x = items[i].extra
-        if type(x) == 'table' then
-            if x.id == owner and x.kind ~= 'point' then from = items[i] end
-            -- (A car's start point is no stop on its way: not on the line.)
-            if x.kind == 'point' and x.of == owner and x.list ~= 'drive' then n = n + 1; pts[n] = items[i] end
+
+--- Every owner's points this frame, in their order.
+local function sortLines()
+    for _, pts in pairs(lines) do
+        local n = pts.n
+        for i = #pts, n + 1, -1 do pts[i] = nil end
+        for i = 2, n do
+            if (pts[i].extra.n or 0) < (pts[i - 1].extra.n or 0) then
+                table.sort(pts, byNumber)
+                break
+            end
         end
     end
-    for i = #pts, n + 1, -1 do pts[i] = nil end
+end
+
+--- One stretch of a line, when it could be on screen.
+local function lineSegment(ax, ay, az, bx, by, bz, alpha)
+    local dx, dy, dz = bx - ax, by - ay, bz - az
+    if WorldView.sees((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5, math.sqrt(dx * dx + dy * dy + dz * dz) * 0.5 + 0.1) then
+        DrawLine(ax, ay, az, bx, by, bz, LINE[1], LINE[2], LINE[3], alpha)
+    end
+end
+
+--- `pts`: an owner's points (lines), in order; `from`: the thing they belong to, when it is one of its own.
+local function drawPointLine(pts, from)
+    local n = pts.n
     if n == 0 then return end
-    table.sort(pts, byNumber)
     local isRoute = pts[1].extra.list == 'points'
     local px, py, pz
     if from and not isRoute then
         px, py, pz = liveAt(from)
         pz = pz + 0.05
     end
-    for _, p in ipairs(pts) do
-        if px then DrawLine(px, py, pz, p.x, p.y, p.z + 0.05, LINE[1], LINE[2], LINE[3], LINE[4]) end
+    for k = 1, n do
+        local p = pts[k]
+        if px then lineSegment(px, py, pz, p.x, p.y, p.z + 0.05, LINE[4]) end
         px, py, pz = p.x, p.y, p.z + 0.05
     end
-    if isRoute and pts[1].extra.loops and #pts > 2 then
+    if isRoute and pts[1].extra.loops and n > 2 then
         local p = pts[1]
-        DrawLine(px, py, pz, p.x, p.y, p.z + 0.05, LINE[1], LINE[2], LINE[3], 90)
+        lineSegment(px, py, pz, p.x, p.y, p.z + 0.05, 90)
     end
 end
 
@@ -902,14 +933,13 @@ local CYCLE_MS = 3000   -- each model shown this long
 
 --- A random vehicle's copy shows its next model every few seconds, so the builder sees what a run may make. Held
 --- while it is selected (being moved), and while it has fewer than two. The next one is asked for and shown once it
---- has loaded (never a wait in this frame); one this game has not got is passed over.
-local function cycleRandom(items, selected)
-    local now = GetGameTimer()
-    for i = 1, #items do
-        local it = items[i]
-        local x = it.extra
-        local models = type(x) == 'table' and x.random == true and type(x.models) == 'table' and x.models or nil
-        if models and #models >= 2 and i ~= selected and it.obj then
+--- has loaded (never a wait in this frame); one this game has not got is passed over. `rows`: the random vehicles
+--- (FurnishBuilder.frame finds them), `rowAt` their rows in the working set, `n` how many.
+local function cycleRandom(rows, rowAt, n, selected, now)
+    for r = 1, n do
+        local it, i = rows[r], rowAt[r]
+        local models = it.extra.models
+        if #models >= 2 and i ~= selected and it.obj then
             if not it.cycleAt then
                 it.cycleAt = now + CYCLE_MS
             elseif now >= it.cycleAt then
@@ -946,61 +976,144 @@ end
 --- A spot, an item spot and a container with no prop have nothing to make, so each wears a mark where it
 --- is; a door, an NPC, a car and a prop wear one too (thingMark). A property's room has none. One a run
 --- puts a prompt on is shown AS that prompt instead (previewSync).
-local routes = {}                                  -- (this frame's routes: emptied each frame, not made again)
+---
+--- ONE WALK over the things a frame: it marks what could be seen, and finds what the rest of the frame works on (the
+--- points on each line, the spots with a marker, the things with a prompt, the random vehicles) into lists kept frame
+--- to frame and refilled, so nothing is made and nothing walks every thing again. What a thing is, is read from it each
+--- frame: the Director changes a thing's words and lists in place (Furnisher.setExtra).
 local spotMarks = setmetatable({}, { __mode = 'k' })   -- [thing] = its spot's marker, filled in place each frame
+local zoneRows, zoneAt, zoneN = {}, {}, 0               -- this frame's things with a spot marker, and their rows
+local promptRows, promptAt, promptN = {}, {}, 0         -- ...with a prompt (previewSync)
+local randomRows, randomAt, randomN = {}, {}, 0         -- ...that are random vehicles (cycleRandom)
+
+--- A list's entries past this frame's `n` let go of (the things they held may be gone).
+local function trim(rows, at, n)
+    for k = #rows, n + 1, -1 do rows[k], at[k] = nil, nil end
+end
+
+-- A thing's mark is worked out only while it could be seen (WorldView): its middle within MARK_REACH of the view (the
+-- mark over it, its words beside it) and of the marks' range (WorldMarks.FAR), or within KEEP_NEAR of the camera, where
+-- a mark keeps its words' slot as the camera turns (client/world_marks.lua names within 12 m) so they never paint again
+-- as it comes back into view. One selected, or whose copy the preview plays (gone from its place): always.
+local MARK_REACH = 3.0
+local KEEP_NEAR = 15.0
 
 function FurnishBuilder.frame()
+    local cost = WhipCost.start()   -- /whipcost (lib/cost.lua): each part below is a row
+    WorldView.frame()
     WorldMarks.begin()
-    local items, selected = ed.items(), ed.selected()
-    cycleRandom(items, selected)
-    sweepAnimParts()
+    local items, selected, chosen = ed.items(), ed.selected(), ed.selectedRows()
+    local now, page, work = GetGameTimer(), onPage(), DirectorRoom.workAll()
+    local keep2, far = KEEP_NEAR * KEEP_NEAR, WorldMarks.FAR
     -- A thing's task points only while it (or one of them) is selected, with the line through them. A route's points
     -- always, with theirs: a route is only its points.
-    local owner = pointsOwner(items, selected)
-    for k in pairs(routes) do routes[k] = nil end
+    local owner, ownerThing = pointsOwner(items, selected), nil
+    for _, pts in pairs(lines) do pts.n = 0 end
+    zoneN, promptN, randomN = 0, 0, 0
     for i = 1, #items do
         local it = items[i]
         local x = it.extra
-        local isPoint = type(x) == 'table' and x.kind == 'point'
-        local routePoint = isPoint and x.list == 'points'
-        if routePoint and x.of ~= nil then routes[x.of] = true end
+        local kind, id, markable = 'prop', nil, true
+        if type(x) == 'table' then
+            id = x.id
+            if KINDS[x.kind] then kind = x.kind end
+            if kind == 'point' then
+                local of = x.of
+                if of ~= nil and x.list ~= 'drive' then
+                    local pts = lines[of]
+                    if not pts then
+                        pts = { n = 0 }
+                        lines[of] = pts
+                    end
+                    local n = pts.n + 1
+                    pts.n, pts[n] = n, it
+                end
+                -- (Marked: a route's point, a car's start point, and a thing's task point while it or one is selected.)
+                markable = x.list == 'points' or x.car == true or (owner ~= nil and of == owner)
+            elseif id ~= nil and id == owner then
+                ownerThing = it
+            end
+            if type(x.zone) == 'table' then
+                zoneN = zoneN + 1
+                zoneRows[zoneN], zoneAt[zoneN] = it, i
+            end
+            if x.random == true and type(x.models) == 'table' then
+                randomN = randomN + 1
+                randomRows[randomN], randomAt[randomN] = it, i
+            end
+            -- (One a run puts a prompt on is shown as that prompt: previewSync.)
+            if type(x.prompt) == 'table' and id ~= nil then
+                promptN = promptN + 1
+                promptRows[promptN], promptAt[promptN] = it, i
+                markable = false
+            end
+        end
         -- A car another builder is recording a drive of: their car, as it goes, is it now (client/director_room.lua),
         -- so this see-through one and its mark are not drawn until they are done.
-        local w = type(x) == 'table' and x.id ~= nil and DirectorRoom.workOn(x.id) or nil
+        local w = work and id ~= nil and work[id] or nil
         if w and w.recording then
             if it.obj and DoesEntityExist(it.obj) then SetEntityLocallyInvisible(it.obj) end
-        elseif not hasPrompt(it) and (not isPoint or routePoint or x.car == true or (owner ~= nil and x.of == owner)) then
-            local m = thingMark(it, ed.isSelected(i))
-            if m then WorldMarks.add(m) end
+        elseif markable then
+            local sel = chosen[i] == true
+            local show = sel or it.playing
+            if not show then
+                local reach = (it.dims and it.dims.r or 1.0) + MARK_REACH
+                local seen, d2 = WorldView.sees(it.x, it.y, it.z, reach)
+                show = d2 <= keep2 or (seen and d2 <= (far + reach) * (far + reach))
+            end
+            if show then
+                local m = thingMark(it, sel, kind, page, w)
+                if m then WorldMarks.add(m) end
+            end
         end
     end
-    if owner then drawPointLine(items, owner) end
-    for route in pairs(routes) do
-        if route ~= owner then drawPointLine(items, route) end
+    trim(zoneRows, zoneAt, zoneN)
+    trim(promptRows, promptAt, promptN)
+    trim(randomRows, randomAt, randomN)
+    cycleRandom(randomRows, randomAt, randomN, selected, now)
+    sweepAnimParts(now)
+    WhipCost.stop('world builder, part: the things\' marks (every frame)', cost)
+    cost = WhipCost.start()
+    sortLines()
+    local mine = owner ~= nil and lines[owner] or nil
+    if mine then drawPointLine(mine, ownerThing) end
+    for _, pts in pairs(lines) do
+        if pts ~= mine and pts.n > 0 and pts[1].extra.list == 'points' then drawPointLine(pts, nil) end
     end
+    WhipCost.stop('world builder, part: route and task lines (every frame)', cost)
     if selected and items[selected] then
+        cost = WhipCost.start()
         drawCone(items[selected])
         drawAim(items[selected])
+        WhipCost.stop('world builder, part: the selection\'s cone and aim (while one is selected)', cost)
     end
+    cost = WhipCost.start()
     -- A spot's marker where it stands: lit (set off) while selected or named by a card in the Blueprint window.
-    for i = 1, #items do
-        local it = items[i]
-        local z = type(it.extra) == 'table' and it.extra.zone or nil
-        if type(z) == 'table' and DirectorSpotMarks then
-            local s = DirectorSpotMarks.at(z, it.x, it.y, it.z, it.rz, it.extra.id, spotMarks[it])
+    if DirectorSpotMarks then
+        for k = 1, zoneN do
+            local it = zoneRows[k]
+            local x = it.extra
+            local s = DirectorSpotMarks.at(x.zone, it.x, it.y, it.z, it.rz, x.id, spotMarks[it])
             spotMarks[it] = s
             -- (Another builder on it: in their colour.)
-            local w = it.extra.id ~= nil and DirectorRoom.workOn(it.extra.id) or nil
-            DirectorSpotMarks.draw(s, ed.isSelected(i) or FurnishBuilder.isLit(it), 0.9, w and w.rgb or nil)
+            local w = work and x.id ~= nil and work[x.id] or nil
+            DirectorSpotMarks.draw(s, chosen[zoneAt[k]] == true or FurnishBuilder.isLit(it), 0.9, w and w.rgb or nil)
         end
     end
+    WhipCost.stop('world builder, part: spot markers (every frame)', cost)
 
     -- ---- the other builders with this scenario open: their cameras and names (client/director_room.lua) ----
+    cost = WhipCost.start()
     DirectorRoom.frame()
+    WhipCost.stop('world builder, part: the other builders (every frame)', cost)
 
     -- ---- the prompts a run will put up, as players will see them ----
-    previewSync()
+    cost = WhipCost.start()
+    previewSync(promptRows, promptAt, promptN, selected)
+    WhipCost.stop('world builder, part: prompt previews (every frame)', cost)
+    cost = WhipCost.start()
     WorldMarks.finish()
+    WhipCost.stop('world builder, part: drawing the marks (every frame)', cost)
 end
 
 -- ============================================
@@ -1327,6 +1440,12 @@ function FurnishBuilder.stop()
     for parent in pairs(animParts) do dropAnimParts(parent) end
     DirectorRoom.stopDrawing()
     WorldMarks.stop()
+    -- (The one walk's lists let go of their things.)
+    lines = {}
+    zoneN, promptN, randomN = 0, 0, 0
+    trim(zoneRows, zoneAt, 0)
+    trim(promptRows, promptAt, 0)
+    trim(randomRows, randomAt, 0)
     FurnishBuilder.reset()
 end
 

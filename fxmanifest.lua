@@ -312,6 +312,8 @@ client_scripts {
     'client/dui_page.lua',
     -- before interact_world.lua and garage_helper.lua
     'client/world_quad.lua',
+    -- what is on screen this frame: before director_spots.lua, world_marks.lua and furnish_builder.lua
+    'client/world_view.lua',
     'client/interact_style.lua',
     -- before interact_nui.lua and interact_world.lua
     'client/interact.lua',

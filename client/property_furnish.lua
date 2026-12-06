@@ -1819,6 +1819,7 @@ local function modeLoop()
             if PlayerIsDead or not PlayerLoaded then
                 exitFurnish(true)
             else
+                local cost = WhipCost.start()   -- /whipcost (lib/cost.lua): the whole frame, and its parts below
                 -- The keys read here are held off by the KEYS_BLOCK control block, so they are disabled reads.
 
                 -- ---- right mouse: the camera ----
@@ -1861,7 +1862,9 @@ local function modeLoop()
                         chevron(sel)
                     end
                 end
+                local part = WhipCost.start()
                 hoverFrame()
+                WhipCost.stop('world builder, part: what is under the pointer (every frame)', part)
 
                 -- ---- the world builder's marker things and prompts (client/furnish_builder.lua) ----
                 FurnishBuilder.frame()
@@ -1870,7 +1873,9 @@ local function modeLoop()
 
                 -- ---- the camera and the selection, for the markers ----
                 -- Outside the typing guard (not a key read): the markers follow the camera while the search box has focus.
+                part = WhipCost.start()
                 pushView()
+                WhipCost.stop('world builder, part: the camera to the page (every frame)', part)
 
                 -- Every key below is dead while a text field has focus (KeepInput), and on a pad, where these controls
                 -- are its buttons. The pad's presses come from the page.
@@ -1892,6 +1897,7 @@ local function modeLoop()
                         deleteSelected()
                     end
                 end
+                WhipCost.stop('world builder: a frame (every frame)', cost)
             end
             Wait(0)
         end
@@ -2254,8 +2260,8 @@ FurnishBuilder.attach({
     unloadable = function() return unloadable end,
     selected   = function() return selected end,
     select     = function(i) selected, picked = i, {} end,
-    -- (Is row `i` selected: the one, or one of several.)
-    isSelected = function(i) return selectedRows[i] == true end,
+    -- (Every row selected: the one, or the several. The table is made again when the selection changes: ask each frame.)
+    selectedRows = function() return selectedRows end,
     padOn      = function() return padOn end,
     aim        = aimAt,
     isHit      = isHit,
