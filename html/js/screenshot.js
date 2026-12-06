@@ -61,7 +61,7 @@ function seen(px) {
     let blue = true, black = true;
     for (let i = 0; i < px.length; i += 4) {
         const r = px[i], g = px[i + 1], b = px[i + 2];
-        if (!(r < 8 && g < 8 && b > 247)) blue = false;
+        if (!(r < 8 && b > 247 && (g < 8 || g > 247))) blue = false;   // NERP: blue, or the solid cyan some PCs get
         if (!(r < 2 && g < 2 && b < 2)) black = false;
     }
     return blue ? 'blue' : (black ? 'black' : 'game');
@@ -186,8 +186,16 @@ async function openTexture(w, h, blackOk) {
     };
 }
 
-const openGame = (w, h, blackOk) => (typeof window.CfxGameViewRenderer === 'function'
-    ? openGameView(w, h, blackOk) : openTexture(w, h, blackOk));
+// NERP: where FiveM's game view never shows the game (a solid cyan on some PCs, e.g. 3440x1440 on Enhanced), the
+// texture way is tried before giving up. If both fail, the game view's reason is the one given.
+async function openGame(w, h, blackOk) {
+    if (typeof window.CfxGameViewRenderer !== 'function') return openTexture(w, h, blackOk);
+    try {
+        return await openGameView(w, h, blackOk);
+    } catch (e) {
+        try { return await openTexture(w, h, blackOk); } catch (e2) { throw e; }
+    }
+}
 
 /** One frame of the game, as a canvas w x h. */
 async function still(w, h) {
