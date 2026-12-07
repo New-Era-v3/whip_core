@@ -38,7 +38,7 @@ end
 
 define({
     type = 'vehicle.claim', v = 1, category = 'world', title = 'Claim Vehicle',
-    desc = 'Makes the scenario\'s vehicle the player\'s own, saved like any other: a new plate (or the one given), what is in it kept.',
+    desc = 'Makes the scenario\'s vehicle the player\'s own.',
     outputs = { 'claimed', 'failed', 'timeout' },
     labels = { claimed = 'Theirs' },
     latent = true, yields = true,
@@ -89,7 +89,7 @@ local WHERE = { 'their garage', 'at a placed thing' }
 
 define({
     type = 'vehicle.give', v = 1, category = 'player', title = 'Give Vehicle', handsOut = true,
-    desc = 'Gives the player a new vehicle of their own: in their garage, or standing at a placed thing.',
+    desc = 'Gives the player a vehicle of their own.',
     outputs = { 'given', 'failed', 'timeout' },
     latent = true, yields = true,
     check = fixedPlate,
@@ -152,7 +152,7 @@ local INTO = { 'trunk', 'glovebox' }
 
 define({
     type = 'vehicle.putIn', v = 1, category = 'world', title = 'Put in Vehicle', givesItems = true, giveUp = 15,
-    desc = 'Puts an item in the scenario\'s vehicle: its trunk or its glovebox (the package waiting in the getaway car).',
+    desc = 'Puts an item in the vehicle\'s trunk or glovebox.',
     outputs = { 'placed', 'failed', 'timeout' },
     latent = true, yields = true,
     props = {
@@ -196,7 +196,7 @@ define({
 
 define({
     type = 'vehicle.plate', v = 1, category = 'world', title = 'Change Plate', giveUp = 15,
-    desc = 'Puts another plate on the scenario\'s vehicle (a scratched VIN, false plates).',
+    desc = 'Changes the vehicle\'s plate.',
     outputs = { 'out', 'failed', 'timeout' },
     -- Waits: once claimed (Claim Vehicle), the vehicle is saved, and its plate with it.
     latent = true, yields = true,
@@ -247,7 +247,7 @@ end
 
 define({
     type = 'vehicle.seats', v = 1, category = 'player', title = 'Force Player(s) Change Vehicle Seat',
-    desc = 'Moves the run\'s players in the scenario\'s vehicle to other seats, as if each picked one on the wheel\'s Seats page: for each of its seats, where whoever sits there goes.',
+    desc = 'Moves the players to other seats in the vehicle.',
     outputs = { 'out', 'failed' },
     labels = { out = 'Done', failed = 'Not all moved' },
     latent = true,

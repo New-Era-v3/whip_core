@@ -775,7 +775,9 @@ local function firearmTile()
     end
     local props = {}
     if pick then
-        props[1] = { model = model, kind = 'prop', weapon = pick, category = 'marks', name = 'Remote Control Firearm', glyph = 'rifle' }
+        -- (`sub`: what it is for, under its name on the tile; `image`: its picture, a rifle, html/img/places.)
+        props[1] = { model = model, kind = 'prop', weapon = pick, category = 'marks', name = 'Remote Control Firearm', glyph = 'rifle',
+                     hasImage = true, image = 'img/places/firearm.webp', sub = 'A gun cards fire' }
     end
     firearmTileList, firearmTileAt = { categories = {}, props = props }, WeaponCatalog.version
     return firearmTileList
@@ -933,9 +935,10 @@ RegisterNUICallback('directorBuild', function(d, cb)
         pick = unplaced,
         adopt = adopt,
         -- `director`: the page's Configure and Blueprint window. `autosave`: the page saves every five minutes
-        -- while there is something to save. `configure`: the thing whose Configure opens first.
+        -- while there is something to save. `configure`: the thing whose Configure opens first. `names`: a tab's own
+        -- name (More holds the places here).
         page = { tabs = { 'catalog', 'npcs', 'vehicles', 'more', 'placed' }, done = 'Save', byName = true, vehicles = vehicles(),
-                 weapons = firearmTile(), anims = animSource(),
+                 weapons = firearmTile(), anims = animSource(), names = { more = 'Places' },
                  director = true, autosave = d.autosave ~= false, configure = view and d.focus or nil },
         onDone = function(payload)
             SendNUIMessage({ action = 'directorBuilt', things = builtRows(payload, held and held.was or was), took = held and held.took or took })

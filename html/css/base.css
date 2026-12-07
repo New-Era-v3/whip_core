@@ -220,7 +220,7 @@
     --dr-tint-violet-bg:     rgba(160, 110, 220, 0.14);
     --dr-tint-slate:    rgb(128, 140, 160);
     --dr-tint-slate-bg:      rgba(128, 140, 160, 0.12);
-    /* The Board card style (each builder's pick: director.css .dr-board): a card's head painted solid in its kind's
+    /* The Board card style (the Director's: director.css .dr-board): a card's head painted solid in its kind's
        colour under dark ink (each solid paired with the kind above), its wires in the same colour, cards in the
        classic cards' navy (--dr-card: closer to the canvas than a grey) on a hard shadow, and a quiet dot grid in
        the canvas's own navy. */

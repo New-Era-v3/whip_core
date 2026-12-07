@@ -268,7 +268,7 @@ end
 define({
     type = 'dialog.line', v = 1, category = 'dialog', title = 'Dialog Line',
     once = false,   -- (the run waits here for a player's answer: never Only Once, nodes.lua)
-    desc = 'An NPC says a line, with up to four answers: each answer is an output. Answers can have rules: only if, a cost, once, a chance.',
+    desc = 'An NPC says a line; each answer is an outcome.',
     outputs = { 'opt1', 'opt2', 'opt3', 'opt4', 'fail1', 'fail2', 'fail3', 'fail4', 'left', 'timeout' },
     labels = { left = 'Walked away', timeout = 'No answer',
                fail1 = 'Answer 1 failed', fail2 = 'Answer 2 failed', fail3 = 'Answer 3 failed', fail4 = 'Answer 4 failed' },
@@ -446,7 +446,7 @@ end
 define({
     type = 'dialog.choice', v = 1, category = 'dialog', title = 'Multiple Choice',
     once = false,   -- (the run waits here for a player's answer: never Only Once, nodes.lua)
-    desc = 'A question on the player\'s screen, no NPC needed, with up to four answers: each answer is an output. Answers can have rules: only if, a cost, once, a chance.',
+    desc = 'A question on screen; each answer is an outcome.',
     outputs = { 'opt1', 'opt2', 'opt3', 'opt4', 'fail1', 'fail2', 'fail3', 'fail4', 'timeout' },
     labels = { timeout = 'No answer',
                fail1 = 'Answer 1 failed', fail2 = 'Answer 2 failed', fail3 = 'Answer 3 failed', fail4 = 'Answer 4 failed' },
@@ -597,7 +597,7 @@ local MAX_SPAWN = 24
 
 define({
     type = 'npc.spawn', v = 2, category = 'world', title = 'Spawn NPC',
-    desc = 'Makes NPCs from the World tab where they were placed (and starts their tasks, when switched on). Working together, they defend each other.',
+    desc = 'Spawns the NPCs picked.',
     outputs = { 'out', 'failed' },
     heavy = true,
     -- What it makes, and that it starts their tasks itself (Check, Start Tasks: nodes.lua `makes`).
@@ -611,12 +611,12 @@ define({
     props = {
         { key = 'npcs', kind = 'worlds', worldKind = 'npc', label = 'NPCs', max = MAX_SPAWN },
         { key = 'together', kind = 'bool', label = 'They work together', default = true,
-          hint = 'One hurt, the others fight back too; NPC Attacks, NPC Hurt and All Killed take them all' },
+          hint = 'Hurt one, and they all fight back' },
         { key = 'hostile', kind = 'bool', label = 'Fights the scenario\'s players', default = false },
         { key = 'range', kind = 'number', label = 'Goes for players within (metres of its spot; empty: anywhere)', min = 1, max = 500 },
         -- Off: a Start Tasks card starts them, when it is reached. On: as each is made, whatever comes after.
         { key = 'tasks', kind = 'bool', label = 'Start their tasks', default = false,
-          hint = 'On: each with a list on its page (Tasks) starts it as it is made. Off: a Start Tasks card starts them' },
+          hint = 'Off: a Start Tasks card starts them' },
     },
     check = function(props)
         local n = #spawnList(props)
@@ -786,7 +786,7 @@ end
 
 define({
     type = 'npc.hostile', v = 3, category = 'world', title = 'NPC Attacks',
-    desc = 'Makes the NPCs (or groups) picked attack the scenario\'s players, other players, or anything placed in the World tab. Set Attacks to No to calm them.',
+    desc = 'Makes NPCs attack.',
     outputs = { 'out' },
     -- Version 2: "a car or a prop" became "a director entity" (any placed thing). Version 3: one NPC became NPCs and groups.
     upgrade = function(props, fromV)
@@ -801,9 +801,9 @@ define({
         { key = 'target', kind = 'select', label = 'Who or what', options = ATTACKS, default = ATTACKS[1],
           optionLabels = { [ATTACKS[1]] = 'the scenario\'s players', [ATTACKS[2]] = 'players not in the scenario' } },
         { key = 'thing', kind = 'world', label = 'The director entity', when = { key = 'target', is = ATTACKS[3] },
-          hint = 'Anything placed but a route. An NPC it fights; anything else it shoots at with its weapon (its page), or walks up to with none' },
+          hint = 'Anything placed but a route' },
         { key = 'range', kind = 'number', label = 'Goes for players within (metres of its spot; empty: as it was)', min = 1, max = 500,
-          hint = 'Players not in the scenario: within 60 when empty' },
+          hint = 'Empty: other players within 60 m' },
     }),
     run = function(ctx)
         -- (Each of them and the others its Spawn NPC card made to work together, once.)
@@ -871,7 +871,7 @@ end
 -- (Several: an outcome for each NPC or group, unless One for all.)
 define(DirectorNodes.eachOutcome({
     type = 'npc.killed', v = 3, category = 'events', title = 'NPC Killed',
-    desc = 'When one of the NPCs (or groups) picked dies (each with its own outcome, or all with one).',
+    desc = 'When an NPC picked dies.',
     outputs = { 'out' },
     -- Version 2: one NPC became NPCs and groups.
     upgrade = function(props) return DirectorNodes.toList(props, 'npc') end,
@@ -895,7 +895,7 @@ define(DirectorNodes.eachOutcome({
 
 define({
     type = 'npc.allKilled', v = 2, category = 'events', title = 'All Killed',
-    desc = 'When all NPCs or group selected in this card have been killed.',
+    desc = 'When every NPC picked has been killed.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'npc') end,
     props = { DirectorNodes.thingsField('npc', 'npc', 'NPCs (or groups)') },
@@ -921,14 +921,14 @@ define({
 -- (Several: an outcome for each NPC or group, unless One for all.)
 define(DirectorNodes.eachOutcome({
     type = 'npc.damaged', v = 3, category = 'events', title = 'NPC Hurt',
-    desc = 'When an NPC receives damage from a player (each of those picked with its own outcome, or all with one).',
+    desc = 'When a player hurts an NPC picked.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'npc') end,
     props = {
         DirectorNodes.thingsField('npc', 'npc', 'NPCs (or groups)'),
         -- Health and armour lost to players, added up for each NPC of it: one that has lost this much sets it off.
         { key = 'damage', kind = 'number', label = 'After this much damage', min = 1, max = 2000,
-          hint = 'Health and armour together (a ped has about 200; a pistol hit takes about 25). Empty: the first hit.' },
+          hint = 'Empty: the first hit. A pistol hit is about 25' },
     },
     -- A test rewound: the hits after that step are forgotten (the filter below keeps each with its step).
     rewind = function(s, seq)
@@ -981,7 +981,7 @@ end
 
 define({
     type = 'item.place', v = 2, category = 'world', title = 'Place Item', giveUp = 15,
-    desc = 'Puts the items on the ground at their spots from the World tab.',
+    desc = 'Puts items on the ground at their spots.',
     outputs = { 'placed', 'failed', 'timeout' },
     latent = true, yields = true, heavy = true,
     upgrade = function(props) return DirectorNodes.toList(props, 'item') end,
@@ -1028,7 +1028,7 @@ define({
 -- (Several spots: an outcome for each, unless One for all.)
 define(DirectorNodes.eachOutcome({
     type = 'item.picked', v = 3, category = 'events', title = 'Item Picked Up',
-    desc = 'When a player in the scenario picks up an item placed in this scenario (each spot with its own outcome, or all with one).',
+    desc = 'When a player picks up a placed item.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'item') end,
     props = { DirectorNodes.thingsField('item', 'groundItem', 'Items (placed spots)') },
@@ -1052,7 +1052,7 @@ define(DirectorNodes.eachOutcome({
 
 define({
     type = 'item.take', v = 2, category = 'player', title = 'Take Item', giveUp = 15,
-    desc = 'Takes the items this scenario placed back off the player. Taken: they had at least one of them.',
+    desc = 'Takes the scenario\'s items back from the player.',
     outputs = { 'taken', 'missing', 'timeout' },
     latent = true, yields = true,
     upgrade = function(props) return DirectorNodes.toList(props, 'item') end,
@@ -1291,7 +1291,7 @@ end
 
 define({
     type = 'vehicle.spawn', v = 2, category = 'world', title = 'Spawn Vehicle',
-    desc = 'Makes vehicles from the World tab where they were placed (and starts their tasks, when switched on). They are the scenario\'s, and go when it ends.',
+    desc = 'Spawns the vehicles picked.',
     outputs = { 'out', 'failed', 'timeout' },
     labels = { out = 'Made' },
     latent = true, yields = true, heavy = true,
@@ -1307,7 +1307,7 @@ define({
         { key = 'cars', kind = 'worlds', worldKind = 'vehicle', label = 'Vehicles', max = MAX_CARS },
         -- (Its key is the car's own setting: its page, Key settings. keyOf above.)
         { key = 'tasks', kind = 'bool', label = 'Start their tasks', default = false,
-          hint = 'On: each with a list on its page (Tasks) starts it as it is made. Off: a Start Tasks card starts them' },
+          hint = 'Off: a Start Tasks card starts them' },
     },
     check = function(props)
         local n = #carList(props)
@@ -1347,7 +1347,7 @@ local GIVE_TO = { 'on the ground', 'the player who set it off', 'everyone in the
 
 define({
     type = 'vehicle.dropKey', v = 1, category = 'world', title = 'Give Vehicle Key', giveUp = 15, handsOut = true,
-    desc = 'Gives the scenario\'s vehicle key to a player or everyone in the scenario, or drops it where an NPC fell or at a placed thing.',
+    desc = 'Gives a player the vehicle\'s key.',
     outputs = { 'placed', 'failed', 'timeout' },
     labels = { placed = 'Given', failed = 'Could not' },
     latent = true, yields = true, heavy = true,
@@ -1425,7 +1425,7 @@ define({
 -- (Several: an outcome for each car or group, unless One for all.)
 define(DirectorNodes.eachOutcome({
     type = 'vehicle.entered', v = 3, category = 'events', title = 'Vehicle Entered',
-    desc = 'When a player within the scenario has entered the selected vehicle(s) (each with its own outcome, or all with one).',
+    desc = 'When a player gets in a vehicle picked.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'car') end,
     props = {
@@ -1458,7 +1458,7 @@ define(DirectorNodes.eachOutcome({
 define(DirectorNodes.eachOutcome({
     type = 'vehicle.reached', v = 3, category = 'world', title = 'Vehicle Delivered',
     once = false,   -- (the run waits here for a player: never Only Once, nodes.lua)
-    desc = 'Waits until a player in the scenario drives one of the scenario\'s vehicles picked (or all of them) to one of the placed things picked (a drop-off spot): one outcome, or one for each vehicle or for each drop-off. Vehicle lost: every one is gone, blown up or sunk (with All vehicles, any one).',
+    desc = 'When a player drives a vehicle to a drop-off.',
     outputs = { 'reached', 'lost', 'timeout' },
     labels = { lost = 'Vehicle lost', timeout = 'Too late' },
     latent = true,
@@ -1549,7 +1549,7 @@ local MAX_PILES_CARD = 50   -- and this many from one card, all its places toget
 
 define({
     type = 'item.drop', v = 2, category = 'world', title = 'Drop Item', givesItems = true, giveUp = 15,
-    desc = 'Puts any item on the ground, the same at each place picked: where an NPC is (after NPC Killed: where that one fell), or at any placed thing.',
+    desc = 'Drops an item on the ground.',
     outputs = { 'placed', 'failed', 'timeout' },
     latent = true, yields = true, heavy = true,
     upgrade = function(props) return DirectorNodes.toList(props, 'at') end,
@@ -1630,7 +1630,7 @@ define({
 define({
     type = 'player.pay', v = 1, category = 'player', title = 'Pay', giveUp = 15, handsOut = true,
     haggle = { key = 'amount', toPlayer = true, unit = 'money' },   -- (a Haggle can agree its amount: nodes_talk.lua)
-    desc = 'Pays the player: cash into their pocket, or into their bank (How).',
+    desc = 'Pays the player.',
     outputs = { 'paid', 'failed', 'timeout' },
     latent = true, yields = true,
     props = {
@@ -1663,7 +1663,7 @@ local function audienceOf(ctx) return DirectorFields.playersOf(ctx, ctx:prop('wh
 define({
     type = 'player.objective', v = 1, category = 'player', title = 'Show Objective',
     ui = { page = 'objectivePreview' },   -- (its page shows the objective as it looks)
-    desc = 'Shows what to do next, on screen until it is cleared.',
+    desc = 'Shows what to do next.',
     outputs = { 'out' },
     props = {
         { key = 'text', kind = 'text', label = 'Objective', required = true, maxLength = 200 },
@@ -1712,7 +1712,7 @@ define({
 
 define({
     type = 'player.clearObjective', v = 1, category = 'player', title = 'Clear Objective',
-    desc = 'Takes down the objective Show Objective put up (a Goal\'s own, and a Countdown, stay while they run).',
+    desc = 'Takes down the objective.',
     outputs = { 'out' },
     props = { { key = 'who', kind = 'players', label = 'For', default = 'everyone in the run' } },
     run = function(ctx)
@@ -1755,7 +1755,7 @@ local function blipId(ctx, worldId) return ctx:tag() .. ':blip:' .. tostring(wor
 
 define({
     type = 'map.blip', v = 2, category = 'player', title = 'Show Blip',
-    desc = 'Marks the placed things (or groups) picked on the map (and the GPS route) for the scenario\'s players, until removed or the scenario ends.',
+    desc = 'Marks the things picked on the map.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'at') end,
     props = {
@@ -1794,7 +1794,7 @@ define({
 
 define({
     type = 'map.blipRemove', v = 2, category = 'player', title = 'Remove Blip',
-    desc = 'Takes the blips a Show Blip card put on the placed things (or groups) picked off the map.',
+    desc = 'Takes the blips off the map.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'at') end,
     props = { DirectorNodes.thingsField('at', nil, 'Which (their placed things or groups)') },
@@ -1810,7 +1810,7 @@ define({
 
 define({
     type = 'map.waypoint', v = 1, category = 'player', title = 'Set Waypoint',
-    desc = 'Sets GTA\'s own waypoint (the one a player can set on the map) on a placed thing.',
+    desc = 'Sets a waypoint on a placed thing.',
     outputs = { 'out' },
     props = {
         { key = 'at', kind = 'world', label = 'Where (a placed thing)', required = true },

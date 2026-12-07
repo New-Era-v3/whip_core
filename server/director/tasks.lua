@@ -190,7 +190,7 @@ local function animPropSteps(world, id, p)
     local def = type(w) == 'table' and type(w.def) == 'table' and w.def or nil
     local anim = def and def.anim
     if not (def and w.kind == 'prop' and DirectorAnimProps.plays(anim)) then
-        return nil, 'Animated prop: that prop has no animation (place one from the world builder\'s More, Animated props)'
+        return nil, 'Animated prop: that prop has no animation (place one from the world builder\'s Places, Animated props)'
     end
     local c = coords(def.coords)
     if not c then return nil, 'Animated prop: it is not placed in the world' end

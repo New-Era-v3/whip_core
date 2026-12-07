@@ -32,11 +32,14 @@ import { createRing } from './pad-ring.js';
 import { emoteMenuUp } from './emotes.js';
 import { directorBuilder } from './director-loader.js';
 
-/* The world builder's More tab: the things that are a place rather than a model. A door is picked by
-   clicking one in the world (client/furnish_builder.lua), not put down. `flat`: no row of groups over its list, only
-   its categories (Places; the session adds its firearms, furnishOpen: the Director's one Remote Control Firearm,
-   Dungeon Mode's Pistols, SMGs...). `fit`: the prop a tile's picture is of (whip_media_props), fitted as a prop's is:
-   an item spot as the box an item with no prop of its own lies as (Config.DefaultGroundProp), a safe, a door.
+/* The world builder's More tab (the Director names it Places: furnishOpen's `names`): the things that are a place rather
+   than a model. A door is picked by clicking one in the world (client/furnish_builder.lua), not put down. `flat`: no row
+   of groups over its list, only its categories (Places; the session adds its firearms, furnishOpen: the Director's one
+   Remote Control Firearm, Dungeon Mode's Pistols, SMGs...). `fit`: the prop a tile's picture is of (whip_media_props),
+   fitted as a prop's is: an item spot as the box an item with no prop of its own lies as (Config.DefaultGroundProp), a
+   safe, a door. `image`: a picture of its own (html/img/places: a Spot's, a Route's and an Interaction Point's marks as
+   the world shows them), shown whole. `sub`: a few words under its name on the tile, what it is for (NUI draws no title
+   tooltips).
    THE DIRECTOR'S ANIMATED PROPS are one tile here (an `open` tile: ANIMS_TILE), which opens their own list, laid out
    as the Props tab is (its group card, its categories, search): the 'anims' list, client/director.lua animSource. While
    it is open the More tab stays lit, and pressing More goes back. */
@@ -45,20 +48,25 @@ const MORE = {
     clusters: [{ key: 'places', label: 'Places', glyph: 'pin' }],
     categories: [{ key: 'marks', label: 'Places', cluster: 'places', glyph: 'pin' }],
     props: [
-        { model: 'spot', kind: 'spot', category: 'marks', name: 'Spot', glyph: 'pin' },
+        { model: 'spot', kind: 'spot', category: 'marks', name: 'Spot', glyph: 'pin', hasImage: true, image: 'img/places/spot.webp',
+          sub: 'A place cards use' },
         // A prompt players press (Wait for Press): its words, look and ranges on its page; Place in the world aims it.
-        { model: 'prompt', kind: 'prompt', category: 'marks', name: 'Interaction Point', glyph: 'press' },
-        { model: 'groundItem', kind: 'groundItem', category: 'marks', name: 'Item spot', glyph: 'box', hasImage: true, fit: 'prop_cs_cardbox_01' },
-        { model: 'container', kind: 'container', category: 'marks', name: 'Container', glyph: 'chest', hasImage: true, fit: 'prop_ld_int_safe_01' },
-        { model: 'door', kind: 'door', category: 'marks', name: 'Door: click one', glyph: 'door', hasImage: true, fit: 'v_ilev_fh_frontdoor' },
+        { model: 'prompt', kind: 'prompt', category: 'marks', name: 'Interaction Point', glyph: 'press', hasImage: true,
+          image: 'img/places/prompt.webp', sub: 'Players press it' },
+        { model: 'groundItem', kind: 'groundItem', category: 'marks', name: 'Item spot', glyph: 'box', hasImage: true, fit: 'prop_cs_cardbox_01',
+          sub: 'Lies on the ground' },
+        { model: 'container', kind: 'container', category: 'marks', name: 'Container', glyph: 'chest', hasImage: true, fit: 'prop_ld_int_safe_01',
+          sub: 'Players open it' },
+        { model: 'door', kind: 'door', category: 'marks', name: 'Door: click one', glyph: 'door', hasImage: true, fit: 'v_ilev_fh_frontdoor',
+          sub: 'One the world has' },
         // A path NPCs walk (its points are placed from its page: + Point).
-        { model: 'route', kind: 'route', category: 'marks', name: 'Route', glyph: 'pin' },
+        { model: 'route', kind: 'route', category: 'marks', name: 'Route', glyph: 'pin', hasImage: true, image: 'img/places/route.webp',
+          sub: 'A path NPCs walk' },
     ],
 };
 /* More's Animated props tile (furnishOpen adds it, after the firearm, when the session has any): it opens the 'anims'
    list. Its picture is the list's first prop. */
-const ANIMS_TILE = { model: '', open: 'anims', category: 'marks', name: 'Animated props',
-                     hint: 'Props an NPC plays an animation with (Use Animated Prop): open the list' };
+const ANIMS_TILE = { model: '', open: 'anims', category: 'marks', name: 'Animated props', sub: 'NPCs play these' };
 
 let fzOpen = false;
 /* THE WORLD BUILDER (the Director's World tab): the same screen opened by
@@ -78,10 +86,16 @@ const SEARCH_HINT_BYNAME = { catalog: 'Search props, or type a model\'s name', v
 /* Said over the by-name offer when nothing in the list matches the text. (A ped by its name: Input ped name.) */
 const BYNAME_NONE = { catalog: 'No prop in the catalog is called that.', vehicles: 'No vehicle in the list is called that.' };
 /* What the list calls each kind, and the glyph it draws one with when there is no picture. */
-const KIND_TEXT = { prop: 'Prop', npc: 'NPC', vehicle: 'Vehicle', spot: 'Spot', groundItem: 'Item', container: 'Container', door: 'Door',
-                    point: 'Point', route: 'Route' };
+const KIND_TEXT = { prop: 'Prop', npc: 'NPC', vehicle: 'Vehicle', spot: 'Spot', groundItem: 'Item spot', container: 'Container', door: 'Door',
+                    point: 'Point', route: 'Route', prompt: 'Interaction point' };
 const KIND_GLYPH = { prop: 'box', npc: 'person', vehicle: 'car', spot: 'pin', groundItem: 'box', container: 'chest', door: 'door',
-                     point: 'pin', route: 'pin' };
+                     point: 'pin', route: 'pin', prompt: 'press' };
+/* THE PLACED LIST'S SECTIONS, in this order (a heading over each, only when the list has more than one): which a kind is in. */
+const PLACED_SECTIONS = ['NPCs', 'Vehicles', 'Props', 'Places'];
+const SECTION_OF = { npc: 'NPCs', hero: 'NPCs', vehicle: 'Vehicles', prop: 'Props' };
+/* What a search's count calls the open tab's things ("214 props from every group"): [one, many]. */
+const FOUND_NOUN = { catalog: ['prop', 'props'], npcs: ['person', 'people'], vehicles: ['vehicle', 'vehicles'], more: ['place', 'places'],
+                     anims: ['animated prop', 'animated props'] };
 /* model -> the NPCs tab's record, for a placed NPC's name when it has no label of its own. */
 const PED_OF = {};
 for (const p of PEDS) PED_OF[p.model] = p;
@@ -152,7 +166,7 @@ function source(tab = fzTab) {
    (director/app.js builder.lore: each { key, name, model, picture, pictureFrame }). One picked is placed as that
    character: its ped, its name, def.lore (client/furnish_builder.lua pick, app.js newWorldThing). */
 const LORE_CLUSTER = { key: 'lore', label: 'Lore characters', glyph: 'star' };
-/* THE NPCs' GROUP CARDS as pictures: People's and Story Mode Characters' one face, its head and shoulders as the
+/* THE NPCs' GROUP CARDS as pictures: People's and Story Mode's one face, its head and shoulders as the
    selection's picture shows one (fitAttrs `head`); Animals' a pug, whole (wider than tall). The Lore characters' card
    keeps its star. */
 const PED_CLUSTER_ART = {
@@ -204,6 +218,9 @@ function tabsList() {
 }
 
 function tabLabel(tab) {
+    // (The session may name a tab itself: the Director's More is Places, Dungeon Mode's holds its firearms.)
+    const named = fzBuilder && fzBuilder.names && typeof fzBuilder.names[tab] === 'string' ? fzBuilder.names[tab] : '';
+    if (named) return named;
     if (tab === 'catalog') return fzBuilder ? 'Props' : 'Catalog';
     return { npcs: 'NPCs', vehicles: 'Vehicles', more: 'More', placed: 'Placed' }[tab] || tab;
 }
@@ -328,15 +345,22 @@ function setTab(tab) {
 // THE RAIL
 // ========================================
 
+/* THE GROUPS AND THE CATEGORIES ARE ONE ROW EACH, sliding sideways when they hold more than the column's width (a
+   fade at the edge that has more: slideEdges). The wheel slides them (onSlideWheel), and the pad ring slides one to
+   the control it lights (pad-ring.js reveal). A row with one choice is no choice and is left out: one group (More,
+   Animated props), one category (Animals, Lore characters). */
 function renderRail() {
     const rail = $('fz-rail');
     if (!rail) return;
+    // (Drawn again on every press: each row keeps where it was slid to.)
+    const was = {};
+    rail.querySelectorAll('.fz-slide').forEach((row) => { was[row.dataset.row] = row.scrollLeft; });
 
-    // (A flat list, More's: no row of groups at all, its categories are all there is.)
     let html = '';
-    if (!source().flat) {
-        html += '<div class="fz-clusters">';
-        for (const c of clusters()) {
+    const cs = source().flat ? [] : clusters();
+    if (cs.length > 1) {
+        html += '<div class="fz-clusters fz-slide" data-row="groups">';
+        for (const c of cs) {
             html += '<button class="fz-cluster' + (c.key === fzCluster ? ' active' : '')
                   + '" data-fz="cluster" data-cluster="' + escapeHtml(c.key) + '">'
                   + clusterArt(c)
@@ -345,20 +369,65 @@ function renderRail() {
         }
         html += '</div>';
     }
-    html += '<div class="fz-rail-list">';
-
-    // "All" first, because most of the time you know roughly what you want and not which drawer
-    // somebody filed it in.
-    html += '<button class="fz-rail-chip' + (fzCategory === null ? ' active' : '')
-          + '" data-fz="category" data-cat="">All</button>';
-    for (const cat of categoriesIn(fzCluster)) {
-        html += '<button class="fz-rail-chip' + (fzCategory === cat.key ? ' active' : '')
-              + '" data-fz="category" data-cat="' + escapeHtml(cat.key) + '">'
-              + escapeHtml(cat.label || cat.key) + '</button>';
+    const cats = categoriesIn(fzCluster);
+    if (cats.length > 1) {
+        html += '<div class="fz-rail-list fz-slide" data-row="cats">';
+        // "All" first, because most of the time you know roughly what you want and not which drawer
+        // somebody filed it in.
+        html += '<button class="fz-rail-chip' + (fzCategory === null ? ' active' : '')
+              + '" data-fz="category" data-cat="">All</button>';
+        for (const cat of cats) {
+            html += '<button class="fz-rail-chip' + (fzCategory === cat.key ? ' active' : '')
+                  + '" data-fz="category" data-cat="' + escapeHtml(cat.key) + '">'
+                  + escapeHtml(cat.label || cat.key) + '</button>';
+        }
+        html += '</div>';
     }
-    html += '</div>';
 
     rail.innerHTML = html;
+    rail.classList.toggle('fz-rail-empty', html === '');
+    rail.querySelectorAll('.fz-slide').forEach((row) => { row.scrollLeft = was[row.dataset.row] || 0; });
+    fitSlides();
+}
+
+/** Each sliding row with the one picked in sight (a group or a category picked past the edge) and its fades right. Again
+ *  when the column shows (setCatalogOpen): drawn while it was hidden, a row has no width to slide by. */
+function fitSlides() {
+    const rail = $('fz-rail');
+    if (!rail) return;
+    rail.querySelectorAll('.fz-slide').forEach((row) => {
+        const on = row.querySelector('.active');
+        if (on) slideTo(row, on);
+        slideEdges(row);
+    });
+}
+
+/** Slide a row so `el` is in sight, clear of its fades. */
+function slideTo(row, el) {
+    const pad = 28;
+    // (In the row's own px: the column is drawn scaled, its rects are not.)
+    const rr = row.getBoundingClientRect(), er = el.getBoundingClientRect();
+    const k = rr.width / (row.offsetWidth || 1) || 1;
+    const left = (er.left - rr.left) / k + row.scrollLeft, right = left + el.offsetWidth;
+    if (left < row.scrollLeft + pad) row.scrollLeft = Math.max(0, left - pad);
+    else if (right > row.scrollLeft + row.clientWidth - pad) row.scrollLeft = right - row.clientWidth + pad;
+}
+
+/** A sliding row's fades: on the edge that has more past it. */
+function slideEdges(row) {
+    const max = row.scrollWidth - row.clientWidth;
+    row.classList.toggle('fz-more-l', row.scrollLeft > 1);
+    row.classList.toggle('fz-more-r', max > 1 && row.scrollLeft < max - 1);
+}
+
+/** The wheel over a sliding row slides it (a row of buttons has no other use for it). */
+function onSlideWheel(e) {
+    const row = e.target && e.target.closest ? e.target.closest('#furnisher .fz-slide') : null;
+    if (!row || row.scrollWidth <= row.clientWidth) return;
+    const by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (!by) return;
+    e.preventDefault();
+    row.scrollLeft += by;
 }
 
 // ========================================
@@ -462,23 +531,67 @@ function fitAttrs(kind, model, head) {
     return ' data-fit="' + escapeHtml(kind) + '" data-model="' + escapeHtml(model || '') + '"' + (head ? ' data-fit-head' : '');
 }
 
+/** A tile's line under its name: its own words (`sub`: More's places, the actions), else, while a search reaches
+ *  every group, the category it is in. Nothing for an NPC (its picture is the whole ped and fills the tile). */
+function tileSub(p, kind) {
+    if (p.sub) return p.sub;
+    if (kind === 'npc' || !fzSearch.trim()) return '';
+    const cat = categories().find((c) => c.key === p.category);
+    return cat ? cat.label || cat.key : '';
+}
+
+/** A tile's name, and under it its line when it has one (tileSub). `fit`: the name as big as its room (fitNames). */
+function tileWords(name, sub, fit) {
+    const text = escapeHtml(name);
+    return '<span class="fz-tile-name">' + (fit ? '<span class="fz-tile-fit">' + text + '</span>' : text) + '</span>'
+         + (sub ? '<span class="fz-tile-sub">' + escapeHtml(sub) + '</span>' : '');
+}
+
+/* A VEHICLE'S NAME IS AS BIG AS THE ROOM UNDER ITS PICTURE, on one line or two: "811" fills it, "Apocalypse Impaler"
+   takes two lines at the size two lines allow. Each is found by halving the gap between a size that fits and one that
+   does not, every tile at once (a layout per step, not per tile). Again when the column shows (setCatalogOpen) and when
+   whip's type has loaded: a name measured in the fallback face is the wrong size. */
+const NAME_MIN = 11, NAME_MAX = 26, NAME_STEPS = 7;
+function fitNames(list) {
+    const grid = $('fz-grid');
+    if (!grid || !grid.clientWidth) return;
+    const items = [];
+    (list || grid.querySelectorAll('.fz-tile-fit')).forEach((t) => { if (t.isConnected) items.push({ t, box: t.parentNode, lo: NAME_MIN, hi: NAME_MAX }); });
+    if (!items.length) return;
+    // (Measured whole: not cut at two lines while it is tried.)
+    grid.classList.add('fz-fitting');
+    const lh = parseFloat(getComputedStyle(items[0].t).lineHeight) / parseFloat(getComputedStyle(items[0].t).fontSize) || 1.1;
+    for (let step = 0; step < NAME_STEPS; step++) {
+        for (const it of items) it.t.style.fontSize = ((it.lo + it.hi) / 2) + 'px';
+        for (const it of items) {
+            const size = (it.lo + it.hi) / 2, t = it.t;
+            const fits = t.offsetHeight <= it.box.clientHeight + 0.5 && t.offsetHeight <= 2 * size * lh + 1
+                && Math.max(t.offsetWidth, t.scrollWidth) <= it.box.clientWidth + 0.5;
+            if (fits) it.lo = size; else it.hi = size;
+        }
+    }
+    for (const it of items) it.t.style.fontSize = it.lo + 'px';
+    grid.classList.remove('fz-fitting');
+}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitNames());
+
 function tileHtml(p) {
     if (p.open) {
         // A tile that opens a list of its own (More's Animated props): its picture, its name and how many it holds.
         const n = (source(p.open).props || []).length;
-        return '<div class="fz-tile fz-tile-open" data-fz="open" data-open="' + escapeHtml(p.open) + '" title="' + escapeHtml(p.hint || '') + '">'
+        return '<div class="fz-tile fz-tile-open' + (p.sub ? ' fz-tile-subbed' : '') + '" data-fz="open" data-open="' + escapeHtml(p.open) + '">'
              + '<img class="fz-tile-img" src="' + escapeHtml(propImageUrl(p.fit)) + '" alt=""' + fitAttrs('prop', p.fit) + '>'
              + '<span class="fz-tile-count">' + n + '</span>'
-             + '<span class="fz-tile-name">' + escapeHtml(p.name) + '</span></div>';
+             + tileWords(p.name, p.sub) + '</div>';
     }
+    // The actions in a list (a choice of the list, as any other tile): what each does, under its name.
     if (p.input) {
-        return '<div class="fz-tile fz-tile-input" data-fz="pedname" data-kind="npc" title="Any ped, by its exact name">'
-             + '<span class="fz-tile-art">' + glyph('keyboard') + '</span><span class="fz-tile-name">Input ped name</span></div>';
+        return '<div class="fz-tile fz-tile-input" data-fz="pedname" data-kind="npc">'
+             + '<span class="fz-tile-art">' + glyph('keyboard') + '</span>' + tileWords('Input ped name', 'Any ped, by name') + '</div>';
     }
     if (p.random) {
-        return '<div class="fz-tile fz-tile-input" data-fz="tile" data-kind="vehicle" data-random="1"'
-             + ' title="One spot, several models: each time a run makes it, one of them, by the chances on its page">'
-             + '<span class="fz-tile-art">' + glyph('dice') + '</span><span class="fz-tile-name">Vehicle pool</span></div>';
+        return '<div class="fz-tile fz-tile-input" data-fz="tile" data-kind="vehicle" data-random="1">'
+             + '<span class="fz-tile-art">' + glyph('dice') + '</span>' + tileWords('Vehicle pool', '', true) + '</div>';
     }
     const model = escapeHtml(p.model);
     const kind = p.kind || TAB_KIND[fzTab] || 'prop';
@@ -494,19 +607,23 @@ function tileHtml(p) {
             + frameCss(p.frame) + '" onerror="this.closest(\'.fz-tile\').classList.add(\'fz-noimg\')"></span>'
             + '<span class="fz-tile-art fz-tile-fallback">' + glyph('star') + '</span>';
     } else if (kind === 'npc') art = pictureOr('fz-tile', pedImageUrl(p.model), categoryGlyph(p.category) || 'person', fitAttrs('npc', p.model));
-    // (A More tile's picture is of a prop standing in for it: its `fit`.)
-    else if (p.hasImage) art = '<img class="fz-tile-img" src="' + escapeHtml(p.image || propImageUrl(p.fit || p.model)) + '" alt=""' + fitAttrs('prop', p.fit || p.model) + '>';
+    // (A More tile's picture is of a prop standing in for it, its `fit`, or its own `image`, shown whole.)
+    else if (p.hasImage) {
+        art = '<img class="fz-tile-img" src="' + escapeHtml(p.image || propImageUrl(p.fit || p.model)) + '" alt=""'
+            + (p.image && !p.fit ? '' : fitAttrs('prop', p.fit || p.model)) + '>';
+    }
     else art = '<span class="fz-tile-art">' + glyph(p.glyph || categoryGlyph(p.category)) + '</span>';
 
     // (A lore character with no ped yet is shown, dimmed: picked, it says where to give them one.)
-    return '<div class="fz-tile' + (p.lore && !p.model ? ' fz-tile-off' : '') + '" data-fz="tile"'
+    const sub = tileSub(p, kind);
+    return '<div class="fz-tile' + (p.lore && !p.model ? ' fz-tile-off' : '') + (sub ? ' fz-tile-subbed' : '') + '" data-fz="tile"'
          + ' data-model="' + model + '" data-kind="' + escapeHtml(kind) + '" data-name="' + escapeHtml(propLabel(p)) + '"'
          + (p.lore ? ' data-lore="' + escapeHtml(p.lore) + '"' : '')
          + (p.weapon ? ' data-weapon="' + escapeHtml(p.weapon) + '"' : '')
          + (p.anim ? ' data-anim="' + escapeHtml(p.anim) + '"' : '')
          + ' title="' + (p.lore ? escapeHtml(propLabel(p)) + (p.model ? ' · ' + model : ' · no ped yet') : model) + '">'
          + art
-         + '<span class="fz-tile-name">' + escapeHtml(propLabel(p)) + '</span>'
+         + tileWords(propLabel(p), sub, kind === 'vehicle')
          + '</div>';
 }
 
@@ -551,10 +668,24 @@ function rowHtml(it) {
          + ' data-fz="row" data-index="' + it.index + '" title="' + model + '">'
          // (In a box of its own that cuts what spills: an NPC's picture is scaled up round its head.)
          + '<span class="fz-row-pic">' + art + '</span>'
-         + '<span class="fz-row-name">' + escapeHtml(name) + '</span>'
-         + (fzBuilder ? '<span class="fz-row-kind">' + escapeHtml(KIND_TEXT[kind] || kind) + '</span>' : '')
+         + '<span class="fz-row-text"><span class="fz-row-name">' + escapeHtml(name) + '</span>'
+         + '<span class="fz-row-kind">' + escapeHtml(rowSub(kind, p)) + '</span></span>'
          + '<span class="fz-row-num">' + it.index + '</span>'
          + '</div>';
+}
+
+/** What a placed row says under its name: a prop's category (the catalog's), else what kind of thing it is. */
+function rowSub(kind, p) {
+    if (kind === 'prop' && p) {
+        const cat = (fzCatalog.categories || []).find((c) => c.key === p.category);
+        if (cat) return cat.label || cat.key;
+    }
+    return KIND_TEXT[kind] || kind;
+}
+
+/** The placed list's section for a placed thing (PLACED_SECTIONS). */
+function sectionOf(it) {
+    return SECTION_OF[it.kind || 'prop'] || 'Places';
 }
 
 function visibleItems() {
@@ -566,6 +697,32 @@ function visibleItems() {
     });
 }
 
+/* THE PLACED LIST BY KIND: NPCs, then vehicles, props and places, each under a heading with its count, in the order they
+   were placed. One kind only (a property's room is all props) has no heading. placedHtml draws them, the heading where a
+   section starts; the counts are the list's, set by renderGrid. */
+let placedCounts = null;   // { section: n } while the list has more than one section, else null
+let placedLast = null;     // the section of the row drawn last (the list arrives in slices)
+
+function byKind(list) {
+    const counts = {};
+    for (const it of list) counts[sectionOf(it)] = (counts[sectionOf(it)] || 0) + 1;
+    placedCounts = Object.keys(counts).length > 1 ? counts : null;
+    placedLast = null;
+    if (!placedCounts) return list;
+    const at = (it) => PLACED_SECTIONS.indexOf(sectionOf(it));
+    return list.slice().sort((a, b) => at(a) - at(b) || a.index - b.index);
+}
+
+function placedHtml(it) {
+    let head = '';
+    const sect = sectionOf(it);
+    if (placedCounts && sect !== placedLast) {
+        head = '<div class="fz-sect"><span>' + escapeHtml(sect) + '</span><span class="fz-sect-n">' + placedCounts[sect] + '</span></div>';
+    }
+    placedLast = sect;
+    return head + rowHtml(it);
+}
+
 // ========================================
 // THE GRID — either list, same machinery
 // ========================================
@@ -575,12 +732,13 @@ function renderGrid() {
     if (!grid) return;
 
     const placed = fzTab === 'placed';
-    gridTiles = placed ? visibleItems() : visibleProps();
-    gridDraw = placed ? rowHtml : tileHtml;
+    gridTiles = placed ? byKind(visibleItems()) : visibleProps();
+    gridDraw = placed ? placedHtml : tileHtml;
     gridRendered = 0;
     grid.scrollTop = 0;
     grid.classList.toggle('fz-grid-rows', placed);
     renderByName();
+    renderFound(placed);
 
     if (gridTiles.length === 0) {
         // (The by-name offer says it over itself when it is up: the grid stays quiet.)
@@ -590,6 +748,21 @@ function renderGrid() {
 
     grid.innerHTML = '';
     appendGridChunk();
+}
+
+/* A SEARCH REACHES EVERY GROUP (visibleProps), so while one is typed the groups and categories step aside
+   (.fz-finding) and a line says how many it found and from where: "214 props from every group". The Placed list has no
+   groups: its search just narrows it. */
+function renderFound(placed) {
+    const cols = document.querySelector('#furnisher .fz-columns');
+    const line = $('fz-found');
+    const finding = !placed && fzSearch.trim() !== '';
+    if (cols) cols.classList.toggle('fz-finding', finding);
+    if (!line) return;
+    // (Nothing found says it in the list itself, or the by-name offer does: no line over it.)
+    const n = gridTiles.filter((p) => !p.input && !p.random).length;
+    const noun = FOUND_NOUN[fzTab] || ['thing', 'things'];
+    line.textContent = finding && n > 0 ? n + ' ' + noun[n === 1 ? 0 : 1] + ' from every group' : '';
 }
 
 /** WHICH KIND OF EMPTY, because they need different answers — and telling somebody the catalog is
@@ -616,8 +789,10 @@ function appendGridChunk() {
     const slice = gridTiles.slice(gridRendered, gridRendered + GRID_CHUNK);
     const frag = document.createElement('div');
     frag.innerHTML = slice.map(gridDraw).join('');
+    const names = [...frag.querySelectorAll('.fz-tile-fit')];
     while (frag.firstChild) grid.appendChild(frag.firstChild);
     gridRendered += slice.length;
+    if (names.length) fitNames(names);
 }
 
 function onGridScroll() {
@@ -678,6 +853,9 @@ function setCatalogOpen(open) {
         const search = $('fz-search');
         if (search) search.blur();
         endRemodel();
+    } else {
+        fitSlides();
+        fitNames();
     }
     // The bubble keeps clear of the catalog: where it may go has changed.
     selFrame = null;
@@ -1964,6 +2142,12 @@ function setExitLabel(armed) {
 
     const grid = $('fz-grid');
     if (grid) grid.addEventListener('scroll', onGridScroll);
+    // The groups' and categories' rows slide: the wheel slides them, and their fades follow (renderRail).
+    const rail = $('fz-rail');
+    if (rail) {
+        rail.addEventListener('wheel', onSlideWheel, { passive: false });
+        rail.addEventListener('scroll', (e) => { if (e.target.classList && e.target.classList.contains('fz-slide')) slideEdges(e.target); }, true);
+    }
 })();
 
 // ========================================

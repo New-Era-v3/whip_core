@@ -63,10 +63,10 @@ const MARKS = ['ok', 'bad', 'gone', 'wait'];
 
 /** The messages client/director.lua sends: the window on or off, its mouse, Isolate world, another resource's card to
  *  pick for, a line to say; and the run's steps. `ed` is the editor's (app.js): the scenario as it was tested, its
- *  cards, the look of the cards. */
-export function testWindowMessage(d, ed, style) {
+ *  cards. */
+export function testWindowMessage(d, ed) {
     if (d.action === 'directorTestWindow') {
-        if (d.on === true) open(ed, style);
+        if (d.on === true) open(ed);
         else if (d.on === false) close();
         if (!win) return;
         // G: out of sight (it still follows the run, so it is up to date when it is back).
@@ -106,7 +106,7 @@ export function testWindowMessage(d, ed, style) {
 
 // ---- the window ----
 
-function open(ed, style) {
+function open(ed) {
     if (!ed || !ed.doc) return;
     if (!win) {
         // The window, and the trail under it, in one column down the right of the screen. (Not a .dr-float: the pad takes
@@ -151,7 +151,7 @@ function open(ed, style) {
     const host = old.cloneNode(false);
     old.replaceWith(host);
     win.grid = new Canvas(host, view);
-    win.grid.setStyle(style === 'board' ? 'board' : 'classic');
+    win.grid.setStyle('board');
     win.col.classList.add('on');
     win.col.classList.remove('mouse', 'hidden');
     win.el.classList.add('show');

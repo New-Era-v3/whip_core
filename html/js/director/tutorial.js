@@ -72,7 +72,12 @@ const $ = (s) => api.root().querySelector(s);
 const cardEl = (id) => (id ? $(`.dr-card[data-id="${CSS.escape(id)}"]`) : null);
 const pinEl = (id, side, pin) => (id ? $(`.dr-card[data-id="${CSS.escape(id)}"] .dr-pin.${side}[data-pin="${CSS.escape(pin)}"] i`) : null);
 const tabEl = (t) => $(`.dr-tab[data-tab="${t}"]`);
-const palRow = (type) => $(`.dr-pal-row[data-type="${CSS.escape(type)}"]`);
+// (A card in a folded group of the list: the group's head, to open it; then the card.)
+const palRow = (type) => {
+    const row = $(`.dr-pal-row[data-type="${CSS.escape(type)}"]`);
+    const fold = row && row.closest('.dr-fold:not(.open)');
+    return fold ? fold.querySelector('.dr-fold-t') : row;
+};
 // (A card's page is on the right while one is open: app.js drawSide.)
 const body = () => $('.dr-side:not([hidden]) .dr-side-body') || $('.dr-col .dr-body');
 const nodesOf = (type) => (ed().doc ? ed().doc.nodes.filter((n) => n.type === type) : []);

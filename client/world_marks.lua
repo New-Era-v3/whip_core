@@ -103,6 +103,8 @@ WorldMarks.GROUND_TOP = STEM_M + DISC_M * 0.5
 WorldMarks.GROUND_DISC = STEM_M
 --- A floating mark (an NPC, a car, selected up close) stands this far over the top of the thing.
 WorldMarks.FLOAT_LIFT = 0.45
+--- A mark further than this from the camera is not drawn: a caller need not work one out (furnish_builder.lua).
+WorldMarks.FAR = FAR
 local OVER_GAP = 0.12         -- a mark stood over another: this much of a cell between them
 
 -- The words' lines, in shares of a cell (marks.html NAME, DETAIL, LINE, GAP): how many rows a mark's words need.
@@ -178,8 +180,7 @@ local function rowsOf(m) return math.max(1, math.min(MAX_ROWS, math.tointeger(m.
 --- A colour for the page: '#rrggbb'.
 local function hex(c) return ('#%02x%02x%02x'):format(c[1] or 255, c[2] or 255, c[3] or 255) end
 
---- What a named mark shows, as one string (a slot is repainted when it changes). Only a mark of several names or
---- colours makes one each frame; a plain one is its own words.
+--- What a mark of several names or colours (another builder's tag) shows, as one string.
 local function lookOf(m, glyph, ring)
     local s = (m.name or '') .. '\0' .. (m.detail or '') .. '\0' .. tostring(glyph) .. '\0' .. tostring(m.pic) .. '\0'
         .. (ring and '1' or '0') .. '\0' .. rowsOf(m)
@@ -188,6 +189,25 @@ local function lookOf(m, glyph, ring)
         for _, c in ipairs(m.colours) do s = s .. '\0' .. hex(c) end
     end
     return s
+end
+
+--- Has what a named mark shows changed from what its slot holds? Then the slot keeps the new one and is repainted. A
+--- plain mark is compared word by word, so a still one makes nothing a frame (a string over Lua's 40 characters is
+--- made new each time it is built); a tag of several names or colours by lookOf, only while other builders are on it.
+local function lookChanged(sl, m, glyph, ring)
+    if m.names or m.colours then
+        local look = lookOf(m, glyph, ring)
+        if sl.look == look then return false end
+        sl.look = look
+        return true
+    end
+    local rows = rowsOf(m)
+    if sl.look == false and sl.name == m.name and sl.detail == m.detail and sl.glyph == glyph and sl.pic == m.pic
+        and sl.ring == ring and sl.lookRows == rows then
+        return false
+    end
+    sl.look, sl.name, sl.detail, sl.glyph, sl.pic, sl.ring, sl.lookRows = false, m.name, m.detail, glyph, m.pic, ring, rows
+    return true
 end
 
 --- `rows` free slots in a row: the first, or nil.
@@ -258,9 +278,7 @@ local function assignSlots(now)
             local ring = m.kind == 'prompt'
             -- (A thing's disc wears its kind's glyph; a prompt's, its own icon or key.)
             local glyph = m.glyph or KIND_GLYPH[m.kind]
-            local look = lookOf(m, glyph, ring)
-            if sl.look ~= look then
-                sl.look = look
+            if lookChanged(sl, m, glyph, ring) then
                 sl.readyAt = now + SETTLE_MS
                 local colours = nil
                 if m.colours then
@@ -407,10 +425,21 @@ function WorldMarks.finish()
     end
     assignSlots(now)
 
+    -- Drawn only when on screen (client/world_view.lua): the ball round its disc, its words beside it (a named one's,
+    -- TEXT_W wide) and, on the ground, its stem. A near one off the screen keeps its slot all the same (assignSlots), so
+    -- its words never paint again as the camera turns back to it.
+    WorldView.frame()
+    local wordsAcross = 1.0 + TEXT_W / CELL
     local rx, ry, rz, ux, uy, uz = WorldQuad.billboardBasis()
     for i = 1, count do
         local m = list[i]
-        if m._show then drawMark(m, now, perM, perMax, rx, ry, rz, ux, uy, uz) end
+        if m._show then
+            local quad = quadAt(m._d, perM, perMax)
+            local r = (m._slot and quad * wordsAcross or quad) + (m.ground and STEM_M or 0.0)
+            if WorldView.sees(m.x, m.y, m.ground and m.z + STEM_M * 0.5 or m.z, r) then
+                drawMark(m, now, perM, perMax, rx, ry, rz, ux, uy, uz)
+            end
+        end
     end
 end
 

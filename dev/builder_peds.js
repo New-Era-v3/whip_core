@@ -332,7 +332,7 @@ const out = `// ========================================
 
 export const PED_CLUSTERS = [
     { key: 'people', label: 'People', glyph: 'person' },
-    { key: 'characters', label: 'Story Mode Characters', glyph: 'person' },
+    { key: 'characters', label: 'Story Mode', glyph: 'person' },
     { key: 'animals', label: 'Animals', glyph: 'paw' },
 ];
 

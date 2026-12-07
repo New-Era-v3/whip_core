@@ -8,7 +8,7 @@ local EVENT_NAME = '^[%a][%w_]*%.[%a][%w_.]*$'
 
 define({
     type = 'script.signal', v = 1, category = 'scenario', title = 'Send Signal',
-    desc = 'Tells other resources something happened in this scenario: a police script hears "alarm".',
+    desc = 'Tells other resources something happened.',
     outputs = { 'out' },
     props = {
         { key = 'name', kind = 'text', label = 'Signal', required = true, maxLength = 40,
@@ -35,7 +35,7 @@ local WHO = { 'About a player in this run', 'Sent for this run', 'Any run waitin
 
 define({
     type = 'script.wait', v = 1, category = 'flow', title = 'Wait for Script Event',
-    desc = 'Carries on when another resource sends this event (SendDirectorEvent): police.backupArrived.',
+    desc = 'Waits for an event from another resource.',
     outputs = { 'heard', 'timeout' },
     labels = { heard = 'Heard it', timeout = 'Not in time' },
     latent = true,

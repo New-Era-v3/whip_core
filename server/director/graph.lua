@@ -269,7 +269,7 @@ local function checkWorld(doc, world, problems)
         if w.kind == 'prop' and def.anim ~= nil and def.weapon == nil and not DirectorAnimProps.get(def.anim) then
             -- An animated prop (the world builder's More): its animation is one this server has
             -- (shared/director/anim_props.lua), or it is only its model, and nothing plays.
-            worldProblem(problems, 'error', ('"%s": its animation "%s" is not one this server has (place it again from the world builder\'s More)')
+            worldProblem(problems, 'error', ('"%s": its animation "%s" is not one this server has (place it again from the world builder\'s Places)')
                 :format(name, tostring(def.anim)), id, uses, 'world')
         end
         if w.kind == 'npc' then

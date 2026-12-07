@@ -58,7 +58,8 @@ export function groupCards(cards, text, accept, order, titles) {
 }
 
 /**
- * @param {object} o  { at: {x, y}, cards: Map, accept?: fn(def), onPick: fn(def), title?, order?, titles? }
+ * @param {object} o  { at: {x, y}, cards: Map, accept?: fn(def), onPick: fn(def), title?, order?, titles?, noDesc? }
+ *                    (noDesc: no line under each card's name: the Director's, while its Hints are off)
  */
 export function openSearch(o) {
     closeSearch();
@@ -80,7 +81,7 @@ export function openSearch(o) {
             html.push(`<div class="dr-search-cat kind-${escapeHtml(g.tint || g.cat)}">${escapeHtml(g.title)}</div>`);
             for (const def of g.cards) {
                 html.push(`<div class="dr-search-row" data-i="${flat.length}"><b>${escapeHtml(def.title)}</b>`
-                    + (def.desc ? `<span>${escapeHtml(def.desc)}</span>` : '') + '</div>');
+                    + (def.desc && !o.noDesc ? `<span>${escapeHtml(def.desc)}</span>` : '') + '</div>');
                 flat.push(def);
             }
         }

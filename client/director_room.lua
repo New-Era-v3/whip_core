@@ -455,6 +455,14 @@ function DirectorRoom.workOn(id)
     return workNow()[id]
 end
 
+--- workOn for every thing at once, for a loop over them all (the world builder's frame): [thing id] = the same answer,
+--- or nil while nobody else has this scenario open. Asked once a frame; read, never changed.
+---@return table<string, table>|nil
+function DirectorRoom.workAll()
+    if not key or others == 0 or not DirectorEditorOpen then return nil end
+    return workNow()
+end
+
 --- The tag over a thing the others are on: their colours round its disc, their names, what they do.
 local tags = {}   -- [thing id] = its tag, kept and refilled frame to frame
 local function thingTag(id, w)

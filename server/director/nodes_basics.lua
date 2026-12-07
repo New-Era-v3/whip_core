@@ -39,7 +39,7 @@ local playersFor = DirectorFields.playersOf
 define({
     type = 'player.giveItem', v = 1, category = 'player', title = 'Give Item', givesItems = true, giveUp = 15,
     haggle = { key = 'amount', toPlayer = true, unit = 'count' },   -- (a Haggle can agree how many: nodes_talk.lua)
-    desc = 'Puts an item straight into the player\'s pockets (at their feet if it does not fit). Theirs to keep; in a test, taken back when it ends.',
+    desc = 'Gives the player an item.',
     outputs = { 'given', 'failed', 'timeout' },
     latent = true, yields = true,
     props = {
@@ -89,7 +89,7 @@ for i = 1, HAS_ITEMS do HAS_SLOTS[i] = i == 1 and 'item' or ('item' .. i) end
 
 define(DirectorNodes.eachOutcome({
     type = 'player.hasItem', v = 2, category = 'flow', title = 'Player Has Item?',
-    desc = 'Goes Yes when the player carries the item (how many; or several items, every one or any one of them, any one with a Yes of its own), otherwise No: the keycard, the package.',
+    desc = 'Checks if the player carries an item.',
     outputs = { 'yes', 'no' },
     branch = true,
     props = (function()
@@ -165,13 +165,13 @@ end
 
 define({
     type = 'player.hasWeaponEquipped', v = 1, category = 'flow', title = 'Player Has Weapon Equipped?',
-    desc = 'Goes Yes when the player has a weapon out. Checks any weapon, or the one you pick.',
+    desc = 'Checks if the player has a weapon out.',
     outputs = { 'yes', 'no' },
     branch = true,
     props = {
         { key = 'specific', kind = 'bool', label = 'Check a specific weapon', default = false },
         { key = 'weapon', kind = 'text', label = 'Weapon name', required = true, maxLength = 64,
-          hint = 'GTA weapon name, for example WEAPON_PISTOL', when = { key = 'specific', is = true } },
+          hint = 'For example WEAPON_PISTOL', when = { key = 'specific', is = true } },
     },
     check = function(props)
         if props.specific and not weaponName(props.weapon) then
@@ -198,7 +198,7 @@ local bankBalance = DirectorEffects.bankBalance
 
 define({
     type = 'player.hasMoney', v = 1, category = 'flow', title = 'Player Has Money?', giveUp = 15,
-    desc = 'Goes Yes when the player has the money: cash on them, in their bank, or either one. Otherwise No.',
+    desc = 'Checks if the player has the money.',
     outputs = { 'yes', 'no', 'timeout' },
     branch = true, latent = true, yields = true,
     pinWhen = { timeout = { key = 'where', isnt = 'cash' } },   -- (cash alone is read at once: nothing to wait for)
@@ -229,7 +229,7 @@ define({
 define({
     type = 'player.charge', v = 1, category = 'player', title = 'Charge Player', giveUp = 15,
     haggle = { key = 'amount', toPlayer = false, unit = 'money' },   -- (a Haggle can agree its amount: nodes_talk.lua)
-    desc = 'Takes money from the player (cash, bank, or cash if they carry enough). Could not pay: they have not got it. A test only says what it would take.',
+    desc = 'Takes money from the player.',
     outputs = { 'paid', 'short', 'timeout' },
     labels = { paid = 'Paid', short = 'Could not pay' },
     latent = true, yields = true,
@@ -269,7 +269,7 @@ define({
 
 define({
     type = 'player.downed', v = 1, category = 'events', title = 'Player has died',
-    desc = 'Triggered upon a player dying.',
+    desc = 'When a player dies.',
     outputs = { 'out' },
     props = { DirectorNodes.anyAllField('Who') },
     event = {
@@ -298,7 +298,7 @@ define({
 
 define({
     type = 'flow.random', v = 1, category = 'flow', title = 'Random Chance',
-    desc = 'Goes Yes some of the time (the chance), otherwise No: a guard who only sometimes has the key.',
+    desc = 'Goes Yes some of the time.',
     outputs = { 'yes', 'no' },
     branch = true,
     props = { { key = 'chance', kind = 'number', label = 'Chance of Yes (%)', default = 50, min = 1, max = 99 } },
@@ -316,7 +316,7 @@ local serial = 0
 
 define({
     type = 'flow.countdown', v = 1, category = 'flow', title = 'Countdown',
-    desc = 'A clock on screen ("Time left · 9:59") that goes on when it reaches zero. Wire into Stop to call it off (a pulse into Start again starts it over).',
+    desc = 'A timer on screen; goes on when it hits zero.',
     inputs = { 'start', 'stop' },
     outputs = { 'done', 'stopped' },
     labels = { start = 'Start', stop = 'Stop', done = 'Time\'s up', stopped = 'Stopped' },
@@ -409,7 +409,7 @@ end
 
 define({
     type = 'world.remove', v = 2, category = 'world', title = 'Remove', giveUp = 15,
-    desc = 'Takes away what the scenario made for the placed things (or groups) picked, there and then: their NPCs, vehicles, props, items on the ground and containers.',
+    desc = 'Removes what the scenario made for the things picked.',
     outputs = { 'out', 'timeout' },
     labels = { out = 'Done' },
     latent = true, yields = true,
@@ -452,7 +452,7 @@ define({
 define(DirectorNodes.eachOutcome({
     type = 'vehicle.destroyed', v = 3, category = 'world', title = 'Vehicle Destroyed',
     once = false,   -- (the run waits here for what happens to the car: never Only Once, nodes.lua)
-    desc = 'Waits until one of the vehicles picked is blown up, sunk, or gone from the world (each with its own outcome, or all with one).',
+    desc = 'When a vehicle picked is destroyed or gone.',
     outputs = { 'destroyed' },
     labels = { destroyed = 'Destroyed or gone' },
     latent = true,
@@ -478,7 +478,7 @@ define(DirectorNodes.eachOutcome({
 define(DirectorNodes.eachOutcome({
     type = 'vehicle.damaged', v = 3, category = 'world', title = 'Vehicle Damaged',
     once = false,   -- (the run waits here for what happens to the car: never Only Once, nodes.lua)
-    desc = 'When one of the vehicles picked takes more damage than set, from when this card starts (each with its own outcome, or all with one). Destroyed or gone counts too.',
+    desc = 'When a vehicle picked takes too much damage.',
     outputs = { 'damaged' },
     labels = { damaged = 'Damaged' },
     latent = true,

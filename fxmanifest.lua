@@ -313,6 +313,8 @@ client_scripts {
     'client/dui_page.lua',
     -- before interact_world.lua and garage_helper.lua
     'client/world_quad.lua',
+    -- what is on screen this frame: before director_spots.lua, world_marks.lua and furnish_builder.lua
+    'client/world_view.lua',
     'client/interact_style.lua',
     -- before interact_nui.lua and interact_world.lua
     'client/interact.lua',
@@ -514,6 +516,8 @@ files {
     'html/img/items/*.png',
     'html/img/jobs/*.png',
     'html/img/pad/*.svg',
+    -- the world builder's Places pictures
+    'html/img/places/*.webp',
     -- only the "no picture" stand-in; the vehicle pictures are in the media packs
     'html/img/vehicles/*.png',
     -- loaded by satellites, not by whip_core

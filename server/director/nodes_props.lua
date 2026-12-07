@@ -386,7 +386,7 @@ end
 
 define({
     type = 'prop.show', v = 3, category = 'world', title = 'Show Prop',
-    desc = 'Puts the props (or groups) picked from the World tab where they were placed (and starts their tasks, when switched on). With Physics on, they fall and get knocked about. Gone when the scenario ends.',
+    desc = 'Shows the props picked.',
     outputs = { 'out' },
     heavy = true,   -- a set sent to every player: the pass checks its time after it
     -- v2: one prop became a list. v3: Start their tasks, on unless switched off before, is off unless switched on: one
@@ -404,7 +404,7 @@ define({
         DirectorNodes.thingsField('prop', 'prop', 'Props (the scenario\'s, or groups)', { check = runProp }),
         { key = 'withGroup', kind = 'bool', label = 'Their groups too', default = false },
         { key = 'tasks', kind = 'bool', label = 'Start their tasks', default = false,
-          hint = 'On: each with a list on its page starts it as it is shown. Off: a Start Tasks card starts them' },
+          hint = 'Off: a Start Tasks card starts them' },
     },
     run = function(ctx)
         local wids = cardProps(ctx.run.graph.world, ctx.node.props)
@@ -466,7 +466,7 @@ define({
 
 define({
     type = 'prop.hide', v = 2, category = 'world', title = 'Hide Prop',
-    desc = 'Takes away the props (or groups) Show Prop put up (and, if asked, every prop of their groups).',
+    desc = 'Takes away props Show Prop put up.',
     outputs = { 'out' },
     upgrade = function(props) return DirectorNodes.toList(props, 'prop') end,
     props = {

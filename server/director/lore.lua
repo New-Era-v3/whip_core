@@ -578,7 +578,7 @@ local define = DirectorKit.define
 define({
     type = 'lore.pay', v = 1, category = 'lore', title = 'Send Money', giveUp = 15, handsOut = true,
     haggle = { key = 'amount', toPlayer = true, unit = 'money' },   -- (a Haggle can agree its amount: nodes_talk.lua)
-    desc = 'A lore character pays the player into their bank. A test pays nothing.',
+    desc = 'A lore character pays the player.',
     outputs = { 'paid', 'failed', 'timeout' },
     latent = true, yields = true,
     props = {

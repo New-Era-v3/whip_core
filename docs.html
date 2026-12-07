@@ -10424,7 +10424,7 @@ exports.whip_gunny:ApplyWeaponAttachments(npc, `WEAPON_PISTOL`, 'gunny_pistol', 
 
 <h3 id="rope-owners">Settings<span class="owner-tag">Server owners</span></h3>
 <ul>
-<li><strong>/whip → Settings → Rope</strong> has the rules (who may handle a rope, tying, reach), length and node count, ropes per player, collisions, hanging and holding. How it pulls and looks is in whip_rope's <code>config.lua</code>.</li>
+<li><strong>/whip → Settings → Rope</strong> has the length and node count, ropes per player, the rope engine and look, the rules (who may handle a rope, tying, hanging) and what a rope bumps into. Everything else, how it pulls, each look's details, reach, holding and being dragged, is in whip_rope's <code>config.lua</code>.</li>
 <li>A rope keeps the length and node count it was made with.</li>
 <li>Players who leave with ropes out get them back at their next login, even after a restart.</li>
 <li>With <code>Config.Rules.AnyoneCanHandle</code> on (the default), anyone can pick up, untie or coil up anyone's rope; coiling gives the item to whoever coils it.</li>
@@ -10576,7 +10576,7 @@ local id, why = exports.whip_rope:CreateRope({
 })
 if not id then print('no tow line: ' .. why) return end</code></pre>
   <details class="more"><summary>How <code>maxStretch</code> holds</summary>
-  <p>The pull is at most a very strong hose's: a snag jolts the car, and the rope stretches for a moment up to twice <code>maxStretch</code> (<code>Config.Coupling.HardCeiling</code>), where it holds. A car driving away from something that doesn't move is never held back. With <code>watch.stretch</code> above <code>maxStretch</code>, the notice comes only when neither end can follow: whip_fuel's hose (0.3 and 0.35) is told only when a car drives off with the nozzle in.</p>
+  <p>The pull is at most a very strong hose's: a snag jolts the car, and the rope stretches for a moment up to twice <code>maxStretch</code> (<code>Config.Coupling.HardCeiling</code>), where it holds, and a prop on it is dragged along whatever it weighs. A car driving away from something that doesn't move is held only at that ceiling, so the notice comes first. With <code>watch.stretch</code> above <code>maxStretch</code>, the notice comes only when neither end can follow: whip_fuel's hose (0.3 and 0.35) is told only when a car drives off with the nozzle in.</p>
   </details>
 </div></div>
 
@@ -10612,14 +10612,14 @@ if not id then print('no tow line: ' .. why) return end</code></pre>
 <div class="export-header"><span class="export-name">RemoveRope(id)</span><span class="export-side side-server">SERVER</span></div>
 <div class="export-body">
   <p>Removes a rope your resource made, on every game.</p>
-  <div class="return-info"><strong>Returns: </strong><code>true</code>, or <code>false</code> when it's another resource's or already gone</div>
+  <div class="return-info"><strong>Returns: </strong><code>true</code>, or <code>false, reason</code>: <code>'not your rope'</code> (another resource's, or already gone)</div>
 </div></div>
 
 <div class="export-card" id="getrope" data-search="getrope rope read ends length kind held">
 <div class="export-header"><span class="export-name">GetRope(id)</span><span class="export-side side-server">SERVER</span></div>
 <div class="export-body">
   <p>Any rope's tag, ends and length, a player's or a resource's.</p>
-  <div class="return-info"><strong>Returns: </strong><code>{ kind, origin, tail, length }</code> (its <a href="#rope-ends">ends</a> as the server keeps them), or <code>nil</code></div>
+  <div class="return-info"><strong>Returns: </strong><code>{ kind, origin, tail, length }</code> (its <a href="#rope-ends">ends</a> as the server keeps them), or <code>false, reason</code>: <code>'no such rope'</code></div>
 <pre><code class="lang-lua">local rope = exports.whip_rope:GetRope(id)
 if rope and rope.tail.type == 'held' then print(rope.tail.heldBy, rope.length) end</code></pre>
 </div></div>
@@ -10635,7 +10635,7 @@ if rope and rope.tail.type == 'held' then print(rope.tail.heldBy, rope.length) e
   <tr><td>id</td><td>number</td><td>The rope's id</td></tr>
   <tr><td>which</td><td>string</td><td><code>'origin'</code> or <code>'tail'</code></td></tr>
   </table>
-  <div class="return-info"><strong>Returns: </strong>the entity, or <code>nil</code>: not tied to one, not streamed in yet, or no such rope here</div>
+  <div class="return-info"><strong>Returns: </strong>the entity, or <code>false, reason</code>: <code>'not tied to a car or prop here'</code> (not tied to one, or not streamed in yet), <code>'no such rope here'</code>, or a bad <code>which</code></div>
 </div></div>
 
 <h3 id="rope-notices">The notices</h3>
@@ -10867,7 +10867,7 @@ whip_director_scenario 'scenarios/drug_run.json'</code></pre>
 <h3>Building a scenario<span class="owner-tag">Server owners</span></h3>
 <p><strong>New scenario</strong> or <strong>Open Editor</strong> takes you into the <strong>world builder</strong>: place its people and things with <strong>Place</strong>, set each one up with <strong>Configure</strong>, and open <strong>Blueprint</strong> for its cards in a window over the world. <strong>Fullscreen</strong> opens the full editor (Cards, World, Variables and Settings tabs; Save, Test and Check); its <strong>‹</strong> or <kbd>Esc</kbd> goes back into the world.</p>
 <ul>
-<li><strong>Saving.</strong> <strong>Save</strong> writes the world into the scenario and saves it. The world builder also saves every five minutes, unless <em>Auto-save in the world builder</em> is off (World tab). <strong>Exit</strong> leaves the Director and throws away what you placed, moved or removed since the last Save (it asks first; what other builders did stays). Other changes not saved stay with the scenario until you open it again.</li>
+<li><strong>Saving.</strong> <strong>Save</strong> writes the world into the scenario and saves it. The world builder also saves every five minutes, unless <em>Auto-save</em> is off (World tab). <strong>Exit</strong> leaves the Director and throws away what you placed, moved or removed since the last Save (it asks first; what other builders did stays). Other changes not saved stay with the scenario until you open it again.</li>
 <li><strong>Keys.</strong> In the world, <kbd>R</kbd> switches between moving and turning, <kbd>G</kbd> steps snapping, <kbd>Ctrl</kbd>+click selects several. On the grid, right-click adds a card, a drag from a pin draws a wire, <kbd>C</kbd> makes a comment box, and the usual <kbd>Ctrl</kbd> keys copy, paste, undo and save.</li>
 <li><strong>Wires.</strong> An outcome can have several: every card they lead to starts at the same moment, the first-drawn first.</li>
 <li><strong>Only once.</strong> A switch on every card that does something and goes on: it works the first time a run reaches it, then the run skips it through its first outcome. To stop the run the second time, use <strong>First Time Only</strong>.</li>
@@ -10903,7 +10903,7 @@ whip_director_scenario 'scenarios/drug_run.json'</code></pre>
 <tr><td>Set Player Flag · If Player Flag</td><td>Remember something about the player for good (<a href="#player-flags">Player flags</a>), and branch on it</td></tr>
 <tr><td>Claim Vehicle · Give Vehicle</td><td>The run's vehicle made the player's own (<code>ClaimVehicle</code>), or a new vehicle of their own</td></tr>
 <tr><td>Force Player(s) Change Vehicle Seat</td><td>For each seat of the run's vehicle, where its player goes: "If in Driver, move to…" lists that model's other seats. The run's players move as if they picked the seat on the wheel's <strong>Seats</strong> page. Players who swap seats go one after another, through a free seat. A seat held by someone who stays (an NPC, or a player whose seat is set to Stay) isn't freed for them, and the card goes out of <em>Not all moved</em></td></tr>
-<tr><td>Fire Weapon</td><td>Remote Control Firearms (firearms placed from the world builder's More, a rifle until you change its Gun) fire real shots that hurt, every one picked at once, in a Test too</td></tr>
+<tr><td>Fire Weapon</td><td>Remote Control Firearms (firearms placed from the world builder's Places, a rifle until you change its Gun) fire real shots that hurt, every one picked at once, in a Test too</td></tr>
 <tr><td>Play on Speakers · Stop Speakers</td><td>Props play a song from a Fivemanage link, in step, heard through walls like a voice, until stopped or the run ends (<a href="#voice-speakers">Speakers</a>)</td></tr>
 <tr><td>Send Signal · Wait for Script Event</td><td>Talk to your scripts (<a href="#director-api">For other resources</a>)</td></tr>
 <tr><td>Phone Call · Lore Says</td><td>A lore character phones a player or speaks (<a href="#voice-lore-calls">Lore phone calls</a>, <a href="#voice-lore-lines">Lore characters speak</a>)</td></tr>
@@ -10922,7 +10922,7 @@ whip_director_scenario 'scenarios/drug_run.json'</code></pre>
 <ul>
 <li><strong>Outfit.</strong> What an NPC wears, part by part. A freemode NPC (<code>mp_m_freemode_01</code>, <code>mp_f_freemode_01</code>) can open the players' <strong>character editor</strong> instead.</li>
 <li><strong>Tasks.</strong> What an NPC, vehicle or prop does, top to bottom: go somewhere, take cover, shoot, drive, sound a siren, slide. <strong>Start Tasks</strong> starts them when it is reached; a spawn card can start them as it makes them instead (its <em>Start their tasks</em>, off by default). <strong>Play Tasks</strong> previews them on your screen only. A task's time (<em>For</em>, <em>Gives up after</em>) is hours, minutes and seconds, to a tenth. 0 is no end: the task goes on until its list is stopped or the run ends, and a new Shoot At, Aim At, Look At, Wander, Follow, Run Away From, fight, Play Emote, Cruise Around, Follow in a Vehicle or Writhe starts there. A task that does one thing (Throw, Turn To Face, Sound the Horn, Flash the Lights, Brake, Speed Up To, and a prop's Slide To, Turn To and Fade) lasts its time, and its 0 is at once. A task that waits to be done gives up after its time; 0 is never.</li>
-<li><strong>Stages.</strong> <em>+ Stage</em> cuts a list into stages that start at different moments of the run: the tasks above the first Stage are stage 1, and each Stage holds the tasks under it, up to the next. A Start Tasks card's <em>Which stage</em> picks one by its name (nothing picked: stage 1; a spawn card's <em>Start their tasks</em> plays stage 1 too). Open a stage (click its name) for a <em>+ Task</em> that adds to the end of that stage. A stage ends at its last task, and the NPC keeps where it got to until the next one starts. Ended in a vehicle, it stays in it until a task gets it out (Get Out, Go To) or the vehicle's Everyone Out. <strong>Play Tasks</strong> plays every stage, one after the other.</li>
+<li><strong>Stages.</strong> <em>Add a stage</em>, the list's last row, cuts a list into stages that start at different moments of the run: the tasks above the first Stage are stage 1, and each Stage holds the tasks under it, up to the next. A Start Tasks card's <em>Which stage</em> picks one by its name (nothing picked: stage 1; a spawn card's <em>Start their tasks</em> plays stage 1 too). Each stage ends with its own <em>Add a task to …</em>, which adds one to the end of that stage. To cut a list you already have, open the task the new stage should start with and press <em>Start a new stage here</em>. A stage ends at its last task, and the NPC keeps where it got to until the next one starts. Ended in a vehicle, it stays in it until a task gets it out (Get Out, Go To) or the vehicle's Everyone Out. <strong>Play Tasks</strong> plays every stage, one after the other.</li>
 <li><strong>Takes.</strong> Drives you record, up to three minutes, played back exactly by <strong>Play Scripted Driving Event</strong>, trailers included. One card can play several vehicles from the same moment (a race, a chase): pick a vehicle and its driving event, then <em>Add another vehicle</em>. If any of them can't play, none does. <strong>Ride along</strong> puts the player at the wheel of the first. A vehicle its tasks froze plays the drive unfrozen and is frozen again after it, unless a Freeze since says otherwise or its driver drives on.</li>
 <li><strong>Where a take starts.</strong> A take plays from wherever the vehicle is when it starts, if that's within 50 m of where it was recorded from. Over its first 2 seconds the vehicle slides onto the recorded line as it drives, rather than jumping to it. Further away, it doesn't play: the card goes out of <em>Could not</em>, and a vehicle's own Play a Scripted Driving Event task is skipped. To record from somewhere other than where the vehicle spawns (a bay it will be parked in by then), place its <strong>Scripted drive start point</strong> on the same tab: a fainter copy of the vehicle in the world builder, where recordings start from. A vehicle that tows records with its trailer placed behind the start point, the way it is placed behind the vehicle.</li>
 <li><strong>Eye sight.</strong> A guard notices the run's players in its cone, with nothing in between, as a meter fills (by default 2 s up close, 8 s at its full distance; sneaking halves the distance). Then <strong>Guard Spots You</strong> goes on. The server works out the cone and meter.</li>
@@ -11107,7 +11107,7 @@ end)</code></pre>
   <p>Adds a card, or changes one. <code>type</code> is <code>'&lt;your namespace&gt;.&lt;name&gt;'</code>: the first running resource to use a namespace has it, for cards and events. Call it at file scope or in <code>Whip.register</code>: it's sent again whenever whip_core restarts. A refusal is printed with the reason.</p>
   <table class="param-table"><tr><th>Field</th><th>Type</th><th>Description</th></tr>
   <tr><td>title</td><td>string</td><td>Its name in the palette</td></tr>
-  <tr><td>desc, help</td><td>string?</td><td>One line under it, and the editor's longer help</td></tr>
+  <tr><td>desc, help</td><td>string?</td><td>A few words on what it does, and a short help line: its page shows both while Hints are on</td></tr>
   <tr><td>category, categoryTitle, color, icon</td><td>string?</td><td>Its palette group (default: your namespace) and the group's name; a colour (<code>blue</code>, <code>teal</code>, <code>green</code>, <code>amber</code>, <code>red</code>, <code>violet</code>, <code>slate</code>); an icon</td></tr>
   <tr><td>outputs</td><td>string[]</td><td>Its outcomes, one pin each. <code>labels = { sent = 'Sent' }</code> names them; <code>bad</code> lists the ones drawn as going wrong</td></tr>
   <tr><td>props</td><td>table[]?</td><td>Its fields, up to 40: <code>{ key, kind, label, default?, required?, hint?, unit?, group?, showIf? }</code>. <code>group</code> (30 characters) heads this field and those after it; <code>showIf</code> names a <code>bool</code> field that must be on</td></tr>
@@ -11231,7 +11231,7 @@ end)</code></pre>
 <div class="export-body">
   <p>Adds a task, or changes one. Call it once, in a file <strong>both sides load</strong>: every game keeps your <code>run</code>, which plays the step on the game that owns the NPC or vehicle. The world builder's <strong>Play here</strong> runs it on its own copy, with <code>info.preview</code> set.</p>
   <table class="param-table"><tr><th>Field</th><th>Type</th><th>Description</th></tr>
-  <tr><td>label</td><td>string</td><td>Its name in the + Task picker (40 letters at most)</td></tr>
+  <tr><td>label</td><td>string</td><td>Its name in the Add a task list (40 letters at most)</td></tr>
   <tr><td>desc</td><td>string?</td><td>One line about what it does</td></tr>
   <tr><td>group</td><td>string?</td><td>The picker's group: <code>move</code>, <code>look</code>, <code>fight</code>, <code>act</code>, <code>car</code>, <code>body</code>, <code>wait</code>, or your own, named by <code>groupTitle</code> (default: your namespace)</td></tr>
   <tr><td>kinds</td><td>string[]</td><td>Who can do it: <code>'npc'</code>, <code>'vehicle'</code>. A prop's tasks are whip_core's only</td></tr>
