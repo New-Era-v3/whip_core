@@ -25,7 +25,8 @@ T.KINDS = {
              tasks = true, builder = true, copy = true, remodel = true, spawn = 'prop' },
     spot = { label = 'Spot', base = 'spot', title = 'Spot', noun = 'spot', place = true, builder = true, copy = true },
     -- A prompt a player presses (Wait for Press): its words, look and ranges on its own page (def: text, icon, size, see,
-    -- reach, billboard, tilt, once; server/director/nodes_heist.lua promptSpec).
+    -- reach, billboard, tilt, once; server/director/nodes_heist.lua promptSpec). One for an animated prop (def.useProp):
+    -- its Player Uses Animated Prop card waits for it to be pressed (server/director/nodes_props.lua).
     prompt = { label = 'Interaction point', base = 'press', title = 'Interaction point', noun = 'interaction point',
                place = true, builder = true, copy = true },
     groundItem = { label = 'Item spot', base = 'item', title = 'Item spot', noun = 'item', group = 'Item',
@@ -48,6 +49,8 @@ T.NAMED_IN = {
     { kind = 'groundItem', path = 'keyOf', says = 'the vehicle it is the key spot of' },
     { kind = 'spot', path = 'marker.thing', says = 'sets its marker off' },
     { kind = 'prop', path = 'attach.to', says = 'what it is attached to' },
+    -- (An animated prop's interaction point: pressed, the prop's Player Uses Animated Prop card starts. nodes_props.lua)
+    { kind = 'prompt', path = 'useProp', says = 'the animated prop it starts' },
 }
 T.SETTINGS_NAMED = {
     { path = 'start.world', says = 'Starts the scenario' },

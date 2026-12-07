@@ -977,15 +977,6 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     height: 180px;
 }
 .fz-tile[data-kind="npc"] .fz-tile-fallback { width: 40px; }
-/* Their names are words, not models ("North Yankton Getaway Driver Male #1"): two lines, not cut. */
-.fz-tile[data-kind="npc"] .fz-tile-name {
-    flex: 0 0 auto;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
-    line-height: 1.3;
-}
 
 /* Under a placed thing's name, what it is: a prop's category, else its kind (NPC, Vehicle, Spot...). */
 .fz-row-kind {
@@ -1056,7 +1047,7 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     height: 66px;
     object-fit: contain;
 }
-/* A tile with a line under its name (a place's words, a search's category): a line taller. */
+/* A tile with a line under its name (a search's category): a line taller. */
 .fz-tile.fz-tile-subbed { height: 130px; }
 
 /* NO IMAGE YET is a normal state, not an error: a prop added with /prop add has no picture until
@@ -1091,30 +1082,23 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     text-align: center;
 }
 
+/* A TILE'S NAME FILLS THE ROOM UNDER ITS PICTURE (furnisher.js fitNames), on every tab: as big as fits, on one line or
+   two, in the middle of that room. The room is the same on every tile of a tab, so every tile stays one height. Two
+   lines at most: names are long ("Bed with side tables 2") and the end often tells two apart. */
 .fz-tile-name {
+    flex: 1 1 0;
+    min-height: 0;
     width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     font-size: 11px;
     font-weight: var(--ui-fw-bold);
     color: var(--ui-text);
     text-align: center;
     text-shadow: var(--ui-rim);
-    /* Two lines at most: names are long ("Bed with side tables 2") and the end often tells two apart; past two,
-       cut, so every tile stays one height. */
     overflow: hidden;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
     white-space: normal;
-    line-height: 1.25;
-}
-/* A VEHICLE'S NAME FILLS THE ROOM UNDER ITS PICTURE (furnisher.js fitNames): as big as fits, on one line or two, in the
-   middle of that room. The room is the same on every tile, so every tile stays one height. */
-.fz-tile[data-kind="vehicle"] .fz-tile-name {
-    flex: 1 1 0;
-    min-height: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
 }
 .fz-tile-fit {
     max-width: 100%;
@@ -1126,10 +1110,12 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
 }
 /* (While fitNames tries a size: the whole name, not cut at two lines.) */
 #fz-grid.fz-fitting .fz-tile-fit { display: block; overflow: visible; -webkit-line-clamp: none; }
-/* The vehicle pool's dice in a vehicle picture's height, so its name has the same room. */
+/* The vehicle pool's dice in a vehicle picture's height, and Input ped name's keyboard in an NPC picture's, so each
+   name has the same room as its neighbours'. */
 .fz-tile-input[data-kind="vehicle"] .fz-tile-art { height: 66px; }
+.fz-tile-input[data-kind="npc"] .fz-tile-art { height: 180px; }
 
-/* The line under it (furnisher.js tileSub): what a place or an action is for, or a search hit's category. */
+/* The line under it (furnisher.js tileSub): a search hit's category. */
 .fz-tile-sub {
     width: 100%;
     margin-top: -2px;

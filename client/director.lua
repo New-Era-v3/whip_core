@@ -775,9 +775,9 @@ local function firearmTile()
     end
     local props = {}
     if pick then
-        -- (`sub`: what it is for, under its name on the tile; `image`: its picture, a rifle, html/img/places.)
+        -- (`image`: its picture, a rifle, html/img/places.)
         props[1] = { model = model, kind = 'prop', weapon = pick, category = 'marks', name = 'Remote Control Firearm', glyph = 'rifle',
-                     hasImage = true, image = 'img/places/firearm.webp', sub = 'A gun cards fire' }
+                     hasImage = true, image = 'img/places/firearm.webp' }
     end
     firearmTileList, firearmTileAt = { categories = {}, props = props }, WeaponCatalog.version
     return firearmTileList
@@ -805,28 +805,42 @@ local function weaponTiles()
 end
 
 -- THE ANIMATED PROPS LIST (shared/director/anim_props.lua): More has one Animated props tile, which opens this list as
--- the Props tab is laid out (html/js/furnisher.js): its group card, a category for each entry's group ('Bins'), and a
--- tile for each this game has the model of. One placed is a prop that names its animation (def.anim), its model the
--- animation's. { clusters, categories, props }; no props, and More has no Animated props tile.
+-- the Props tab is laid out (html/js/furnisher.js): a group card for each tab (DirectorAnimProps.use): Player Ambient (a
+-- player keeps at it: a seat), Player Interact (a player does something to it: a button, a bin bag) and Animated Prop
+-- (it moves by itself: a fan); a category in each for each entry's group ('Bins'), and a tile for each this game has the
+-- model of, but for one that is another's Animation (A.firstOf). One placed is a prop that names its animation
+-- (def.anim), its model the animation's. { clusters, categories, props }; no props, and More has no Animated props tile.
+
+local ANIM_CLUSTERS = {
+    { key = 'ambient', label = 'Player Ambient', glyph = 'person' },
+    { key = 'interact', label = 'Player Interact', glyph = 'press' },
+    { key = 'self', label = 'Animated Prop', glyph = 'box' },
+}
+local ANIM_GLYPH = { ambient = 'person', interact = 'press', self = 'box' }
 
 local animSourceList
 local function animSource()
     if animSourceList then return animSourceList end
-    local props, categories, seen = {}, {}, {}
+    local props, categories, seen, firstOf = {}, {}, {}, {}
     for _, a in ipairs(DirectorAnimProps.list()) do
-        if IsModelInCdimage(GetHashKey(a.model)) then
-            local cat = 'anim_' .. a.group:lower():gsub('[^%w]+', '_')
+        if not a.of and ANIM_GLYPH[a.use] and IsModelInCdimage(GetHashKey(a.model)) then
+            local cluster = a.use
+            local cat = cluster .. '_' .. a.group:lower():gsub('[^%w]+', '_')
             if not seen[cat] then
                 seen[cat] = true
-                categories[#categories + 1] = { key = cat, label = a.group, cluster = 'anims', glyph = 'box' }
+                categories[#categories + 1] = { key = cat, label = a.group, cluster = cluster, glyph = ANIM_GLYPH[cluster] }
             end
             props[#props + 1] = { model = a.model, kind = 'prop', anim = a.id, category = cat, name = a.label,
                                   hasImage = true, fit = a.model }
+            firstOf[cluster] = firstOf[cluster] or a.model
         end
     end
     table.sort(categories, function(x, y) return x.label < y.label end)
-    -- (Its group card shows the first one's picture, as a cluster card of the Props tab shows one of its props.)
-    local clusters = #props > 0 and { { key = 'anims', label = 'Animated props', glyph = 'box', model = props[1].model } } or {}
+    -- (Each group card shows its first one's picture, as a cluster card of the Props tab shows one of its props.)
+    local clusters = {}
+    for _, c in ipairs(ANIM_CLUSTERS) do
+        if firstOf[c.key] then clusters[#clusters + 1] = { key = c.key, label = c.label, glyph = c.glyph, model = firstOf[c.key] } end
+    end
     animSourceList = { clusters = clusters, categories = categories, props = props }
     return animSourceList
 end
@@ -913,6 +927,7 @@ RegisterNUICallback('directorBuild', function(d, cb)
     local function back()
         building = false
         held = nil
+        AnimPropPreview.stop()   -- (a Preview animation playing: its ped gone, the copy put back)
         if PropSets and PropSets.showHidden then PropSets.showHidden() end
         local how = leaving
         leaving = nil
@@ -1086,6 +1101,82 @@ RegisterNUICallback('directorBuilderLook', function(d, cb)
     if not building or type(d) ~= 'table' or type(d.id) ~= 'string' or #d.id > 140 then return end
     if not (FurnishBuilder and FurnishBuilder.lookAt) then return end
     if not FurnishBuilder.lookAt(d.id) then UI.Notify('It is not placed in the world yet', 'error', 3000) end
+end)
+
+--- An animated prop's Preview animation: a ped plays it there and then with the builder's copy of the prop, and it is
+--- all put back after (client/anim_prop_preview.lua). For the whole room (server/director/room.lua): every builder in
+--- the world builder plays it from the moment the room names, and anyone's Stop animation stops it for all. The page
+--- hears it playing and over (its button is Stop animation meanwhile).
+local previewId = nil   -- the thing whose preview plays here
+
+--- Play thing `id`'s preview here from server moment `at`, on this builder's copy (none here: nothing to play), with
+--- the seat's Animation `variant` and the Loop `loop` (A.loopOf: seconds, -1, nil as GTA made it) its page has.
+local function playPreview(id, at, variant, loop)
+    -- (One playing ends first: its copy is made again as it does, so this one's is read after.)
+    if previewId then AnimPropPreview.stop() end
+    local it = FurnishBuilder and FurnishBuilder.itemOf(id)
+    if not it or not it.obj then return end
+    -- (Playing, it is not moved here, as a Play here's copy (it.playing), and it goes back where it is placed by then.)
+    it.playing = true
+    previewId = id
+    local ok, why = AnimPropPreview.play(it.obj, type(it.extra) == 'table' and it.extra.anim or nil, function(stopping)
+        it.playing = nil
+        if previewId == id then previewId = nil end
+        SendNUIMessage({ action = 'directorAnimPreviewState', id = false })
+        -- Its copy made again where it is placed: the game may go on holding one a scene played where the scene left
+        -- it, and it could not be moved after. (Not as the builder closes or the resource stops: nothing is made then.)
+        if building and not stopping then Furnisher.remake(id) end
+    end, function()
+        return { x = it.x, y = it.y, z = it.z, rx = it.rx or 0.0, ry = it.ry or 0.0, rz = it.rz or 0.0 }
+    end, { startAt = at, variant = variant, loop = loop })
+    if not ok then
+        it.playing = nil
+        if previewId == id then previewId = nil end
+        print(('[whip_core:director] %s: its preview could not play: %s'):format(id, tostring(why)))
+        return
+    end
+    SendNUIMessage({ action = 'directorAnimPreviewState', id = id })
+end
+
+RegisterNUICallback('directorAnimPreview', function(d, cb)
+    cb('ok')
+    if not building or type(d) ~= 'table' or type(d.id) ~= 'string' or #d.id > 140 then return end
+    local it = FurnishBuilder and FurnishBuilder.itemOf(d.id)
+    if not it or not it.obj then UI.Notify('Place it in the world first', 'error', 3000) return end
+    if not (type(it.extra) == 'table' and DirectorAnimProps.plays(it.extra.anim)) then
+        UI.Notify('It has no animation to play', 'error', 3000)
+        return
+    end
+    -- (Another builder in the room moving it: theirs until they let go.)
+    if FurnishBuilder.lockedOut(it) then return end
+    local variant = type(d.variant) == 'string' and #d.variant <= 64 and d.variant or ''
+    -- Its page's Loop, as a run has it (shared/director/anim_props.lua A.loopOf): seconds, -1 (until Stop animation), 0
+    -- as GTA made it.
+    local beat = DirectorAnimProps.beatOf(it.extra.anim, variant ~= '' and variant or nil)
+    local loop = DirectorAnimProps.loopOf(beat, { animLoop = d.loop, animLoopS = d.loopS }) or 0
+    TriggerServerEvent('whip_core:server:directorAnimPreview', d.id, true, variant, loop)
+end)
+
+--- Its Stop animation: stopped for the whole room, everything put back at once.
+RegisterNUICallback('directorAnimPreviewStop', function(d, cb)
+    cb('ok')
+    local id = type(d) == 'table' and type(d.id) == 'string' and #d.id <= 140 and d.id or previewId
+    AnimPropPreview.stop()
+    if id then TriggerServerEvent('whip_core:server:directorAnimPreview', id, false) end
+end)
+
+--- The room's word: thing `id`'s preview plays from server moment `at` (with the seat's Animation `variant` and its
+--- page's Loop `loop`), or (false) it stops.
+RegisterNetEvent('whip_core:client:directorAnimPreview', function(id, at, variant, loop)
+    if type(id) ~= 'string' or #id > 140 then return end
+    if at == false then
+        if previewId == id then AnimPropPreview.stop() end
+        return
+    end
+    if not building or not tonumber(at) then return end
+    loop = tonumber(loop)
+    playPreview(id, tonumber(at), type(variant) == 'string' and variant ~= '' and variant or nil,
+        loop and loop ~= 0 and loop or nil)
 end)
 
 --- The skill check ring's settings at a difficulty (shared/skillcheck.lua), for the page to play itself.

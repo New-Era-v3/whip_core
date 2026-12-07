@@ -326,6 +326,7 @@ client_scripts {
     'client/ped_outfit.lua',
     -- the seat engine's hands: before npcs.lua and seats.lua, whose steps and jobs run on it
     'client/seat_kit.lua',
+    'client/anim_prop_actor.lua',   -- before npcs.lua and anim_prop_use.lua: the actor's side of animated props
     'client/npcs.lua',
     'client/actors.lua',
     'client/director_tasks.lua',
@@ -409,6 +410,8 @@ client_scripts {
     'client/blips.lua',
     'client/prop_sets.lua',
     'client/anim_props.lua',    -- after prop_sets.lua
+    'client/anim_prop_use.lua', -- after anim_prop_actor.lua and controls.lua
+    'client/anim_prop_preview.lua',   -- the world builder's Preview animation (called once the builder is open)
     'client/emotes.lua',
     'client/emote_place.lua',   -- after emotes.lua
     'client/death.lua',

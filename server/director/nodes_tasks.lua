@@ -248,8 +248,11 @@ local function resolverFor(ctx, here, car, selfNet, takeAt)
             elseif d and d.animPlay then
                 -- An animated prop's beat (Use Animated Prop, its NPC on its spot now): its moment, the NPC's clips
                 -- played from it by the NPC's game, the prop's lid and bag by every game (nodes_props.lua).
+                -- (One prop, one beat at a time: someone else at it, this NPC's beat is skipped.)
+                local net = selfNet and selfNet() or nil
+                if DirectorNodes.animPropInUse(run, p.prop, net) then return nil, 'someone else is using its animated prop' end
                 p.startAt = GetGameTimer() + PLAY_LEAD_MS
-                local ok, why = DirectorNodes.playAnimProp(ctx, p.prop, { a = p.anim, at = p.startAt, net = selfNet and selfNet() or nil })
+                local ok, why = DirectorNodes.playAnimProp(ctx, p.prop, { a = p.anim, at = p.startAt, net = net })
                 if not ok then ctx:log('%s: its animation plays without the prop moving: %s', tostring(p.prop), tostring(why)) end
             elseif DirectorSteps.waitsOnCard(step.t, p) then
                 -- A Wait for a card: done once the card gives one of the outcomes picked, counted from now (its game

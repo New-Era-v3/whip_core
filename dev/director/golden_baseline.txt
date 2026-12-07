@@ -1,3 +1,4 @@
+animpropuse_module.lua                   13 passed, 0 failed, 0 skipped
 doc_module.lua                           9 passed, 0 failed, 0 skipped
 examples_module.lua                      12 passed, 0 failed, 0 skipped
 goals_module.lua                         8 passed, 0 failed, 0 skipped
@@ -22,6 +23,7 @@ tasktime_module.lua                      9 passed, 0 failed, 0 skipped
 tow_module.lua                           5 passed, 0 failed, 0 skipped
 watch_module.lua                         8 passed, 0 failed, 0 skipped
 after_test.lua                           7 passed, 0 failed
+animprops_test.lua                       2677 passed, 0 failed
 checklead_test.lua                       13 passed, 0 failed
 choice_test.lua                          18 passed, 0 failed
 convscreen_test.lua                      15 passed, 0 failed

@@ -16,7 +16,7 @@ import { GLYPHS } from '../furnisher-data.js';
 import { uiIcon, ICON_PATH } from '../ui-icons.js';
 import { getItemDefs } from '../core/item-defs.js';
 import { groupCards, CATEGORY_TITLE } from './search.js';
-import { findNode, findWorld, usesOfWorld, usesOfVar, problemCards, variantList } from './doc.js';
+import { findNode, findWorld, usesOfWorld, usesOfVar, problemCards, variantList, eachRef } from './doc.js';
 import { pinLabel, pinsOf, couldNot, stepsOf, wiredCards } from './canvas.js';
 import { holds, whenKeys } from './when.js';
 import { thingIs } from './things-data.js';
@@ -2660,23 +2660,102 @@ function markerGroups(ed, w) {
     ];
 }
 
-/** AN INTERACTION POINT'S PROMPT (Wait for Press puts it up: server/director/nodes_heist.lua promptSpec), under its name
- *  in General Setup: how it looks when it is the one E acts on, its Interaction Text and icon. Then its look and range: its size,
- *  how far it is seen and pressed from, facing the player or locked as placed (leaning back), gone once pressed. Its
- *  defaults are a prompt's own (Config.InteractVisibleRange, InteractActiveRange). */
+/** AN ANIMATED PROP'S USERS: how many Player Uses Animated Prop cards and NPC Use Animated Prop tasks name it, and how
+ *  many interaction points are placed for it (def.useProp: its Place interaction point; server/director/nodes_props.lua). */
+function animUsers(ed, w) {
+    const out = { cards: 0, npcs: 0, points: 0 };
+    eachRef(ed.doc, ed.cards, ed.tasks ? ed.tasks.types : null, (r) => {
+        if (r.kind !== 'world' || r.id !== w.id) return;
+        if (r.node && r.node.type === 'prop.useAnim') out.cards++;
+        else if (r.step && r.step.t === 'useProp') out.npcs++;
+        else if (r.named && r.named.path === 'useProp' && r.thing && r.thing.kind === 'prompt') out.points++;
+    });
+    return out;
+}
+
+/** An animated prop's row in the animations list (ed.anims: shared/director/anim_props.lua A.list), or null. */
+function animRowOf(ed, w) {
+    return w.kind === 'prop' && w.def.anim && !w.def.weapon ? (ed.anims || []).find((x) => x.id === w.def.anim) || null : null;
+}
+
+/** Is it an animated prop a ped uses (one that moves by itself, a fan, is used by nobody: no preview, loop or reset)? */
+function animUsed(ed, w) {
+    if (w.kind !== 'prop' || !w.def.anim || w.def.weapon) return false;
+    const row = animRowOf(ed, w);
+    return !(row && row.idle);
+}
+
+/** An animated prop's warnings, under its page's head whatever is folded: nothing uses it, or players have nothing to
+ *  press for it (a card or an NPC's task uses it; Place interaction point puts one by it, its Player Uses Animated Prop
+ *  card waiting for it). An NPC's task alone needs none. */
+function animWarnings(ed, w) {
+    if (!animUsed(ed, w)) return '';
+    const users = animUsers(ed, w);
+    const rows = (users.cards || users.npcs ? '' : '<div class="dr-prob warn">No card uses it</div>')
+        + (users.points || (users.npcs && !users.cards) ? '' : '<div class="dr-prob warn">No interaction point for players</div>');
+    return rows ? `<div class="dr-probs">${rows}</div>` : '';
+}
+
+/** The animated props a player can use (one that moves by itself is none): [id, name] for a list. */
+function usableAnimProps(ed) {
+    return (ed.doc.world || []).filter((o) => o.kind === 'prop' && o.def && o.def.anim && !o.def.weapon
+        && (ed.anims || []).some((a) => a.id === o.def.anim && !a.idle)).map((o) => [o.id, o.label || o.id]);
+}
+
+const ANIM_LOOPS = [['', 'Standard'], ['time', 'Timer'], ['until', 'Until a Stop Animated Prop Loop card']];
+
+/** An animated prop a ped uses, its Animation group: which of its animations (a seat GTA uses several ways, or a prop
+ *  with several scenes: anim_props.lua A.variants), its Loop where the picked one's can be timed (THE LOOP), and Reset
+ *  after animation completes. */
+function animGroup(ed, w, picked) {
+    const d = 'def:' + w.id;
+    const row = animRowOf(ed, w);
+    const variants = row && Array.isArray(row.variants) && row.variants.length > 1 ? row.variants : null;
+    const variantNow = variants && variants.some((v) => v.key === w.def.animVariant) ? w.def.animVariant : '';
+    const choice = variants ? variants.find((v) => v.key === variantNow) : null;
+    const loops = choice && typeof choice.loops === 'boolean' ? choice.loops : !!(row && row.loops);
+    const loopMode = loops && (w.def.animLoop === 'time' || w.def.animLoop === 'until') ? w.def.animLoop : '';
+    const secs = typeof w.def.animLoopS === 'number' ? w.def.animLoopS : null;
+    const note = 'Players use it with a card, NPCs with a task';
+    const body = (variants
+        ? selectField(d, 'animVariant', variantNow, variants.map((v) => [v.key, v.label]), { label: 'Animation', noEmpty: true, note })
+        : picked('Animation', animText(ed, w.def.anim), 'none', note))
+        + (loops ? selectField(d, 'animLoop', loopMode, ANIM_LOOPS, { label: 'Loop', noEmpty: true })
+            + (loopMode === 'time' ? numberField(d, 'animLoopS', w.def.animLoopS, { label: 'Plays for', unit: 's', min: 1, max: 3600,
+                placeholder: '10' }) : '') : '')
+        + switchField(d, 'animReset', w.def.animReset, { label: 'Reset after animation completes', fallback: false, hint: 'Runs only' });
+    const sum = [choice ? choice.label : animText(ed, w.def.anim),
+        loopMode === 'time' ? (secs ? `timer ${secs} s` : 'timer') : loopMode === 'until' ? 'loops until stopped' : '',
+        w.def.animReset === true ? 'resets' : ''].filter(Boolean).join(' · ');
+    return { key: 'anim', title: 'Animation', sum, body };
+}
+
+/** AN INTERACTION POINT'S PROMPT (Wait for Press puts it up: server/director/nodes_heist.lua promptSpec): how it looks
+ *  when it is the one E acts on, its Interaction Text and icon, and the animated prop whose card it starts (def.useProp).
+ *  Then its look and range: its size, how far it is seen and pressed from, facing the player or locked as placed
+ *  (leaning back), gone once pressed. Its defaults are a prompt's own (Config.InteractVisibleRange, InteractActiveRange). */
 function promptGroups(ed, w) {
     const p = w.def;
     const t = 'def:' + w.id;
+    // (An animated prop's: pressed, its Player Uses Animated Prop card starts. Its prop's page places one.)
+    const anims = usableAnimProps(ed);
+    const prop = typeof p.useProp === 'string' && p.useProp ? findWorld(ed.doc, p.useProp) : null;
+    const forProp = anims.length || p.useProp
+        ? selectField(t, 'useProp', typeof p.useProp === 'string' ? p.useProp : '', anims, { label: 'Animated prop', none: 'None',
+            note: 'Pressed, its Player Uses Animated Prop card starts' })
+        : '';
     const all = glyphTable();
     const disc = typeof p.icon === 'string' && all[p.icon] ? all[p.icon] : '<b>E</b>';
     const text = typeof p.text === 'string' && p.text.trim() ? p.text : 'Use';
     const flat = p.billboard === false;
     const num = (v, d) => (typeof v === 'number' ? v : d);
     return [
-        { key: 'prompt', title: 'Prompt', sum: text, body: '<div class="dr-preview dr-preview-prompt">'
+        { key: 'prompt', title: 'Prompt', sum: text + (prop ? ' · ' + (prop.label || prop.id) : ''),
+            body: '<div class="dr-preview dr-preview-prompt">'
             + `<span class="dr-pr-disc">${disc}</span><span class="dr-pr-label" data-preview="${e(t)}|text" data-empty="Use">${e(text)}</span></div>`
             + textField(t, 'text', p.text, { label: 'Interaction Text', max: 40, placeholder: 'Use' })
-            + glyphField(ed, t, 'icon', p.icon, { label: 'Icon', noneText: 'E', open: ed.glyphOpen === t + '|icon' }) },
+            + glyphField(ed, t, 'icon', p.icon, { label: 'Icon', noneText: 'E', open: ed.glyphOpen === t + '|icon' })
+            + forProp },
         { key: 'range', title: 'Look and Range', sum: `${num(p.size, 1)}× · seen ${num(p.see, 5)} m · pressed ${num(p.reach, 2)} m`,
             body: sliderField(t, 'size', p.size, { label: 'Size', min: 0.25, max: 4, step: 0.25, fallback: 1, unit: '×' })
                 + sliderField(t, 'see', p.see, { label: 'Seen from', min: 1, max: 100, step: 1, fallback: 5, unit: ' m' })
@@ -2830,6 +2909,14 @@ function toolbar(ed, w, cur, i) {
             html += `<button class="dr-btn" data-act="thing-remodel" data-id="${e(w.id)}" aria-label="Change model: another one picked from Place, everything else kept">Change model</button>`;
         }
     }
+    // An animated prop a ped uses: Preview animation (Stop animation while it plays: ed.animPreview; from the editor, the
+    // world builder opened with it selected) and Place interaction point (app.js anim-preview, anim-point).
+    if (animUsed(ed, w)) {
+        html += ed.inBuilder && ed.animPreview === w.id
+            ? `<button class="dr-btn danger" data-act="anim-preview" data-id="${e(w.id)}">Stop animation</button>`
+            : `<button class="dr-btn" data-act="anim-preview" data-id="${e(w.id)}">Preview animation</button>`;
+        html += `<button class="dr-btn" data-act="anim-point" data-id="${e(w.id)}" aria-label="Place interaction point: players press it to use this prop">Place interaction point</button>`;
+    }
     html += thingButtons(ed, w);
     if (!ed.inBuilder) {
         const uses = usesOfWorld(ed.doc, ed.cards, w.id).length;
@@ -2849,7 +2936,7 @@ function worldPage(ed, w) {
     return `<div class="dr-thing${hintsHidden(ed) ? ' hints-off' : ''}">`
         + backRow(ed, 'world-back', 'world') + thingHead(ed, w, i)
         + (i.hasPills ? `<div class="dr-page-sub">${i.pills}</div>` : '')
-        + problemsHtml(i.mine, 'world:' + w.id)
+        + problemsHtml(i.mine, 'world:' + w.id) + animWarnings(ed, w)
         + (tabs ? thingTabs(ed, w, tabs, cur, i.mine) : '')
         + toolbar(ed, w, cur, i)
         + groupsHtml(ed, w, groups) + '</div>';
@@ -2984,11 +3071,20 @@ function generalGroups(ed, w, i) {
                 hint: w.def.physics === false ? 'Off: it stays exactly where it is placed' : 'It falls, rolls and gets knocked about' });
         const lamp = w.def.light ? '<div class="dr-line">A lamp: inside an interior its light reaches the room</div>' : '';
         const moves = still || w.def.physics === false ? 'static' : 'moves';
+        if (w.def.anim && animUsed(ed, w)) {
+            // (An animated prop a ped uses: its Animation group, then as any prop.)
+            return [
+                animGroup(ed, w, picked),
+                { key: 'physics', title: 'In the world', sum: `${w.def.collision === false ? 'Not solid' : 'Solid'} · ${moves}`, body: solid + physics },
+                spawning(groupField),
+            ];
+        }
         if (w.def.anim) {
-            // (An animated prop, from the world builder's More: its animation, its model and parts that animation's.)
+            // (An animated prop, from the world builder's More: its animation, its model and parts that animation's. One
+            // that moves by itself, a fan.)
             return [
                 { key: 'anim', title: 'Animation and physics', sum: animText(ed, w.def.anim),
-                    body: picked('Animation', animText(ed, w.def.anim), 'none', 'An NPC plays it with a Use Animated Prop task') + solid + physics },
+                    body: picked('Animation', animText(ed, w.def.anim), 'none', 'It moves by itself') + solid + physics },
                 spawning(groupField),
             ];
         }

@@ -51,6 +51,8 @@
 --     thing of several models (a dumpster and its two lids: the Director's animated props,
 --     shared/director/anim_props.lua). They go where the prop goes, fade as it fades, and go with it. A part's `key`
 --     names it for what plays it.
+--   * PLAYING ITS OWN CLIP (`loop = { dict, clip }`): each game plays that clip of the prop round and round while it
+--     has it made (a fan, a windmill: the Director's animated props that move by themselves).
 --   * PLAYING AN ANIMATED PROP'S BEAT (PropSets.act): a prop with parts plays its entry's beat from a moment (the server's
 --     milliseconds), following the clips of the NPC who uses it: each game turns its parts and hangs its item in that
 --     NPC's hand (client/anim_props.lua). Kept with the set, so a game that comes near later, or logs in, is sent it too.
@@ -148,6 +150,14 @@ local function readProp(p, i, owner)
         local parts, why = readParts(p.parts)
         if not parts then return nil, ('prop %d: %s'):format(i, why) end
         if #parts > 0 then w.parts = parts end
+    end
+    if p.loop ~= nil then
+        local l = p.loop
+        local function name(v) return type(v) == 'string' and #v > 0 and #v <= 64 and v:match('^[%w_@%-%.]+$') ~= nil end
+        if type(l) ~= 'table' or not name(l.dict) or not name(l.clip) then
+            return nil, ('prop %d: loop is { dict, clip }: an animation dictionary and one of its clips'):format(i)
+        end
+        w.lp = { d = l.dict, c = l.clip }
     end
     return w
 end
@@ -339,7 +349,10 @@ end
 --- Play an animated prop's beat on one prop of a set (PLAYING AN ANIMATED PROP'S BEAT, above), or put it back still.
 ---@param index number|nil  the prop's place in the set's list (1, 2, ...)
 ---@param act table|false   { a = its animated prop's entry (shared/director/anim_props.lua), at = server ms, net = the
----                         network id of the NPC playing it (nil: none, its parts alone) } | false (as placed)
+---                         network id of the NPC playing it (nil: none, its parts alone), reset = true to put it back on
+---                         its first frame once the beat is over (else it stays as the beat left it), loop = how long its
+---                         loop plays (seconds, -1 until told), exitAt = server ms it was told to stop looping
+---                         (shared/director/anim_props.lua THE LOOP) } | false (as placed)
 ---@return boolean ok
 ---@return string|nil why
 function PropSets.act(owner, id, index, act)
@@ -353,12 +366,23 @@ function PropSets.act(owner, id, index, act)
             return false, 'an act is { a = an animated prop\'s entry, at = server ms, net }'
         end
         local net = math.tointeger(tonumber(act.net))
-        a = { a = act.a, at = math.floor(tonumber(act.at) --[[@as number]]), net = net and net > 0 and net or nil }
+        local loop, exitAt = tonumber(act.loop), tonumber(act.exitAt)
+        a = { a = act.a, at = math.floor(tonumber(act.at) --[[@as number]]), net = net and net > 0 and net or nil,
+              reset = act.reset == true or nil,
+              loop = loop and (loop == -1 or (loop > 0 and loop <= 3600)) and loop or nil,
+              exitAt = exitAt and num(exitAt) and math.floor(exitAt) or nil }
     end
     rec.acts = rec.acts or {}
     rec.acts[index] = a
     for src in pairs(rec.sentTo) do TriggerClientEvent('whip_core:client:propActs', src, rec.wireId, rec.acts) end
     return true
+end
+
+--- The beat an animated prop of a set is playing (PropSets.act, as kept: { a, at, net, reset, loop, exitAt }), or nil.
+function PropSets.actOf(owner, id, index)
+    local rec = reg:get(reg:keyOf(owner, id))
+    if not rec or rec.gone or not rec.acts then return nil end
+    return rec.acts[math.tointeger(tonumber(index)) or 0]
 end
 
 --- Every game a set went to has its latest motions? (Sent again each second until each says so.)

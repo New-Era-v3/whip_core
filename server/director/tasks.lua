@@ -182,26 +182,55 @@ end
 local USE_BACK_M    = 1.0    -- the walk heads first for a point this far behind the spot, to come onto it walking forwards
 local USE_GRACE_MS  = 3000   -- the walk's own give-up is its line-up time and this: its game puts it on the spot before
 local PLAY_SPARE_MS = 8000   -- the beat's give-up beyond its length (a slow game, a late start)
+local UNTIL_GIVE_UP_MS = 3600000   -- a beat looping until a Stop Animated Prop Loop card says: given up after this
 
---- Use Animated Prop's two steps for the prop `id` of `world` (p: its values): usePropWalk onto its spot, usePropPlay
---- its beat. nil and why when that prop has no animation to play, or is not placed.
-local function animPropSteps(world, id, p)
+--- How long a beat of a plan's (animPropPlan) may take before it is given up on, in ms: its whole length with its loop
+--- as its prop's page says it, and `spareMs`; a loop until it is told, UNTIL_GIVE_UP_MS.
+function DirectorTasks.animPropGiveUpMs(plan, spareMs)
+    local ms = DirectorAnimProps.lengthMs(plan.anim, DirectorAnimProps.loopSpan(plan.anim, plan.loop, 0, nil))
+    if ms == math.huge then return UNTIL_GIVE_UP_MS end
+    return ms + (spareMs or 0)
+end
+
+--- Using the animated prop `id` of `world` (p: { lineUp, pace }): { walk = the walk's values (onto its spot: in front of
+--- a seat), play = the beat's (its start, a game scene's place, the prop, its animation, its loop), anim, lineUpMs,
+--- loop (its page's Loop: shared/director/anim_props.lua THE LOOP) }; nil and why when that prop has no animation to
+--- play, or is not placed. Use Animated Prop's task and its card both.
+function DirectorTasks.animPropPlan(world, id, p)
     local w = world and world[id]
     local def = type(w) == 'table' and type(w.def) == 'table' and w.def or nil
     local anim = def and def.anim
+    if def and DirectorAnimProps.kind(anim) == 'idle' then return nil, 'Animated prop: it moves by itself, nobody uses it' end
     if not (def and w.kind == 'prop' and DirectorAnimProps.plays(anim)) then
         return nil, 'Animated prop: that prop has no animation (place one from the world builder\'s Places, Animated props)'
     end
     local c = coords(def.coords)
     if not c then return nil, 'Animated prop: it is not placed in the world' end
-    local x, y, z, h = DirectorAnimProps.standAt(anim, c)
-    local at = { x = x, y = y, z = z, heading = h }
+    -- (Its page's Animation, when the prop has several scenes under its name: the one picked plays.)
+    anim = DirectorAnimProps.beatOf(anim, def.animVariant)
+    local function spot(x, y, z, h) return x and { x = x, y = y, z = z, heading = h } or nil end
+    local at = spot(DirectorAnimProps.standAt(anim, c))
+    local to = spot(DirectorAnimProps.approachAt(anim, c))
     local lineUpMs = math.floor(math.max(2, math.min(120, tonumber(p.lineUp) or 15)) * 1000)
+    local loop = DirectorAnimProps.loopOf(anim, def)
     return {
-        { k = 'w', t = 'usePropWalk', timing = 'until', giveUpMs = lineUpMs + USE_GRACE_MS,
-          p = { at = at, pre = DirectorAnimProps.behind(at, USE_BACK_M), pace = p.pace or 'walk', lineUpMs = lineUpMs } },
-        { k = 'p', t = 'usePropPlay', timing = 'until', giveUpMs = DirectorAnimProps.lengthMs(anim) + PLAY_SPARE_MS,
-          p = { at = at, prop = id, anim = anim } },
+        anim = anim, lineUpMs = lineUpMs, loop = loop,
+        walk = { at = to, pre = DirectorAnimProps.behind(to, USE_BACK_M), pace = p.pace or 'walk', lineUpMs = lineUpMs },
+        play = { at = at, scene = spot(DirectorAnimProps.sceneAt(anim, c)), prop = id, anim = anim, loop = loop,
+                 -- (A seat's Animation on its page: one of the ways GTA uses it.)
+                 scenario = DirectorAnimProps.scenarioOf(anim, def.animVariant) },
+    }
+end
+
+--- Use Animated Prop's two steps for the prop `id` of `world` (p: its values): usePropWalk onto its spot, usePropPlay
+--- its beat. nil and why when that prop has no animation to play, or is not placed.
+local function animPropSteps(world, id, p)
+    local plan, why = DirectorTasks.animPropPlan(world, id, p)
+    if not plan then return nil, why end
+    return {
+        { k = 'w', t = 'usePropWalk', timing = 'until', giveUpMs = plan.lineUpMs + USE_GRACE_MS, p = plan.walk },
+        { k = 'p', t = 'usePropPlay', timing = 'until', giveUpMs = DirectorTasks.animPropGiveUpMs(plan, PLAY_SPARE_MS),
+          p = plan.play },
     }
 end
 

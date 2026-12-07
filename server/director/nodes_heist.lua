@@ -56,11 +56,12 @@ end
 -- Wait for Press
 -- ============================================
 
---- A CARD'S PROMPTS, one on each of its places (Wait for Press, Interaction Menu): put up for the run's players (anyone
---- before there is a crew, the first to press joins: main.lua Director.claim), each the crew's as it changes, and all
---- taken down when the card ends. `spec(i)` is place i's RuntimePoints spec (at, label, reach...: its tag, audience
---- and onUse are added here); a press emits point.used with `place` = i. Answers drop(i), which takes one down.
-local function putPrompts(ctx, count, spec, what)
+--- A CARD'S PROMPTS, one on each of its places (Wait for Press, Interaction Menu, Player Uses Animated Prop): put up for
+--- the run's players (anyone before there is a crew, the first to press joins: main.lua Director.claim), each the
+--- crew's as it changes, and all taken down when the card ends. `spec(i)` is place i's RuntimePoints spec (at, label,
+--- reach...: its tag, audience and onUse are added here); a press emits point.used with `place` = i, unless `refuse`
+--- (the source) answers why not, which the player is told. Answers drop(i), which takes one down.
+local function putPrompts(ctx, count, spec, what, refuse)
     local run, node = ctx.run, ctx.node
     local ids = {}
     local function drop(i)
@@ -76,6 +77,8 @@ local function putPrompts(ctx, count, spec, what)
             s.tag = ctx:tag()
             if not run.open then s.audience = { people = ctx:players() } end
             s.onUse = function(source, use)
+                local no = refuse and refuse(source)
+                if no then return false, no end
                 if run.open then
                     local ok, cwhy = Director.claim(run, source)
                     if not ok then return false, cwhy end
@@ -98,6 +101,10 @@ local function putPrompts(ctx, count, spec, what)
     ctx:onEnd(function() for i = 1, count do drop(i) end end)
     return drop
 end
+
+-- (Shared with Player Uses Animated Prop, whose prop's interaction points it puts up: nodes_props.lua.)
+DirectorNodes.promptSpec = promptSpec
+DirectorNodes.putPrompts = putPrompts
 
 -- (One of several pressed: an outcome for each, unless One for all. Each one pressed: the one.) Version 4: it presses
 -- interaction points, each with its own words, look and ranges; one saved before named spots and things, with its words
