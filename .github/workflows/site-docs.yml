@@ -1,0 +1,32 @@
+# Moves the docs on whipfx.net to each release: starts WHIPFX/platform's "whip_core release" workflow, which builds the
+# site's docs from this resource's latest release and redeploys the site. Run workflow here starts it again.
+name: Site docs
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  site:
+    # Not from a fork (it has no secrets), and not for a pre-release (the site takes the latest release)
+    if: ${{ github.repository_owner == 'WHIPFX' && !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: The app's token
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: Iv23litWjw8TT96BndEg  # WHIP Recipes, github.com/apps/whip-recipes
+          private-key: ${{ secrets.WHIP_RECIPE_APP_KEY }}
+          owner: WHIPFX
+          repositories: platform
+          permission-actions: write
+
+      - name: Start the site's docs update
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh workflow run whip-core-release.yml -R WHIPFX/platform -f from="whip_core ${TAG:-by hand}"
