@@ -1270,6 +1270,13 @@ body.searching .export-card { cursor: pointer; }
       <a class="nav-link" href="#autos-patterns">Learning from whip_autos</a>
     </div>
     <div class="nav-group">
+      <div class="nav-group-title">whip_phone</div>
+      <a class="nav-link" href="#guide-phone">Phone System</a>
+      <a class="nav-link" href="#phone-whip">The phone and WHIP</a>
+      <a class="nav-link" href="#phone-apps">Phone apps</a>
+      <a class="nav-link" href="#phone-exports">Phone API <span class="nav-badge badge-shared">BOTH</span></a>
+    </div>
+    <div class="nav-group">
       <div class="nav-group-title">Director</div>
       <a class="nav-link" href="#director">The Director</a>
       <a class="nav-link" href="#director-runs">Runs from a script <span class="nav-badge badge-server">SVR</span></a>
@@ -10756,6 +10763,401 @@ Whip.onConfigChanged('Services', buildServices)</code></pre>
 <tr><td>An entry on the F1 wheel</td><td><code>client/main.lua</code>: <code>RegisterWithWhip</code> (<code>AddAction</code> with <code>radial</code>)</td></tr>
 <tr><td>Director cards, a task and a builder button</td><td><code>server/director.lua</code>, <code>shared/director.lua</code>, <code>client/look.lua</code>, <code>server/look.lua</code></td></tr>
 <tr><td>Developer commands, kept out of the shop's files</td><td><code>client/dev.lua</code>, <code>server/dev.lua</code></td></tr>
+</table>
+<h2 id="guide-phone">Phone System</h2>
+<p class="lede"><code>whip_phone</code> is the Duo, a phone that unfolds into a tablet. Calls, texts, banking and jobs are apps on it, and every app is a module, so a server leaves out the ones it doesn't want and your resource can add its own.</p>
+<p>It ships with WHIP and makes its own tables on its first start. Calls need a voice system: while whip_voice isn't running, every phone shows "Voice connection failed, is the voice resource started?" and can't be used. <a href="#phone-whip">The phone and WHIP</a> is what it builds on, <a href="#phone-apps">Phone apps</a> adds an app, and <a href="#phone-exports">Phone API</a> reaches a phone from a script.</p>
+
+<h3>Getting a phone</h3>
+<ol>
+<li>Get a <code>phone</code> and a <code>sim_card</code>. Sell them in a shop, or take them from <code>/whip</code> → Economy → Items.</li>
+<li>Right-click the phone in the inventory, choose <strong>SIM tray</strong>, and put the SIM in.</li>
+<li>Press <kbd>F3</kbd>.</li>
+</ol>
+<p>A SIM card is a new number for whoever buys it or is given it. One made for nobody, such as a SIM in a stash or a Director reward, gets its number the first time someone puts it in a phone, and the number is theirs.</p>
+
+<h3>Using it</h3>
+<table class="event-table">
+<tr><th>To</th><th>How</th></tr>
+<tr><td>Take it out or put it away</td><td><kbd>F3</kbd>, Phone on the wheel (<kbd>F1</kbd>), or D-pad up on a controller. <strong>Use</strong> on a phone in the inventory opens that phone</td></tr>
+<tr><td>Answer or decline a call</td><td><kbd>Y</kbd> or <kbd>U</kbd>, with the phone out or put away. A call ringing while the phone is away peeks up from the corner with both buttons</td></tr>
+<tr><td>Unfold it into a tablet</td><td><kbd>Y</kbd> on a controller. With the mouse, the fold button in Control Centre (the status bar's icons)</td></tr>
+<tr><td>Go back</td><td><kbd>Esc</kbd> or <kbd>Backspace</kbd>, or B on a controller. The arrow keys and <kbd>Enter</kbd> work it without the mouse</td></tr>
+<tr><td>Arrange the home screen</td><td>Drag an app onto any slot. On a controller, X on an app moves it</td></tr>
+</table>
+<p>Players rebind <kbd>F3</kbd>, <kbd>Y</kbd> and <kbd>U</kbd> in <em>Settings &gt; Key Bindings &gt; FiveM</em>, and move the controller's Phone on the pause menu's Controller screen. With the phone out they keep walking, but can't aim, shoot, look around or open the weapon wheel, and the pause menu stays shut. A drawn gun is holstered as the phone comes out. Being knocked down puts it away, and dying or logging out also hangs up a call.</p>
+
+<h3>Numbers and SIM cards</h3>
+<ul>
+<li>A number belongs to a character, who may own several. Whoever has its SIM in their phone is that number: they call and text as it, and see its contacts, messages, calls and blocked numbers. Its wallpaper, sounds, home screen and contact card go with the SIM too.</li>
+<li>Bank and Business are always the character holding the phone, whatever SIM is in it.</li>
+<li><strong>Settings &gt; SIM</strong> lists your own numbers. Lock one and its SIM works in no phone, wherever it is, and a call on it ends.</li>
+<li>With several phones on you, <kbd>F3</kbd> and the wheel open the one in the inventory strip's Phone slot, else the first in your pockets. While whip_phone runs, that slot takes only phones.</li>
+</ul>
+
+<h3>Calls</h3>
+<p>You talk on a call with your usual push-to-talk key, and the people around you still hear you. On speaker, the people near the phone hear the other side, and the other side hears them. A call rings for 30 seconds before it's missed. It ends when either side hangs up, dies, logs out or leaves, when the phone or its SIM leaves their pockets, when the number is locked, or when the voice system stops.</p>
+<p>A call's volume is the player's <em>Phone call volume</em>, one setting in two places: the phone's <em>Settings &gt; Sounds</em> and the pause menu's Settings (Server → <em>Chat &amp; voice</em>).</p>
+
+<h3>Blocking a number</h3>
+<p>Block a number from its conversation in Messages or its page in Phone, and unblock it in <strong>Settings &gt; Blocked numbers</strong>. Its texts and calls stop reaching your SIM, and its owner isn't told: their texts show as sent and their calls ring out. The block list belongs to the SIM, so it goes where the SIM goes. Lore characters can't be blocked.</p>
+
+<h3>The apps</h3>
+<table class="event-table">
+<tr><th>App</th><th>What it does</th></tr>
+<tr><td>Phone</td><td>Recents, contacts, the keypad and the call screen</td></tr>
+<tr><td>Messages</td><td>Text conversations</td></tr>
+<tr><td>Bank</td><td>Your accounts and their activity, transfers, opening savings and shared accounts, and sharing one. Money someone else pays into your own account shows a notification that opens it</td></tr>
+<tr><td>Business</td><td>Your jobs and going on or off duty and, for ranks that may, hiring, firing and ranks</td></tr>
+<tr><td>Settings</td><td>Your contact card (a name and a picture), wallpaper, sounds, SIM, blocked numbers, Do Not Disturb and installed apps</td></tr>
+</table>
+<p>Sharing an account and hiring someone send an invite that the other player accepts on their own phone. <code>Config.Modules</code> lists the apps that load: take an id out and that app is gone from every phone. Keep <code>skillcheck</code>, which has no icon and plays the skill check games.</p>
+
+<h3>Lore characters</h3>
+<p>Each of the Director's lore characters has a phone number that no character owns. Texts sent to one are kept and never answered, and calls to one ring out. The Director's Lore cards use them: <strong>Give Contact</strong> puts one in a player's contacts, <strong>Send Text</strong> texts as them, and <strong>Phone Call</strong> rings a player and plays a recording as them talking (<a href="#voice-lore-calls">Lore phone calls</a>). A lore character's text or contact goes to the SIM in the player's phone, or waits on a number of theirs.</p>
+
+<h3 id="phone-skill-games">Skill check games</h3>
+<p>Seven games play on the tablet: Brute Force, Code Recall, Fragment Match, Override, Reroute, Safe Crack and Stabilise. Choose one as the <strong>Game</strong> of the Director's Skill Check card, or ask for one in a <a href="#ui-skillcheck-server"><code>SkillCheck</code></a>. The phone comes out unfolded, held to the game until it's over, and Back gives up. A player with no phone is told "You need a phone!" and nothing starts, which isn't a fail: they can try again with one.</p>
+<pre><code class="lang-lua">-- Server, in a SecureEvent handler: true when they cracked it
+local passed, why = Whip.core:SkillCheck(source, 'hard', { game = 'phone.safecrack' })</code></pre>
+
+<h3 id="phone-owners">Settings<span class="owner-tag">Server owners</span></h3>
+<p>In <code>whip_phone/config.lua</code>:</p>
+<table class="event-table">
+<tr><th>Setting</th><th>Default</th><th>Changes</th></tr>
+<tr><td><code>Config.OpenKey</code>, <code>AnswerKey</code>, <code>DeclineKey</code></td><td><code>'F3'</code>, <code>'Y'</code>, <code>'U'</code></td><td>The default keys. A new default reaches only players who haven't bound the key yet</td></tr>
+<tr><td><code>Config.PhoneSize</code></td><td>0.5</td><td>The folded phone's height, as a share of the screen's</td></tr>
+<tr><td><code>Config.Modules</code></td><td>phone, messages, bank, business, settings, skillcheck</td><td>The apps every phone has. A new built-in app also needs its own line in whip_phone's <code>files {}</code></td></tr>
+<tr><td><code>Config.DeveloperApps</code></td><td><code>{ 'skilltest' }</code></td><td>Apps only players with developer mode on (<code>/w</code>) get</td></tr>
+<tr><td><code>Config.GameClock</code></td><td>true</td><td>The status bar shows the game's time. <code>false</code>: the player's real clock</td></tr>
+<tr><td><code>Config.BlockControls</code></td><td><code>combat</code>, <code>look</code>, <code>vehicleCombat</code>, <code>weaponWheel</code></td><td>The <a href="#ui-blockcontrols">control groups</a> held off while the phone is out. Walking stays free</td></tr>
+<tr><td><code>Config.Emotes</code></td><td><code>phone</code>, <code>tablet</code></td><td>The emote played while the phone is out, and while it's unfolded. <code>''</code> plays nothing</td></tr>
+<tr><td><code>Config.Defaults</code></td><td>dusk, marimba, note, ding, 75</td><td>A fresh phone's wallpaper, ringtone, message tone, notification tone and volume (the choices are listed beside it)</td></tr>
+<tr><td><code>Config.NumberPrefixes</code></td><td>689, 041, 227, 869, 915</td><td>A new number is one of these and 7 random digits</td></tr>
+<tr><td><code>Config.RingSeconds</code></td><td>30</td><td>How long a call rings before it's missed</td></tr>
+<tr><td><code>Config.MessageHistory</code>, <code>RecentCalls</code></td><td>300, 50</td><td>How many of a number's messages and calls the phone loads</td></tr>
+<tr><td><code>Config.CallSound</code></td><td>a telephone line</td><td>How a call sounds: a recipe of whip_voice's sound blocks (<code>whip_voice/shared/sound_blocks.lua</code>)</td></tr>
+<tr><td><code>Config.SpeakerRange</code></td><td>8</td><td>How far a phone on speaker carries, in metres (1 to 30)</td></tr>
+<tr><td><code>Config.VoiceDownText</code></td><td>Voice connection failed…</td><td>What every phone shows while no voice system runs</td></tr>
+<tr><td><code>Config.SkillGameNoPhone</code></td><td>You need a phone!</td><td>What a player with no phone is told when a phone game would start</td></tr>
+<tr><td><code>Config.SkillGames</code></td><td>three levels each</td><td>Each game's easy, medium and hard, explained beside them. <code>enabled = false</code> takes a game out, and the Director stops offering it</td></tr>
+</table>
+
+<h3>Admin and testing<span class="owner-tag">Server owners</span></h3>
+<ul>
+<li><strong><code>/whip</code> → Players → Phones</strong> lists every number. Open one to see whose it is and what it holds, change it, give yourself its SIM card, delete it, or read its messages and calls (<a href="#guide-devtools">Dev Tools</a>).</li>
+<li>The <strong>Skill Check Tester</strong> app shows on your phone while developer mode is on (<code>/w</code>). It plays the ring or any phone game at any level, with numbers you change for the test and never saved.</li>
+<li><code>/lorecall &lt;recording&gt;</code>, with developer mode on, has a lore character phone you with a recording, to hear the voice bot (<a href="#voice-lore-calls">Lore phone calls</a>).</li>
+</ul>
+
+<h3>When it doesn't work</h3>
+<table class="event-table">
+<tr><th>It says</th><th>Do</th></tr>
+<tr><td>You need a phone</td><td>Give the player a <code>phone</code>. It has to be on them, not in a stash or a car</td></tr>
+<tr><td>No SIM card · SIM locked</td><td>Put a SIM in the phone's SIM tray, or unlock the number in <strong>Settings &gt; SIM</strong> on its owner's phone</td></tr>
+<tr><td>This SIM does not work</td><td>Its number was deleted in <code>/whip</code> → Players → Phones. Give the player a new SIM</td></tr>
+<tr><td>Voice connection failed, is the voice resource started?</td><td>Start whip_voice. <code>/voicecheck</code> says what's wrong with it (<a href="#voice-setup">Setting up whip_voice</a>)</td></tr>
+<tr><td>You can't use your phone right now</td><td>The player is down. The phone opens again once they're back up</td></tr>
+</table>
+<h2 id="phone-whip">The phone and WHIP</h2>
+<p class="lede">whip_phone is a satellite. It builds the phone from whip_core's exports, as your resource would, and keeps only what is the phone's own, the numbers, contacts, texts, calls and block lists, in its own tables. Everything else, from the items in your pockets to the money in the Bank app, is whip_core's and follows whip_core's rules.</p>
+<p>Each part below names the whip_core system it uses, so you know where to look when something about the phone changes, and how to build something like it. Its registrations are in <a href="#patterns-satellite"><code>Whip.register</code></a>, so they come back after a whip_core restart.</p>
+
+<h3>The phone and the SIM are items</h3>
+<table class="event-table">
+<tr><th>What</th><th>How</th></tr>
+<tr><td>The <code>phone</code> and <code>sim_card</code> items</td><td>whip_phone's own, made with <a href="#item-definitions"><code>RegisterItem</code></a>. A SIM card's number shows as <code>689-555-0142</code> (<code>format = 'phone'</code>)</td></tr>
+<tr><td>The SIM tray</td><td>A panel item (<code>RegisterPanelItem</code>) with one slot that takes SIM cards. The card is kept in the phone's metadata, so a SIM goes where its phone goes. A change refreshes an open phone, and a call on the number that left ends</td></tr>
+<tr><td>A SIM's number</td><td><a href="#registeritemdefaultmetadata"><code>RegisterItemDefaultMetadata</code></a> with <code>forBuyer</code>. whip_core tells the generator who the card is for, so a SIM bought or given is a new number of theirs, and one made for nobody is blank</td></tr>
+<tr><td><strong>Use</strong> opens that phone</td><td><a href="#registerusehandler"><code>RegisterUseHandler</code></a> returning <code>false</code>, so the phone isn't used up</td></tr>
+<tr><td>The strip's Phone slot</td><td><a href="#guide-inventory"><code>RegisterAccessorySlot</code></a> holds slot 1 to phones while whip_phone runs, and whip_core puts its own slot back when it stops</td></tr>
+<tr><td>A SIM leaving its holder</td><td><code>whip_core:inventory:changed</code>: any change to their pockets checks their call again</td></tr>
+</table>
+
+<h3>Every request is a SecureCallback</h3>
+<p>An app never names its number or reaches the database. Its request goes through the phone's page and whip_phone's client to a whip_core <a href="#guide-secure-callback">SecureCallback</a>, and the server works out the phone and SIM again from what the player carries. So rate limits, the <code>player</code> and refusals (<code>return false, 'why'</code>) are whip_core's, and someone who takes your SIM is your number from their next request.</p>
+<pre><code class="lang-text">app.request('send', { number, text })                  the app, in the phone's page
+  → whip_phone's client: the NUI callback 'request'     only names under whip_phone: or an app's own
+  → Whip.core:Callback('whip_phone:messages:send', args)
+  → SecureCallback('whip_phone:messages:send', ...)      the server, with the player</code></pre>
+<p>whip_core hands a handler only the params its schema names, so every phone callback names one, <code>args</code> of type <code>'any'</code>, and checks each field it reads. Your app's callbacks do the same (<a href="#phone-apps">Phone apps</a>).</p>
+
+<h3>The screen, the hands and the controls</h3>
+<table class="event-table">
+<tr><th>While the phone is out</th><th>whip_core</th></tr>
+<tr><td>Chat and prompts make way, and the HUD stays</td><td><a href="#ui-setscreenopen"><code>SetScreenOpen</code></a><code>(true, 'phone', { keepHud = true })</code></td></tr>
+<tr><td>The vehicle dial moves out of the phone's way</td><td><code>SetScreenArea</code>, with where the phone sits</td></tr>
+<tr><td>Combat, looking round and the weapon wheel are held off, and <kbd>Esc</kbd> is the phone's</td><td><a href="#ui-blockcontrols"><code>BlockControls</code></a> with <code>Config.BlockControls</code> and controls 199 and 200</td></tr>
+<tr><td>A drawn gun is put away first</td><td><a href="#blockhands-server"><code>FreeHands</code></a>, which asks whip_gunny to holster it</td></tr>
+<tr><td>The phone, or the tablet, in hand</td><td><code>PlayEmote</code> with <code>Config.Emotes</code>. A player already in an emote is left as they are</td></tr>
+<tr><td>A controller drives it</td><td><a href="#whip-padscreen"><code>Whip.padScreen</code></a> reads the pad and hands the page its buttons, since FiveM's browser can't read a gamepad</td></tr>
+<tr><td>D-pad up, and Phone on the wheel</td><td><a href="#guide-controller"><code>RegisterPadAction</code></a><code>('phone')</code>; <a href="#interactions-at"><code>AddAction</code></a> with <code>at = { radial = true }</code> and <code>require = { item = 'phone' }</code>, so only a player carrying one sees it</td></tr>
+<tr><td><kbd>F3</kbd> does nothing while chat or another screen has the keys</td><td><code>IsGameInputFree</code></td></tr>
+<tr><td>A death or a logout puts it away</td><td><code>whip_core:player:died</code>, <code>whip_core:player:logout</code></td></tr>
+</table>
+
+<h3>Calls are voice lines</h3>
+<p>whip_phone plays no call audio itself. Answering opens a voice line with <a href="#voice-api"><code>Whip.voice('OpenLine', …)</code></a> on whichever voice system runs, with <code>Config.CallSound</code> as its sound and <code>Config.SpeakerRange</code> for speaker. Mute and speaker are the line's <code>SetLineMuted</code> and <code>SetLineSpeaker</code>, and hanging up closes it. While <code>Whip.voiceSystem()</code> is <code>nil</code>, dialling is refused and every phone shows <code>Config.VoiceDownText</code> until <code>whip_core:voice:systemChanged</code> says one is back.</p>
+<p>The call volume slider is the player setting <code>voice.callVolume</code>, read and changed with <a href="#setplayersetting"><code>SetPlayerSetting</code></a>, which is why the phone and the pause menu change the same value.</p>
+
+<h3>Bank and Business are whip_core's</h3>
+<p>The Bank app calls whip_core's <a href="#bank">bank exports</a> with the player as the one acting, so the bank's rules apply as they do anywhere: a transfer needs withdraw access, only an account's owner closes it, and <code>Config.MaxExtraAccounts</code> caps savings and shared accounts. The Business app calls the <a href="#server-jobs">job exports</a> with the player as <code>by</code>, so ranks and their permissions decide who hires, fires and promotes. Both act as the character holding the phone, and update live from <code>whip_core:bank:balanceChanged</code> and the <code>whip_core:job:*</code> events.</p>
+<p>The nearby list for sharing and hiring shows names by <a href="#canseeplayername"><code>CanSeePlayerName</code></a>, and anyone else is picked by character ID. An invite is checked against the bank's or the job's rules again when it's accepted.</p>
+
+<h3>whip_core's questions ring on the phone</h3>
+<p>whip_phone registers the <code>'phone'</code> <a href="#registeraskchannel">ask channel</a>. A yes or no question whip_core asks on it, such as the Director's job invite, shows on the player's phone with Decline and Accept when they carry a phone, the Phone app is installed and voice runs. Otherwise whip_core asks on screen. The answer goes back with <code>AnswerAsk</code>, and a question whip_core gives up on comes down off the phone.</p>
+
+<h3>The Director</h3>
+<ul>
+<li><strong>Lore characters.</strong> Each one (<code>GetLoreCharacters</code>) gets a number, kept up to date by <code>whip_core:lore:changed</code>.</li>
+<li><strong>Cards.</strong> Give Contact, Send Text and Phone Call are whip_phone's <a href="#director-cards"><code>Whip.card</code></a> cards, in the Lore group. Phone Call plays its recording through the voice bot, <code>Whip.voice('CreateVoiceBot', …)</code>, and in a builder's Test it rings only the builder.</li>
+<li><strong>Skill check games.</strong> The seven games are <a href="#ui-skillcheck-games"><code>Whip.skillCheckGame</code></a> registrations, so <code>SkillCheck</code> and the Skill Check card offer them. Each one's <code>canStart</code> refuses a player with no phone, and the phone plays it with <a href="#phone-runapp"><code>RunApp</code></a>.</li>
+</ul>
+
+<h3>Pictures, names and developer mode</h3>
+<ul>
+<li>A contact card's picture passes <code>CheckPicture</code>, so it takes the same sites as a lore character's (<em>Picture links accepted</em> in <code>/whip</code> → Settings → Config → Server).</li>
+<li>Names on the phone are the characters' (<code>GetCharacterNames</code>), so a rename reaches it.</li>
+<li>The Skill Check Tester shows only with developer mode on: <code>HasDevTools</code> and <code>whip_core:devtools:modeChanged</code> on the client, and <code>HasDevTools</code> again on the server for every request it makes. <code>/lorecall</code> is a <code>Whip.command</code> with <code>dev = true</code>.</li>
+<li><code>/whip</code> → Players → Phones is whip_core's panel. It edits whip_phone's tables by number, then tells whip_phone to read them again, which refreshes every open phone.</li>
+</ul>
+
+<h3 id="phone-files">Where to look</h3>
+<table class="event-table">
+<tr><th>To see how to</th><th>Read</th></tr>
+<tr><td>Register items, a panel item, a metadata generator and an accessory slot</td><td><code>server/items.lua</code></td></tr>
+<tr><td>Work out what a player carries on every request, never trusting the page</td><td><code>server/sim.lua</code>: <code>Sim.phoneOf</code>, <code>Sim.resolve</code></td></tr>
+<tr><td>Answer an NUI page's requests with SecureCallbacks</td><td><code>client/main.lua</code>: the <code>'request'</code> callback; <code>server/main.lua</code>: <code>PhoneSchema</code>; <code>server/contract.lua</code></td></tr>
+<tr><td>Take the screen, the controls and the hands, and give them back</td><td><code>client/main.lua</code>: <code>setOpen</code>, <code>inHand</code></td></tr>
+<tr><td>Read a controller for an NUI page</td><td><code>client/main.lua</code>: <code>Whip.padScreen</code></td></tr>
+<tr><td>Calls on a voice line, and an ask channel</td><td><code>server/calls.lua</code>: <code>openLine</code>, <code>RegisterAskChannel</code></td></tr>
+<tr><td>Act as the player through whip_core's bank and jobs</td><td><code>server/bank.lua</code>, <code>server/business.lua</code></td></tr>
+<tr><td>Director cards, and a developer command</td><td><code>server/lore.lua</code></td></tr>
+<tr><td>Skill check games of your own</td><td><code>shared/skillgames.lua</code>, <code>server/skillgames.lua</code>, <code>client/main.lua</code> (<code>RunApp</code>)</td></tr>
+<tr><td>Let other resources add to yours, each owning what it added</td><td><code>client/main.lua</code>: <code>RegisterModule</code></td></tr>
+</table>
+<h2 id="phone-apps">Phone apps</h2>
+<p class="lede">An app is one JavaScript file your resource ships. The phone loads it and draws it, and your server answers it with SecureCallbacks, so it has WHIP's checks as the built-in apps do. This page builds a small one; <code>whip_phone/docs/MODULES.md</code> is the full reference, with every field, the UI kit, apps drawn with React or three.js, and scoped CSS.</p>
+<p>The example is a resource named <code>mycars</code>: a <strong>My Cars</strong> app listing the player's cars, which marks one that's out on their map.</p>
+
+<h3>1. The resource</h3>
+<pre><code class="lang-lua">fx_version 'cerulean'
+game 'gta5'
+lua54 'yes'
+
+dependency 'whip_core'
+shared_script '@whip_core/lib/satellite.lua'
+server_script 'server.lua'
+client_script 'client.lua'
+files { 'html/phone_app.js' }   -- a file not listed never reaches players</code></pre>
+<p>There's no <code>dependency 'whip_phone'</code>: <code>Whip.registerWith</code> below adds the app whenever whip_phone runs, so <code>mycars</code> starts with or without the phone.</p>
+
+<h3>2. Register the app (client)</h3>
+<pre><code class="lang-lua">-- client.lua
+Whip.registerWith('whip_phone', function()   -- now, and again each time whip_phone starts
+    local ok, why = exports.whip_phone:RegisterModule({ id = 'mycars', script = 'html/phone_app.js' })
+    if not ok then print('[mycars] no phone app: ' .. tostring(why)) end
+end)
+
+RegisterNetEvent('mycars:waypoint', function(x, y)
+    SetNewWaypoint(x, y)
+end)</code></pre>
+<p>The app's requests use your resource's name, so <code>app.request('list')</code> asks the SecureCallback <code>mycars:list</code>. The app goes when your resource stops.</p>
+
+<h3>3. The app</h3>
+<pre><code class="lang-js">// html/phone_app.js
+(() =&gt; {
+  const { kit: K, icons: I } = window.WhipPhone;
+  WhipPhone.module({
+    id: 'mycars', name: 'My Cars', version: '1.0.0', icon: I.pin,
+    state: () =&gt; ({ cars: [], loaded: false }),
+    async open(app) {
+      app.state.cars = await app.request('list').catch(() =&gt; []);   // asks mycars:list
+      app.state.loaded = true;
+    },
+    render(app) {
+      const s = app.state;
+      const rows = s.cars.map((c) =&gt; K.row({
+        label: c.name, sub: c.plate, value: c.out ? 'Out' : 'Stored',
+        act: c.out ? 'find' : '', hint: c.out ? 'Find' : '', d: { id: c.id },
+      }));
+      const body = rows.length ? K.list(rows) : K.empty({ title: s.loaded ? 'No cars' : 'Loading…' });
+      return K.screen('list', K.title('My Cars') + K.scroll(body));
+    },
+    actions: {
+      async find(app, d) {
+        try {
+          await app.request('find', { id: Number(d.id) });
+          app.toast('Marked on your map');
+        } catch (err) {
+          app.toast(err.reason || 'Not found');
+        }
+      },
+    },
+  });
+})();</code></pre>
+<p><code>render</code> returns HTML from the kit's builders, which escape the text you give them, and the phone draws it again after every action and request. A row with <code>act</code> runs that action with its <code>d</code> values (as strings), from the mouse or the controller, and <code>hint</code> names the A button. A refused request rejects with <code>err.reason</code>.</p>
+
+<h3>4. Answer it (server)</h3>
+<pre><code class="lang-lua">-- server.lua
+-- Name args in params, or the handler never gets what the app sent
+local REQUEST = { rateLimit = 1000, params = { { 'args', 'any' } } }
+
+Whip.register(function()
+    Whip.core:SecureCallback('mycars:list', REQUEST, function(source)
+        local out = {}
+        for _, car in ipairs(Whip.core:GetVehiclesOf(source) or {}) do
+            out[#out + 1] = {
+                id = car.vehicleId, name = car.displayName or car.model,
+                plate = car.plate, out = car.state == 'out',
+            }
+        end
+        return out
+    end)
+
+    Whip.core:SecureCallback('mycars:find', REQUEST, function(source, player, args)
+        local car = Whip.core:GetVehicle(tonumber(type(args) == 'table' and args.id))
+        if type(car) ~= 'table' or car.owner.charId ~= player.charId then
+            return false, 'Not your car'
+        end
+        if car.state ~= 'out' or not car.coords then return false, 'It is in a garage' end
+        TriggerClientEvent('mycars:waypoint', source, car.coords.x, car.coords.y)
+        return true
+    end)
+end)</code></pre>
+<div class="info-box warn"><strong>Check everything an app sends.</strong> It runs in the player's game, so a request can carry anything. <code>'any'</code> lets whip_core pass the table through: check each field you read, and that what it names is theirs, as <code>mycars:find</code> checks the owner.</div>
+
+<h3>What an app can do</h3>
+<table class="event-table">
+<tr><th>To</th><th>Use</th></tr>
+<tr><td>Ask your server</td><td><code>app.request(action, args)</code>, a Promise of the answer</td></tr>
+<tr><td>Tell the player</td><td><code>app.toast(text)</code>, or <code>app.notify({ title, text, kind, args })</code> for a capsule that opens your app with <code>args</code></td></tr>
+<tr><td>Hear your server</td><td><code>on: { changed(app, data) { … } }</code>, run by <a href="#phone-push"><code>Push</code></a><code>(source, 'mycars', 'changed', data)</code></td></tr>
+<tr><td>Show a screen with Back</td><td>Keep it in <code>app.state</code>, give <code>K.screen</code> its own key, and return <code>true</code> from <code>back(app)</code> when you close it</td></tr>
+<tr><td>Put a number on the icon</td><td><code>badge(app)</code></td></tr>
+<tr><td>Use the controller's X</td><td><code>x(app)</code>, returning <code>{ label, run }</code> or <code>null</code></td></tr>
+<tr><td>Open another app</td><td><code>app.open('messages', { number })</code></td></tr>
+<tr><td>Show a picture or a font from your resource</td><td><code>app.asset('img/car.png')</code>. A bare path points at whip_phone's page</td></tr>
+<tr><td>Draw it with React, Vue or three.js</td><td><code>mount(app, el, view)</code> in place of <code>render</code>: <em>Mount mode</em> in <code>MODULES.md</code></td></tr>
+<tr><td>Give an answer back to a script</td><td><code>app.done(result)</code>, when <a href="#phone-runapp"><code>RunApp</code></a> opened it</td></tr>
+</table>
+
+<h3>Rules</h3>
+<ul>
+<li>An app's id is lowercase letters, digits, <code>_</code> or <code>-</code>, up to 32 characters. A built-in's id is refused, and so is one another running resource registered; registering your own again replaces it.</li>
+<li>Anything with <code>data-act</code> is clickable and reached by the controller. Use your own action names, never <code>os:</code> ones.</li>
+<li>Keep <code>render</code> free of changes to state: the phone renders every display at once.</li>
+<li>No iframes, since the fold animation photographs the screen. Draw your own page in mount mode instead.</li>
+<li>An app that throws shows an error screen and never takes the phone down.</li>
+</ul>
+
+<h3>Trying it in a browser</h3>
+<p>Serve whip_phone's <code>html</code> folder (for example <code>python -m http.server</code> inside it) and open <code>preview.html</code>: it runs the real phone on <code>html/dev/mock.js</code>, with a bar that fires calls, texts and notifications. Add your app to <code>preview.html</code> and answer its requests in <code>mock.js</code>, as the example Garage app (<code>html/dev/example/app.js</code>) does.</p>
+<h2 id="phone-exports">Phone API</h2>
+<p class="lede">Reach a player's phone from your resource with <code>exports.whip_phone</code>. New to the phone? Read <a href="#guide-phone">Phone System</a> first; to add an app, <a href="#phone-apps">Phone apps</a>.</p>
+<p>If your resource runs without the phone, check <code>GetResourceState('whip_phone') == 'started'</code> before a call.</p>
+
+<h3>Server</h3>
+
+<div class="export-card" id="phone-notify" data-search="phone notify notification capsule whip_phone banner text alert">
+<div class="export-header"><span class="export-name">Notify(source, n)</span><span class="export-side side-server">SERVER</span></div>
+<div class="export-body">
+  <p>A notification on the player's phone. It peeks up from the corner while the phone is put away, and a tap opens the app it names.</p>
+  <table class="param-table">
+  <tr><th>n field</th><th>Type</th><th>Description</th></tr>
+  <tr><td>title, text</td><td>string</td><td>What it says</td></tr>
+  <tr><td>app</td><td>string?</td><td>The app it's from: its icon, and what a tap opens. An unknown id shows a bell</td></tr>
+  <tr><td>kind</td><td>string?</td><td><code>'chat'</code> (the default), <code>'command'</code> (it needs them), <code>'success'</code>, <code>'error'</code>, <code>'warning'</code> or <code>'call'</code>. Only <code>'call'</code> gets through Do Not Disturb</td></tr>
+  <tr><td>args</td><td>table?</td><td>Handed to that app's <code>open</code> when it's tapped</td></tr>
+  <tr><td>sound</td><td>boolean?</td><td><code>false</code>: quiet. Otherwise it plays the SIM's notification sound, unless Do Not Disturb is on</td></tr>
+  </table>
+  <div class="return-info"><strong>Returns: </strong><code>true</code>, or <code>false</code> when <code>n</code> isn't a table</div>
+<pre><code class="lang-lua">exports.whip_phone:Notify(source, {
+    app = 'mycars', title = 'My Cars', text = 'Your Sultan was towed', kind = 'warning',
+})</code></pre>
+  <div class="info-box warn"><strong>It shows whether or not they carry a phone.</strong> Check <code>GetItemCount(source, 'phone')</code> first if a player without one shouldn't see it.</div>
+</div></div>
+
+<div class="export-card" id="phone-push" data-search="phone push event app module live update whip_phone on">
+<div class="export-header"><span class="export-name">Push(source, app, event, data)</span><span class="export-side side-server">SERVER</span></div>
+<div class="export-body">
+  <p>Runs <code>on[event](app, data)</code> in that app on the player's phone, so your app updates without asking.</p>
+  <table class="param-table">
+  <tr><th>Param</th><th>Type</th><th>Description</th></tr>
+  <tr><td>source</td><td>number</td><td>The player</td></tr>
+  <tr><td>app</td><td>string</td><td>The app's id</td></tr>
+  <tr><td>event</td><td>string</td><td>The name of one of its <code>on</code> handlers</td></tr>
+  <tr><td>data</td><td>any</td><td>What the handler gets</td></tr>
+  </table>
+  <div class="return-info"><strong>Returns: </strong><code>true</code></div>
+<pre><code class="lang-lua">exports.whip_phone:Push(source, 'mycars', 'changed', { id = vehicleId })   -- runs on.changed</code></pre>
+</div></div>
+
+<div class="export-card" id="phone-open-server" data-search="phone open close tablet show hide whip_phone server">
+<div class="export-header"><span class="export-name">Open(source, mode) / Close(source)</span><span class="export-side side-server">SERVER</span></div>
+<div class="export-body">
+  <p>Takes the player's phone out, as <kbd>F3</kbd> does, or puts it away. It opens only with a phone on them; without one they're told "You need a phone".</p>
+  <table class="param-table">
+  <tr><th>Param</th><th>Type</th><th>Description</th></tr>
+  <tr><td>source</td><td>number</td><td>The player</td></tr>
+  <tr><td>mode</td><td>string?</td><td><code>'phone'</code> (folded, the default) or <code>'tablet'</code></td></tr>
+  </table>
+  <div class="return-info"><strong>Returns: </strong><code>true</code></div>
+</div></div>
+
+<h3>Client</h3>
+
+<div class="export-card" id="phone-open-client" data-search="phone open close isopen getstate state hidden peek tablet client whip_phone">
+<div class="export-header"><span class="export-name">Open(mode) / Close() · IsOpen() / GetState()</span><span class="export-side side-client">CLIENT</span></div>
+<div class="export-body">
+  <p>Takes this player's phone out or puts it away, as the server's do, and says whether it's in use. <code>IsOpen</code> is <code>true</code> while the player is using it (it has the focus).</p>
+  <div class="return-info"><strong>Returns: </strong><code>GetState</code>: <code>'hidden'</code>, <code>'peek'</code> (notifications showing), <code>'phone'</code> or <code>'tablet'</code></div>
+<pre><code class="lang-lua">if exports.whip_phone:GetState() == 'tablet' then return end   -- it covers the screen's middle</code></pre>
+</div></div>
+
+<div class="export-card" id="phone-notify-client" data-search="phone notify push client local whip_phone">
+<div class="export-header"><span class="export-name">Notify(n) / Push(app, event, data)</span><span class="export-side side-client">CLIENT</span></div>
+<div class="export-body">
+  <p>The server's <a href="#phone-notify"><code>Notify</code></a> and <a href="#phone-push"><code>Push</code></a>, for this player's phone, without the server.</p>
+  <div class="return-info"><strong>Returns: </strong>nothing</div>
+</div></div>
+
+<div class="export-card" id="phone-registermodule" data-search="phone registermodule unregistermodule app module register add your own whip_phone">
+<div class="export-header"><span class="export-name">RegisterModule(def) / UnregisterModule(id)</span><span class="export-side side-client">CLIENT</span></div>
+<div class="export-body">
+  <p>Adds your resource's app to the phone, or takes it away. It goes by itself when your resource stops; register it again when whip_phone restarts (<code>Whip.registerWith</code> does both). See <a href="#phone-apps">Phone apps</a>.</p>
+  <table class="param-table">
+  <tr><th>def field</th><th>Type</th><th>Description</th></tr>
+  <tr><td>id</td><td>string</td><td>Lowercase letters, digits, <code>_</code> or <code>-</code>, up to 32 characters</td></tr>
+  <tr><td>script</td><td>string</td><td>The app's file in your resource, listed in its <code>files {}</code> (default <code>'html/module.js'</code>)</td></tr>
+  <tr><td>ns</td><td>string?</td><td>What its requests start with (default your resource's name): <code>app.request('list')</code> asks <code>&lt;ns&gt;:list</code></td></tr>
+  </table>
+  <div class="return-info"><strong>Returns: </strong><code>true</code>, or <code>false, why</code>: a bad id, <code>'that id is a built-in module'</code>, or <code>'the phone app "mycars" belongs to other_res'</code>. <code>UnregisterModule</code> takes only your own</div>
+</div></div>
+
+<div class="export-card" id="phone-runapp" data-search="phone runapp isheld held app wait answer tablet minigame done result whip_phone">
+<div class="export-header"><span class="export-name">RunApp(id, args) / IsHeld()</span><span class="export-side side-client">CLIENT</span></div>
+<div class="export-body">
+  <p>Opens the phone unfolded to a tablet, held to one app, and waits for its answer: no home screen, no folding, no other app, and every game control held off. The app answers with <code>app.done(result)</code>; putting the phone away, or Back the app doesn't take, gives up. Afterwards the phone goes back to how it was. Call it from a thread. <code>IsHeld</code> says whether one is running.</p>
+  <table class="param-table">
+  <tr><th>Param</th><th>Type</th><th>Description</th></tr>
+  <tr><td>id</td><td>string</td><td>The app</td></tr>
+  <tr><td>args</td><td>table?</td><td>What its <code>open(app, args)</code> gets</td></tr>
+  </table>
+  <div class="return-info"><strong>Returns: </strong>the app's <code>result</code> table; <code>{ passed = false, why = 'cancelled' }</code> when given up; or <code>nil, why</code> when it can't start: <code>'busy'</code>, <code>'dead'</code>, <code>'no app'</code>, <code>'not ready'</code></div>
+<pre><code class="lang-lua">CreateThread(function()
+    local result, why = exports.whip_phone:RunApp('mycars', { pick = true })
+    if not result then return print('the phone could not open: ' .. why) end
+    if result.why == 'cancelled' then return end                 -- put away
+    print('they picked car ' .. tostring(result.id))             -- the app called app.done({ id = ... })
+end)</code></pre>
+</div></div>
+
+<h3 id="phone-events">Events</h3>
+<table class="event-table">
+<tr><th>Event</th><th>Side</th><th>Args</th><th>When</th></tr>
+<tr><td><code>whip_phone:client:opened</code></td><td>Client</td><td><code>open</code> (boolean)</td><td>The player took the phone up or let it go. Not for something in their hands: the phone plays <code>Config.Emotes</code> itself, and a second animation fights it</td></tr>
+<tr><td><code>whip_phone:client:state</code></td><td>Client</td><td><code>'hidden'</code>, <code>'peek'</code>, <code>'phone'</code> or <code>'tablet'</code></td><td>What the phone shows changed</td></tr>
 </table>
 <h2 id="director">The Director</h2>
 <p class="lede">The Director builds missions, heists and stories in game from cards, with no code. Your resource can start and steer its runs, hear what they do, ship scenarios, and add cards of its own.</p>
