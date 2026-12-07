@@ -180,12 +180,15 @@ end
 -- ============================================
 
 --- Complete FiveM's join handshake and dismiss the loading screen (what spawnmanager would do;
---- SpawnCharacterAt above owns the real work). Four natives and an event:
+--- SpawnCharacterAt above owns the real work). Five natives and an event:
 ---
 ---     NetworkResurrectLocalPlayer   the handshake itself — without it the client never finishes
 ---                                   joining and sits on the camera reading "awaiting scripts"
 ---     ClearPedTasksImmediately      drop whatever the join left the ped doing
----     ShutdownLoadingScreen         dismiss whip_loadingscreen
+---     ShutdownLoadingScreen         end the game's own loading screen, and any loading screen without
+---                                   manual shutdown
+---     ShutdownLoadingScreenNui      dismiss a loading screen with `loadscreen_manual_shutdown`
+---                                   (whip_loadingscreen), which stays up until a script closes it
 ---     TriggerEvent('playerSpawned') two listeners: below, and ApplyWeaponLock in inventory.lua
 ---
 --- The loading screen covers the join, and the picture goes black UNDER it before it is dismissed (see
@@ -241,6 +244,7 @@ local function CompleteJoinSpawn()
     -- The handler below also fades as its first statement (for a restart, where no loading screen
     -- covers anything); here the picture is black already. TriggerEvent is synchronous for local handlers.
     ShutdownLoadingScreen()
+    ShutdownLoadingScreenNui()
     TriggerEvent('playerSpawned', { x = x, y = y, z = z, heading = heading })
 
     -- After the event: its handler has taken the picture to black by now (its first statement).
