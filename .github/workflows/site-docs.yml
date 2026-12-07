@@ -29,4 +29,5 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          gh workflow run whip-core-release.yml -R WHIPFX/platform -f from="whip_core ${TAG:-by hand}"
+          # --ref: finding platform's default branch would need to read its contents, which this token can't
+          gh workflow run whip-core-release.yml -R WHIPFX/platform --ref main -f from="whip_core ${TAG:-by hand}"
