@@ -3,8 +3,8 @@ game 'gta5'
 
 name 'whip_core'
 author 'Whippy'
-description 'Custom FiveM framework — Beta 1.6.2'
-version '1.6.2'   -- shown in the start-up banner
+description 'Custom FiveM framework — Beta 1.6.3'
+version '1.6.3'   -- shown in the start-up banner
 -- whip_core checks this repository's releases for a newer version
 whip_updates 'WHIPFX/whip_core'
 
