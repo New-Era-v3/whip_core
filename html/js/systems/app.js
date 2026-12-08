@@ -881,7 +881,7 @@ function hubBody() {
     if (!h) return '<div class="dr-none">Loading…</div>';
     let html = '';
     if (h.off) html += `<div class="dr-prob error"><i class="sy-glyph"></i>${e(h.off)}</div>`;
-    html += '<div class="dr-btns"><button class="dr-btn primary" data-act="new">+ New system</button>'
+    html += '<div class="dr-btns"><button class="dr-btn dr-btn-tool primary" data-act="new">' + uiIcon('plus') + 'New system</button>'
         + '<button class="dr-btn ghost" data-act="refresh">Refresh</button></div>';
     if (h.testing) html += `<div class="dr-hint">You are testing ${e(h.testing)}: open it to see the test, or stop it.</div>`;
     if (ed.form) html += formHtml();

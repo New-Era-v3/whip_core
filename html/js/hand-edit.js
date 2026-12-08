@@ -12,9 +12,10 @@
 // ========================================
 
 import { NuiRouter } from './router.js';
+import { ICON_PATH } from './ui-icons.js';
 import { nuiCallback, itemImageUrl, escapeHtml as e } from './utils.js';
 
-const SEARCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
+const SEARCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON_PATH.search + '</svg>';
 const SETS = [{ value: '', label: 'All' }, { value: 'set', label: 'Set' }, { value: 'unset', label: 'Not set' }];
 
 const root = document.createElement('div');

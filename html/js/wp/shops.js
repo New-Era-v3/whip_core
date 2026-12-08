@@ -967,7 +967,7 @@ WhipPanel.registerSection({
 
         els.listView = WP.el('div', 'wp-view');
         els.listView.appendChild(WP.toolbar({
-            left: [WP.btn('+ New Shop', 'smNew')],
+            left: [WP.addBtn('New Shop', 'smNew')],
             search: { inputAction: 'smSearch', placeholder: 'Search shops…' },
         }));
 

@@ -1543,7 +1543,7 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     height: 16px;
     fill: none;
     stroke: currentColor;
-    stroke-width: 2.2;
+    stroke-width: 2.4;
     stroke-linecap: round;
 }
 .fz-cfg-body {
@@ -1637,7 +1637,7 @@ html[data-input="pad"] #furnisher.fz-director #fz-stepchip { display: inline-fle
     height: calc(12px * var(--fz-zoom));
     fill: none;
     stroke: currentColor;
-    stroke-width: 2.6;
+    stroke-width: 2.4;
     stroke-linecap: round;
 }
 /* The grid: the Director's canvas (absolute, filling this) moved in. Beside the card list while it shows. */

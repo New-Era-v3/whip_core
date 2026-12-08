@@ -10,6 +10,7 @@ import {
     TATTOO_FACING_YAW, TATTOO_MAX,
 } from './creator-data.js';
 import { storeAllows, storeChanges, storePrice } from './creator-store.js';
+import { uiIcon } from './ui-icons.js';
 
 // ========================================
 // CHARACTER CREATOR / APPEARANCE EDITOR
@@ -1423,8 +1424,7 @@ function swatchGridHtml(target, palette, count, current) {
  * tile (so the panel is the same height whether the pictures load or not) that shows its number
  * until the picture arrives, and for good if it never does.
  */
-const CHEVRON = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor"'
-    + ' stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHEVRON = uiIcon('down');
 
 function texRowHtml(count, current, iconFor) {
     // Two rows of pictures, then "+18 more" (option B): an item can have 26 colours, and all of them

@@ -21,6 +21,7 @@
 // ========================================
 
 import { WhipPanel, WP } from '../whip-panel.js';
+import { ICON_PATH } from '../ui-icons.js';
 import { nuiCallback, vehicleImageUrl } from '../utils.js';
 import { VEHICLE_CLASSES, vehiclePortrait, vehicleTile } from './pickers.js';
 import { createSlotElement, weightLine } from '../inventory.js';
@@ -40,8 +41,8 @@ const MAX_SLOTS = 500;
 const BICYCLES = 13;   // a bicycle never has a glovebox (Vehicles.isBicycle), whatever is set here
 const PREVIEW = 'vmm-preview';   // the preview's slots' container: no store holds it, so they are empty
 
-const CARET = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
-    + 'stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
+const CARET = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" '
+    + 'stroke-linejoin="round" aria-hidden="true">' + ICON_PATH.forward + '</svg>';
 
 let catalog = [];        // [{ model, name, cls, img, url }], read on entering
 let classRows = {};      // class -> { row, config }

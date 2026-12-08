@@ -203,7 +203,7 @@
     transition: background 0.16s var(--ui-ease), color 0.16s var(--ui-ease);
 }
 
-.wp-close svg { width: 11px; height: 11px; }
+.wp-close svg { width: 16px; height: 16px; }
 
 .wp-close:hover { background: var(--ui-surface-hover-strong); color: var(--ui-text); }
 
@@ -760,7 +760,7 @@
     pointer-events: none;
 }
 
-.wp-search-icon svg { width: 13px; height: 13px; }
+.wp-search-icon svg { width: 16px; height: 16px; }
 
 .wp-search .wp-input {
     width: 100%;
@@ -911,8 +911,9 @@
 .wp-btn-ghost:not(:disabled):hover { color: var(--ui-text); background: var(--ui-surface-hover); border-color: transparent; }
 
 /* WP.backBtn: the chevron, then the label, on one line. */
-.wp-btn-back { display: inline-flex; align-items: center; gap: var(--ui-sp-2); padding-left: var(--ui-sp-4); }
-.wp-btn-back svg { flex: none; width: 14px; height: 14px; }
+.wp-btn-back, .wp-btn-ic { display: inline-flex; align-items: center; gap: var(--ui-sp-2); }
+.wp-btn-back { padding-left: var(--ui-sp-4); }
+.wp-btn-back svg, .wp-btn-ic svg { flex: none; width: 14px; height: 14px; }
 
 .wp-btn:disabled {
     opacity: 0.4;

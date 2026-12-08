@@ -562,7 +562,7 @@ function stepRanks(body) {
     }
     body.appendChild(list);
     const add = WP.el('div', 'wp-actions-row');
-    add.appendChild(WP.btn('+ Add a rank', 'jwRankAdd'));
+    add.appendChild(WP.addBtn('Add a rank', 'jwRankAdd'));
     body.appendChild(add);
 }
 
@@ -818,7 +818,7 @@ WhipPanel.registerSection({
 
         els.listView = WP.el('div', 'wp-view');
         const bar = WP.toolbar({
-            left: [WP.btn('+ New Job', 'jmNew')],
+            left: [WP.addBtn('New Job', 'jmNew')],
             search: { inputAction: 'jmSearch', placeholder: 'Search jobs…' },
         });
         els.search = bar.querySelector('.wp-input');

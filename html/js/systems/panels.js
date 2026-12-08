@@ -19,6 +19,7 @@
 // ========================================
 
 import { escapeHtml } from '../utils.js';
+import { uiIcon } from '../ui-icons.js';
 import { getItemDefs } from '../core/item-defs.js';
 import { groupCards } from '../director/search.js';
 import { findNode, problemCards, placesOf, placeText, placeValue, SCOPES, VAR_TYPES, canRemember } from './doc.js';
@@ -318,7 +319,7 @@ function varsTab(ed) {
             + `<div class="dr-btns"><button class="dr-btn danger" data-act="remove-var" data-id="${e(v.id)}">Remove${uses ? ` (used by ${uses})` : ''}</button></div>`
             + '</div></div>';
     }).join('');
-    return '<div class="dr-btns"><button class="dr-btn" data-act="add-var">+ Variable</button></div>'
+    return '<div class="dr-btns"><button class="dr-btn dr-btn-tool" data-act="add-var">' + uiIcon('plus') + 'Variable</button></div>'
         + '<div class="dr-hint">For everyone: one value the whole system shares. Per player: each character their own (gone when they log out, unless remembered). Per car: each car its own. Remembered (numbers, yes/no and text): kept across restarts.</div>'
         + (rows || '<div class="dr-none">No variables</div>');
 }

@@ -22,6 +22,7 @@
 // ========================================
 
 import { nuiCallback, escapeHtml } from '../utils.js';
+import { ICON_PATH } from '../ui-icons.js';
 import { plural, clock } from '../wp/format.js';
 import { Canvas, REROUTE, couldNot, pinLabel, pinsOf } from './canvas.js';
 import { listOf } from './doc.js';
@@ -37,13 +38,13 @@ const RESULT = { succeeded: 'Succeeded', failed: 'Failed', aborted: 'Called off'
 // Icons in 24-unit boxes, drawn in the colour they stand in.
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICONS = {
-    ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-    bad: '<path d="M7 7l10 10M17 7L7 17"/>',
+    ok: ICON_PATH.check,
+    bad: ICON_PATH.close,
     gone: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>',
     wait: '<path d="M7 3h10M7 21h10M8 3v3l4 6-4 6v3M16 3v3l-4 6 4 6v3"/>',
     back: '<path d="M11 7l-6 5 6 5zM19 7l-6 5 6 5z"/>',
     again: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9"/>',
-    editor: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
+    editor: ICON_PATH.edit,
     hide: '<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.5"/><path d="M4 20L20 4"/>',
 };
 // A step's icon on the trail: its card's kind (another resource's kind of card: a dot).

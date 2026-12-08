@@ -400,14 +400,8 @@ input[type="color"].ui-input-el {
 .ui-input-checkbox:checked::after {
     content: '';
     position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 10px;
-    height: 6px;
-    border: 2px solid #fff;
-    border-top: none;
-    border-right: none;
-    transform: translate(-50%, -60%) rotate(-45deg);
+    inset: 0;
+    background: var(--ui-tick) center / 18px 18px no-repeat;
 }
 
 .ui-input-check-text {

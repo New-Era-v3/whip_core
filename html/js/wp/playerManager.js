@@ -280,9 +280,6 @@ function renderCharChoices() {
 // The everyday ones on the left; Kick and the bans on the right, apart, their discs red, so Kick is never a slip
 // away from Teleport. The verb whose form is open is the chosen card (setInlineForm), its disc lit white.
 
-// Drawn as the glyph atlas's are (html/js/glyphs.js: 24 x 24, a round 2.1 stroke): the car cards' chevron.
-const STROKE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">';
-
 // A verb's card is the panel's (WP.verb), the three the atlas has no word for its VERB_GLYPHS.
 const verb = WP.verb;
 
@@ -438,7 +435,7 @@ function infoRow(grid, label, value, mono) {
 // ---- Vehicles ----
 
 // The card's way on: to the car's page.
-const GO_GLYPH = STROKE + '<path d="M9.5 6.5 15 12l-5.5 5.5"/></svg>';
+const GO_GLYPH = uiIcon('forward');
 
 /** One of their cars: its picture with its state over it, its name, its plate (and whose, when the account has
  *  several characters), its garage and its fuel. A button that opens it on the Vehicles page, when this admin may

@@ -110,7 +110,7 @@
     cursor: pointer;
     transition: background 0.1s var(--ui-ease), color 0.1s var(--ui-ease);
 }
-.pt-x svg { width: 9px; height: 9px; }
+.pt-x svg { width: 12px; height: 12px; }
 .pt-x:hover { background: var(--ui-slot-bg-hover); color: var(--ui-text); }
 
 /* ---- the cards: two across, the creator's ----

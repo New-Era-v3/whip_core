@@ -29,7 +29,7 @@ import { NuiRouter } from './router.js';
 import { nuiCallback } from './utils.js';
 import { createPadCursor } from './pad-cursor.js';
 import { PauseMap } from './pause-map.js';
-import { uiIcon } from './ui-icons.js';
+import { uiIcon, ICON_PATH } from './ui-icons.js';
 
 // ---- registry ----
 
@@ -84,8 +84,8 @@ const _groupEls = {}, _groupBadgeEls = {}, _tabSetEls = {};
 const _badgeCounts = {};          // section id -> its badge number (a group word shows its group's sum)
 const _groupLast = new Map();     // group id -> the section last open in it (page lifetime, like _active)
 
-const CLOSE_ICON = '<svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor"'
-    + ' stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12"/></svg>';
+const CLOSE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"'
+    + ' stroke-width="2.4" stroke-linecap="round" aria-hidden="true">' + ICON_PATH.close + '</svg>';
 // WP.mark's drawings: an outline circle, transparent inside, and the mark drawn BIGGER than it so it
 // breaks out of the ring. The tick's long stroke leaves through the top
 // right; the cross's arms leave through all four corners. Stroked in currentColor (.wp-mark-*).
@@ -108,8 +108,8 @@ const MARK_ICONS = {
 };
 
 // A group's caret: points right while shut; the CSS turns it down when the group opens.
-const CHEVRON_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor"'
-    + ' stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>';
+const CHEVRON_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"'
+    + ' stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON_PATH.forward + '</svg>';
 // The panel's name: whip's logo, the letters alone (the loading screen's trace, whip_loadingscreen/html/index.html),
 // filled white by the CSS (.wp-title-logo).
 const WHIP_LOGO = '<svg viewBox="58 46 997 235" aria-hidden="true">'
@@ -117,8 +117,8 @@ const WHIP_LOGO = '<svg viewBox="58 46 997 235" aria-hidden="true">'
     + '<path d="M369 50 H435 V157 H583 V50 H649 V277 H583 V223 H435 V277 H369 Z"/>'
     + '<rect x="677" y="50" width="66" height="227" rx="33"/>'
     + '<path d="M771 50 H1001 A50 50 0 0 1 1051 100 V173 A50 50 0 0 1 1001 223 H897 A33 33 0 0 1 897 157 H985 V116 H837 V277 H771 Z"/></svg>';
-const SEARCH_ICON = '<svg viewBox="0 0 17 17" width="17" height="17" fill="none" stroke="currentColor"'
-    + ' stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="5.5"/><path d="M11.2 11.2L15.5 15.5"/></svg>';
+const SEARCH_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"'
+    + ' stroke-width="2.4" stroke-linecap="round" aria-hidden="true">' + ICON_PATH.search + '</svg>';
 
 function buildSkeleton() {
     const overlay = document.getElementById('whip-panel-overlay');
@@ -622,7 +622,7 @@ export const VERB_GLYPHS = {
     burst: STROKE + '<path d="M12 2.8l1.9 5 5.2-1.6-2.6 4.7 4.7 2.6-5.2 1 .8 5.3L12 16.2l-4.8 3.6.8-5.3-5.2-1 4.7-2.6-2.6-4.7 5.2 1.6z"/></svg>',
     tyre: STROKE + '<circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="3.2"/><path d="M12 3.6v5.2M12 15.2v5.2M3.6 12h5.2M15.2 12h5.2"/></svg>',
     fling: STROKE + '<path d="M12 17.5V5"/><path d="M7.5 9.5 12 5l4.5 4.5"/><path d="M5 20.2h14"/></svg>',
-    trash: STROKE + '<path d="M4.5 6.5h15"/><path d="M9.5 6.5V4.6h5v1.9"/><path d="M6.4 6.5l1 13.2h9.2l1-13.2"/><path d="M10.4 10.6v5.8M13.6 10.6v5.8"/></svg>',
+    trash: STROKE + ICON_PATH.bin + '</svg>',
     wrench: STROKE + '<path d="M15.5 4.2a4.3 4.3 0 0 0-4.6 5.6l-6.6 6.6a1.8 1.8 0 0 0 2.6 2.6l6.6-6.6a4.3 4.3 0 0 0 5.6-4.6l-2.7 2.7-2.6-.6-.6-2.6z"/></svg>',
 };
 
@@ -1036,6 +1036,15 @@ export const WP = {
         const b = WP.el('button', 'wp-btn' + (kind ? ' wp-btn-' + kind : ''), label);
         if (action) b.dataset.action = action;
         if (arg !== undefined) b.dataset.arg = arg;
+        return b;
+    },
+
+    /** An Add button: the shared plus, then the label ('New Door'). */
+    addBtn(label, action, kind, arg) {
+        const b = WP.btn('', action, kind, arg);
+        b.classList.add('wp-btn-ic');
+        b.innerHTML = uiIcon('plus');   // a fixed icon, no data
+        b.appendChild(document.createTextNode(label));
         return b;
     },
 

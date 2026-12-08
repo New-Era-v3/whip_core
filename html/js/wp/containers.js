@@ -905,7 +905,7 @@ WhipPanel.registerSection({
 
         els.listView = WP.el('div', 'wp-view');
         els.listView.appendChild(WP.toolbar({
-            left: [WP.btn('+ New Container', 'cmNew')],
+            left: [WP.addBtn('New Container', 'cmNew')],
             search: { inputAction: 'cmSearch', placeholder: 'Search containers…' },
         }));
         const split = WP.el('div', 'wp-split');
