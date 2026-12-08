@@ -11,7 +11,7 @@ description 'The tutorial café: an item, a counter, a job (whip example)'
 version '1.0.0'
 
 dependency 'whip_core'
-whip_requires '1.0'
+whip_requires '1.6.2'
 
 shared_scripts {
     '@whip_core/lib/satellite.lua',   -- WHIP's helper: gives you Whip.register and Whip.core

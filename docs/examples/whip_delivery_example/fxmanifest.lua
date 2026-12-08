@@ -11,6 +11,7 @@ description 'A delivery job: van, deposit, packages, drop-offs, pay (whip exampl
 version '1.0.0'
 
 dependency 'whip_core'
+whip_requires '1.6.2'
 
 shared_scripts {
     '@whip_core/lib/satellite.lua',
