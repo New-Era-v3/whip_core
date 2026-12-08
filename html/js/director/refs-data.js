@@ -74,6 +74,11 @@ export const NAMED_IN = [
         "kind": "prop",
         "path": "attach.to",
         "says": "what it is attached to"
+    },
+    {
+        "kind": "prompt",
+        "path": "useProp",
+        "says": "the animated prop it starts"
     }
 ];
 

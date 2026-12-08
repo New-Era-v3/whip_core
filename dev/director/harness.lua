@@ -204,7 +204,7 @@ HARNESS_TAKEBACK = function()
 end
 rawset(_G, 'PlayerFlags', { validName = function(n) return type(n) == 'string' and n:match('^[%a][%w_.:%-]*$') ~= nil end, get = function() return nil end })
 
-local files = { 'shared/emote_list.lua', 'shared/gta_weapons.lua', 'shared/gta_weapon_models.lua', 'shared/weapon_catalog.lua',
+local files = { 'server/sanitize.lua', 'shared/emote_list.lua', 'shared/gta_weapons.lua', 'shared/gta_weapon_models.lua', 'shared/weapon_catalog.lua',
   'shared/skillcheck.lua', 'shared/take_track.lua', 'shared/director/kit.lua', 'shared/director/steps.lua', 'shared/director/things.lua',
   'shared/director/anim_props_data.lua', 'shared/director/anim_props.lua', 'server/director/core.lua', 'server/director/fields.lua', 'server/director/effects.lua', 'server/director/nodes.lua', 'server/director/doc.lua', 'server/director/tasks.lua', 'server/director/refs.lua', 'server/director/routes.lua',
   'server/director/graph.lua', 'server/director/runtime.lua', 'server/director/band.lua', 'server/director/spots.lua',

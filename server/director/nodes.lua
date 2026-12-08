@@ -943,6 +943,7 @@ function DirectorNodes.wire()
                          options = f.kind == 'players' and DirectorNodes.PLAYERS or f.options,
                          optionLabels = f.optionLabels or (f.kind == 'players' and DirectorNodes.PLAYER_LABELS or nil),
                          worldKind = f.worldKind, weaponsOnly = f.weaponsOnly == true or nil, withTasks = f.withTasks == true or nil,
+                         animOnly = f.animOnly == true or nil,   -- (a prop field offering only animated props)
                          withTakes = f.withTakes == true or nil,   -- (a vehicle field offering only ones with a driving event)
                          groups = f.groups == true or nil,   -- (a 'worlds' field that takes named groups too)
                          slider = f.slider == true or nil,   -- (a number drawn as a slider: panels.js fieldHtml)

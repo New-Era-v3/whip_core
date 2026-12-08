@@ -172,6 +172,35 @@ local function partsOf(list)
     return out, table.concat(sig, ';')
 end
 
+-- PLAYING ITS OWN CLIP (a piece's `lp` = { d, c }: server/prop_sets.lua): round and round while it is made. Its
+-- dictionary is held while any prop plays from it (here or the world builder's copies: PropSets.playLoop).
+local loopOf = {}      -- [object] = the dictionary it plays from
+local loopUsers = {}   -- [dictionary] = how many objects play from it
+
+--- `obj` plays clip `clip` of `dict` round and round (the dictionary loads in a thread of its own first).
+function PropSets.playLoop(obj, dict, clip)
+    if not obj or loopOf[obj] or type(dict) ~= 'string' or type(clip) ~= 'string' then return end
+    loopOf[obj] = dict
+    loopUsers[dict] = (loopUsers[dict] or 0) + 1
+    CreateThread(function()
+        if not LoadAnimDict(dict, 5000) then return end
+        if loopOf[obj] ~= dict or not DoesEntityExist(obj) then return end
+        PlayEntityAnim(obj, clip, dict, 1000.0, true, true, false, 0.0, 0)
+    end)
+end
+
+--- `obj` stops its own clip (it is gone, or going); the dictionary is let go of once nothing plays from it.
+function PropSets.stopLoop(obj)
+    local dict = obj and loopOf[obj]
+    if not dict then return end
+    loopOf[obj] = nil
+    loopUsers[dict] = (loopUsers[dict] or 1) - 1
+    if loopUsers[dict] <= 0 then
+        loopUsers[dict] = nil
+        RemoveAnimDict(dict)
+    end
+end
+
 --- Make a just-made prop's parts on it. Loading waits: one whose prop went meanwhile is not made.
 local function makeParts(obj, p)
     if not p.parts then return end
@@ -188,7 +217,7 @@ local function makeParts(obj, p)
             local model = LoadModel(hash)
             if model and partEnts[obj] == list and DoesEntityExist(obj) then
                 local c = GetOffsetFromEntityInWorldCoords(obj, q.x + 0.0, q.y + 0.0, q.z + 0.0)
-                local e = CreateObjectNoOffset(model, c.x, c.y, c.z, false, false, false)
+                local e = CreateObjectNoOffset(model, c.x, c.y, c.z, false, false, true)   -- (a plain object: spawn)
                 if e and e ~= 0 then
                     SetEntityAsMissionEntity(e, true, true)
                     if p.nocol then SetEntityCollision(e, false, false) end
@@ -228,7 +257,9 @@ local function spawn(p)
     if not model then return end
     -- Loading waited: the set may have gone, or another pass made it.
     if pieces[key] ~= p or ents[key] then release(model) return end
-    local obj = CreateObjectNoOffset(model, p.x, p.y, p.z, false, false, false)
+    -- (`doorFlag` true: a door's model, a gate or a vault door, made as a plain object; as a door the game does not make
+    -- it here, and an animated one is swung by its clip.)
+    local obj = CreateObjectNoOffset(model, p.x, p.y, p.z, false, false, true)
     release(model)
     if not obj or obj == 0 then return end
     SetEntityRotation(obj, p.rx + 0.0, p.ry + 0.0, p.rz + 0.0, 2, false)
@@ -253,11 +284,13 @@ local function spawn(p)
         startWatch()
     end
     handedOver(key)
+    if p.lp then PropSets.playLoop(obj, p.lp.d, p.lp.c) end
     -- Last: its parts' models may have to load.
     makeParts(obj, p)
 end
 
 local function deleteObj(obj)
+    PropSets.stopLoop(obj)
     local list = obj and partEnts[obj]
     if list then
         partEnts[obj] = nil

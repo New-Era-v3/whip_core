@@ -61,6 +61,8 @@ for (const action of ['directorClose', 'directorHide', 'directorShow', 'director
     'directorRoutePlaced', 'directorPointRemoved', 'directorThingPlaced', 'directorThingRemoved',
     // The world builder's preview: playing, played, stopped (client/director_preview.lua)
     'directorPreviewState',
+    // An animated prop's Preview animation playing, or over (client/director.lua)
+    'directorAnimPreviewState',
     // Recording a take: what is on screen meanwhile, and the take once saved (client/director_takes.lua)
     'directorRec', 'directorTakeSaved',
     // Isolate world went on or off on the server's side

@@ -300,6 +300,8 @@ function Director.propPiece(def)
     -- A lamp: the one catalog's Lighting (the Director's props are the furnisher's).
     local row = not weapon and PropCatalog and PropCatalog.get and PropCatalog.get(model) or nil
     local attach = type(def.attach) == 'table' and type(def.attach.to) == 'string' and def.attach.to ~= '' and def.attach.to or nil
+    local idleDict, idleClip = nil, nil
+    if anim then idleDict, idleClip = DirectorAnimProps.idle(anim) end
     return {
         model = model, coords = { x = c.x, y = c.y, z = c.z },
         rot = { x = tonumber(r.x) or 0.0, y = tonumber(r.y) or 0.0, z = c.heading or 0.0 },
@@ -309,6 +311,7 @@ function Director.propPiece(def)
         weapon = weapon,
         anim = anim,
         parts = anim and DirectorAnimProps.parts(anim) or nil,
+        loop = idleDict and { dict = idleDict, clip = idleClip } or nil,   -- (one that moves by itself: its own clip)
         attachTo = attach,
     }
 end

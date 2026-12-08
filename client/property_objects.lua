@@ -130,8 +130,9 @@ local function spawnOne(w, propertyId)
     if not IsModelValid(model) or not LoadModel(model) then return nil end
 
     -- No offset: exactly where it was saved. CreateObject lifts some models on the Z axis (a wall
-    -- shelf), and the furnisher saves the exact position (SetEntityCoordsNoOffset).
-    local obj = CreateObjectNoOffset(model, w.x, w.y, w.z, false, false, false)
+    -- shelf), and the furnisher saves the exact position (SetEntityCoordsNoOffset). `doorFlag` true: a door's model
+    -- made as a plain object, as the furnisher's copy is (client/property_furnish.lua spawnWorking).
+    local obj = CreateObjectNoOffset(model, w.x, w.y, w.z, false, false, true)
     SetModelAsNoLongerNeeded(model)
     if not obj or obj == 0 then return nil end
     -- Rotation order 2, the order the furnisher composes angles in.

@@ -259,7 +259,8 @@ end
 -- AN ANIMATED PROP'S COPY (its extra.anim: shared/director/anim_props.lua) is made with its parts, as a run makes it
 -- (client/prop_sets.lua): a dumpster's lids on their hinges, attached to the copy, so they follow it as it is dragged
 -- and turned. Kept by the copy: those of a copy that has gone are deleted within a quarter of a second
--- (FurnishBuilder.frame, sweepAnimParts), and every one as the builder closes.
+-- (FurnishBuilder.frame, sweepAnimParts), and every one as the builder closes. One that moves by itself (a fan) plays
+-- its own clip on the copy meanwhile.
 local animParts = {}   -- [copy entity] = { part entity, ... }
 
 local function dropAnimParts(parent)
@@ -267,6 +268,7 @@ local function dropAnimParts(parent)
         if DoesEntityExist(e) then DeleteEntity(e) end
     end
     animParts[parent] = nil
+    PropSets.stopLoop(parent)   -- (one that moves by itself: dressAnim)
 end
 
 --- The parts of copies that have gone (deleted, or made again as another model), every SWEEP_MS: a question of the game
@@ -284,8 +286,11 @@ end
 local function dressAnim(it, ent)
     local x = it.extra
     if type(x) ~= 'table' or ed.kindOf(it) ~= 'prop' or not DirectorAnimProps.get(x.anim) or animParts[ent] then return end
-    local list = {}
+    local list = { byKey = {} }   -- (byKey: [its key] = { ent, q }, for its Preview animation: client/anim_prop_preview.lua)
     animParts[ent] = list
+    -- One that moves by itself moves here too, as a run has it (client/prop_sets.lua).
+    local idleDict, idleClip = DirectorAnimProps.idle(x.anim)
+    if idleDict then PropSets.playLoop(ent, idleDict, idleClip) end
     local parts = DirectorAnimProps.parts(x.anim)
     CreateThread(function()
         for _, q in ipairs(parts) do
@@ -294,17 +299,25 @@ local function dressAnim(it, ent)
             if IsModelInCdimage(hash) and LoadModel(hash) and animParts[ent] == list and DoesEntityExist(ent) then
                 local o, r = q.offset, q.rot
                 local c = GetOffsetFromEntityInWorldCoords(ent, o.x, o.y, o.z)
-                local e = CreateObjectNoOffset(hash, c.x, c.y, c.z, false, false, false)
+                -- (`doorFlag` true: a door's model made as a plain object, as the copy is: property_furnish.lua)
+                local e = CreateObjectNoOffset(hash, c.x, c.y, c.z, false, false, true)
                 if e and e ~= 0 then
                     SetEntityCollision(e, false, false)   -- (as the copy: it would block the placement ray)
                     SetEntityAsMissionEntity(e, true, true)
                     AttachEntityToEntity(e, ent, 0, o.x, o.y, o.z, r.x, r.y, r.z, false, false, false, false, 2, true)
                     list[#list + 1] = e
+                    if q.key then list.byKey[q.key] = { ent = e, q = { x = o.x, y = o.y, z = o.z, rx = r.x, ry = r.y, rz = r.z } } end
                 end
             end
             SetModelAsNoLongerNeeded(hash)
         end
     end)
+end
+
+--- An animated prop's copy's parts by their keys: { [key] = { ent, q = { x, y, z, rx, ry, rz } } } ({} while none).
+function FurnishBuilder.animPartsOf(ent)
+    local list = ent and animParts[ent]
+    return list and list.byKey or {}
 end
 
 --- A copy of one of the Director's things was made (ped, car or prop, from the furnisher's spawnWorking): the
@@ -1402,7 +1415,7 @@ function FurnishBuilder.turnGhost(id, heading, done)
     local fresh = ghost == nil
     if fresh then
         local p = GetEntityCoords(obj)
-        local ent = CreateObjectNoOffset(GetEntityModel(obj), p.x, p.y, p.z, false, false, false)
+        local ent = CreateObjectNoOffset(GetEntityModel(obj), p.x, p.y, p.z, false, false, true)   -- (a door's model too)
         if not ent or ent == 0 then return end
         FreezeEntityPosition(ent, true)
         SetEntityCollision(ent, false, false)

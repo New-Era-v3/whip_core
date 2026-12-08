@@ -454,6 +454,15 @@ local function checkWorld(doc, world, problems)
                 worldProblem(problems, 'warning', ('"%s" is the key spot of a vehicle that is not here any more'):format(name), id, uses, 'world')
             end
         end
+        -- An animated prop's interaction point (def.useProp: nodes_props.lua): of one still here that a player can use.
+        if w.kind == 'prompt' and def.useProp ~= nil then
+            local p = type(def.useProp) == 'string' and world[def.useProp] or nil
+            local anim = p and p.kind == 'prop' and type(p.def) == 'table' and p.def.anim or nil
+            if not (anim and DirectorAnimProps.plays(anim) and DirectorAnimProps.kind(anim) ~= 'idle') then
+                worldProblem(problems, 'warning', ('"%s" is the interaction point of an animated prop that is not here any more')
+                    :format(name), id, uses, 'world')
+            end
+        end
         if w.kind == 'vehicle' then
             local plate = def.plate
             local hasPlate = plate ~= nil and plate ~= ''

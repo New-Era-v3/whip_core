@@ -38,35 +38,29 @@ import { directorBuilder } from './director-loader.js';
    Remote Control Firearm, Dungeon Mode's Pistols, SMGs...). `fit`: the prop a tile's picture is of (whip_media_props),
    fitted as a prop's is: an item spot as the box an item with no prop of its own lies as (Config.DefaultGroundProp), a
    safe, a door. `image`: a picture of its own (html/img/places: a Spot's, a Route's and an Interaction Point's marks as
-   the world shows them), shown whole. `sub`: a few words under its name on the tile, what it is for (NUI draws no title
-   tooltips).
+   the world shows them), shown whole. A tile is its picture and its name, the name as big as its room (fitNames).
    THE DIRECTOR'S ANIMATED PROPS are one tile here (an `open` tile: ANIMS_TILE), which opens their own list, laid out
-   as the Props tab is (its group card, its categories, search): the 'anims' list, client/director.lua animSource. While
-   it is open the More tab stays lit, and pressing More goes back. */
+   as the Props tab is (its group cards Player Ambient, Player Interact and Animated Prop, their categories, search): the
+   'anims' list, client/director.lua animSource. While it is open the More tab stays lit, and pressing More goes back. */
 const MORE = {
     flat: true,
     clusters: [{ key: 'places', label: 'Places', glyph: 'pin' }],
     categories: [{ key: 'marks', label: 'Places', cluster: 'places', glyph: 'pin' }],
     props: [
-        { model: 'spot', kind: 'spot', category: 'marks', name: 'Spot', glyph: 'pin', hasImage: true, image: 'img/places/spot.webp',
-          sub: 'A place cards use' },
+        { model: 'spot', kind: 'spot', category: 'marks', name: 'Spot', glyph: 'pin', hasImage: true, image: 'img/places/spot.webp' },
         // A prompt players press (Wait for Press): its words, look and ranges on its page; Place in the world aims it.
         { model: 'prompt', kind: 'prompt', category: 'marks', name: 'Interaction Point', glyph: 'press', hasImage: true,
-          image: 'img/places/prompt.webp', sub: 'Players press it' },
-        { model: 'groundItem', kind: 'groundItem', category: 'marks', name: 'Item spot', glyph: 'box', hasImage: true, fit: 'prop_cs_cardbox_01',
-          sub: 'Lies on the ground' },
-        { model: 'container', kind: 'container', category: 'marks', name: 'Container', glyph: 'chest', hasImage: true, fit: 'prop_ld_int_safe_01',
-          sub: 'Players open it' },
-        { model: 'door', kind: 'door', category: 'marks', name: 'Door: click one', glyph: 'door', hasImage: true, fit: 'v_ilev_fh_frontdoor',
-          sub: 'One the world has' },
+          image: 'img/places/prompt.webp' },
+        { model: 'groundItem', kind: 'groundItem', category: 'marks', name: 'Item spot', glyph: 'box', hasImage: true, fit: 'prop_cs_cardbox_01' },
+        { model: 'container', kind: 'container', category: 'marks', name: 'Container', glyph: 'chest', hasImage: true, fit: 'prop_ld_int_safe_01' },
+        { model: 'door', kind: 'door', category: 'marks', name: 'Door: click one', glyph: 'door', hasImage: true, fit: 'v_ilev_fh_frontdoor' },
         // A path NPCs walk (its points are placed from its page: + Point).
-        { model: 'route', kind: 'route', category: 'marks', name: 'Route', glyph: 'pin', hasImage: true, image: 'img/places/route.webp',
-          sub: 'A path NPCs walk' },
+        { model: 'route', kind: 'route', category: 'marks', name: 'Route', glyph: 'pin', hasImage: true, image: 'img/places/route.webp' },
     ],
 };
 /* More's Animated props tile (furnishOpen adds it, after the firearm, when the session has any): it opens the 'anims'
    list. Its picture is the list's first prop. */
-const ANIMS_TILE = { model: '', open: 'anims', category: 'marks', name: 'Animated props', sub: 'NPCs play these' };
+const ANIMS_TILE = { model: '', open: 'anims', category: 'marks', name: 'Animated props' };
 
 let fzOpen = false;
 /* THE WORLD BUILDER (the Director's World tab): the same screen opened by
@@ -531,26 +525,25 @@ function fitAttrs(kind, model, head) {
     return ' data-fit="' + escapeHtml(kind) + '" data-model="' + escapeHtml(model || '') + '"' + (head ? ' data-fit-head' : '');
 }
 
-/** A tile's line under its name: its own words (`sub`: More's places, the actions), else, while a search reaches
- *  every group, the category it is in. Nothing for an NPC (its picture is the whole ped and fills the tile). */
+/** A tile's line under its name: while a search reaches every group, the category it is in. Nothing for an NPC (its
+ *  picture is the whole ped and fills the tile). */
 function tileSub(p, kind) {
-    if (p.sub) return p.sub;
     if (kind === 'npc' || !fzSearch.trim()) return '';
     const cat = categories().find((c) => c.key === p.category);
     return cat ? cat.label || cat.key : '';
 }
 
-/** A tile's name, and under it its line when it has one (tileSub). `fit`: the name as big as its room (fitNames). */
-function tileWords(name, sub, fit) {
-    const text = escapeHtml(name);
-    return '<span class="fz-tile-name">' + (fit ? '<span class="fz-tile-fit">' + text + '</span>' : text) + '</span>'
+/** A tile's name, as big as its room (fitNames), and under it its line when it has one (tileSub). */
+function tileWords(name, sub) {
+    return '<span class="fz-tile-name"><span class="fz-tile-fit">' + escapeHtml(name) + '</span></span>'
          + (sub ? '<span class="fz-tile-sub">' + escapeHtml(sub) + '</span>' : '');
 }
 
-/* A VEHICLE'S NAME IS AS BIG AS THE ROOM UNDER ITS PICTURE, on one line or two: "811" fills it, "Apocalypse Impaler"
-   takes two lines at the size two lines allow. Each is found by halving the gap between a size that fits and one that
-   does not, every tile at once (a layout per step, not per tile). Again when the column shows (setCatalogOpen) and when
-   whip's type has loaded: a name measured in the fallback face is the wrong size. */
+/* A TILE'S NAME IS AS BIG AS THE ROOM UNDER ITS PICTURE, on one line or two, on every tab (a prop, an NPC, a vehicle, a
+   place, an animated prop): "811" fills it, "Apocalypse Impaler" takes two lines at the size two lines allow. Each is
+   found by halving the gap between a size that fits and one that does not, every tile at once (a layout per step, not
+   per tile). Again when the column shows (setCatalogOpen) and when whip's type has loaded: a name measured in the
+   fallback face is the wrong size. */
 const NAME_MIN = 11, NAME_MAX = 26, NAME_STEPS = 7;
 function fitNames(list) {
     const grid = $('fz-grid');
@@ -579,19 +572,19 @@ function tileHtml(p) {
     if (p.open) {
         // A tile that opens a list of its own (More's Animated props): its picture, its name and how many it holds.
         const n = (source(p.open).props || []).length;
-        return '<div class="fz-tile fz-tile-open' + (p.sub ? ' fz-tile-subbed' : '') + '" data-fz="open" data-open="' + escapeHtml(p.open) + '">'
+        return '<div class="fz-tile fz-tile-open" data-fz="open" data-open="' + escapeHtml(p.open) + '">'
              + '<img class="fz-tile-img" src="' + escapeHtml(propImageUrl(p.fit)) + '" alt=""' + fitAttrs('prop', p.fit) + '>'
              + '<span class="fz-tile-count">' + n + '</span>'
-             + tileWords(p.name, p.sub) + '</div>';
+             + tileWords(p.name) + '</div>';
     }
-    // The actions in a list (a choice of the list, as any other tile): what each does, under its name.
+    // The actions in a list (a choice of the list, as any other tile).
     if (p.input) {
         return '<div class="fz-tile fz-tile-input" data-fz="pedname" data-kind="npc">'
-             + '<span class="fz-tile-art">' + glyph('keyboard') + '</span>' + tileWords('Input ped name', 'Any ped, by name') + '</div>';
+             + '<span class="fz-tile-art">' + glyph('keyboard') + '</span>' + tileWords('Input ped name') + '</div>';
     }
     if (p.random) {
         return '<div class="fz-tile fz-tile-input" data-fz="tile" data-kind="vehicle" data-random="1">'
-             + '<span class="fz-tile-art">' + glyph('dice') + '</span>' + tileWords('Vehicle pool', '', true) + '</div>';
+             + '<span class="fz-tile-art">' + glyph('dice') + '</span>' + tileWords('Vehicle pool') + '</div>';
     }
     const model = escapeHtml(p.model);
     const kind = p.kind || TAB_KIND[fzTab] || 'prop';
@@ -623,7 +616,7 @@ function tileHtml(p) {
          + (p.anim ? ' data-anim="' + escapeHtml(p.anim) + '"' : '')
          + ' title="' + (p.lore ? escapeHtml(propLabel(p)) + (p.model ? ' · ' + model : ' · no ped yet') : model) + '">'
          + art
-         + tileWords(propLabel(p), sub, kind === 'vehicle')
+         + tileWords(propLabel(p), sub)
          + '</div>';
 }
 
