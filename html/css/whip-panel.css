@@ -992,15 +992,14 @@
 .wp-tabs {
     display: flex;
     gap: var(--ui-sp-1);
-    padding: 0 var(--ui-sp-6);
+    padding: var(--ui-sp-4) var(--ui-sp-7);
     border-bottom: 1px solid var(--ui-border);
 }
 
 .wp-tab {
     background: rgba(255, 255, 255, 0.05);
     border: none;
-    /* Transparent and kept, like the row borders — it reserves 2px of height, and the
-       tab rail's own hairline sits directly under it. Decoloured, not deleted. */
+    /* Transparent and kept, like the row borders: it reserves 2px of height. Decoloured, not deleted. */
     border-bottom: 2px solid transparent;
     /* Fully round, matching .cr-subtab. The old top-only radius existed to fuse the
        tab into the underline it no longer has. */
