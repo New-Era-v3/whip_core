@@ -29,6 +29,7 @@
 import { NuiRouter } from '../router.js';
 import { nuiCallback } from '../utils.js';
 import { WhipPanel, WP } from '../whip-panel.js';
+import { uiIcon, ICON_PATH } from '../ui-icons.js';
 import { personSearch } from './pickers.js';
 
 let doors = [];
@@ -49,8 +50,8 @@ const closedFolders = new Set();
 const searchShut = new Set();
 
 // A folder heading's caret, the shell's group one: points right while shut, turned down when open.
-const CARET = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor"'
-    + ' stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>';
+const CARET = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"'
+    + ' stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON_PATH.forward + '</svg>';
 
 /** A Lua list from the bridge: an empty one can arrive as {} rather than []. */
 function listOf(v) {
@@ -592,7 +593,8 @@ function stepAccess(body) {
     if (draft.chars.length) {
         const list = WP.el('div', 'wp-toggles wp-near-next');
         for (const c of draft.chars) {
-            const b = chip(c.name + '  ·  #' + c.charId + '  ✕', true, 'dwCharRemove', c.charId);
+            const b = chip(c.name + '  ·  #' + c.charId + ' ', true, 'dwCharRemove', c.charId);
+            b.insertAdjacentHTML('beforeend', uiIcon('close'));   // a fixed icon, no data
             b.title = 'Take ' + c.name + ' off';
             list.appendChild(b);
         }
@@ -725,7 +727,7 @@ WhipPanel.registerSection({
         root.appendChild(els.listView);
         root = els.listView;
         root.appendChild(WP.toolbar({
-            left: [WP.btn('+ New Door', 'dwNew'), WP.btn('Open the editor', 'dmEnterEditor', 'ghost')],
+            left: [WP.addBtn('New Door', 'dwNew'), WP.btn('Open the editor', 'dmEnterEditor', 'ghost')],
             search: { inputAction: 'dmSearch', placeholder: 'Search doors…' },
         }));
 

@@ -1842,7 +1842,7 @@ function drawVariants() {
         }).join('');
     }
     if (!readOnly && list.length < MAX_VARIANTS) {
-        html += '<button class="dr-var add" data-act="variant-new" title="A new variant of this job: a copy of the open one, to change. What is always present and the start are every variant\'s">+ Variant</button>';
+        html += '<button class="dr-var add" data-act="variant-new" title="A new variant of this job: a copy of the open one, to change. What is always present and the start are every variant\'s">' + ICON.plus + 'Variant</button>';
     }
     strip.innerHTML = html;
     const input = strip.querySelector('.dr-var-input');

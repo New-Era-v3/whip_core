@@ -1,4 +1,5 @@
 import { NuiRouter } from './router.js';
+import { ICON_PATH } from './ui-icons.js';
 
 // ========================================
 // COORDS — the /w Coords readout (tools/coords.lua)
@@ -28,8 +29,8 @@ const NEEDLE = '<svg class="co-needle" viewBox="0 0 24 24" fill="currentColor" a
     + '<path d="M12 2.6 18.6 20.4 12 16.6 5.4 20.4Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 
 /** The tick a copy shows for a moment. */
-const TICK = '<svg class="co-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"'
-    + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg>';
+const TICK = '<svg class="co-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"'
+    + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON_PATH.check + '</svg>';
 
 function el(tag, cls, text) {
     const e = document.createElement(tag);

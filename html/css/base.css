@@ -31,7 +31,9 @@
     --hud-scale: 1;
 
     /* A select's chevron (js/ui-icons.js's down, in the muted text colour): every sheet's select uses this one. */
-    --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a9b6' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a9b6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    /* A ticked box's tick (js/ui-icons.js's check, in white). */
+    --ui-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
 
     /* The inventory draws at this multiple of --ui-scale, and so do its popovers (the right-click
        menu, the tooltip, the split panel) so their text matches the panels they open from. Tune
@@ -462,7 +464,7 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
 .ui-step button:hover { background: rgba(255, 255, 255, 0.08); color: var(--ui-text); }
 .ui-step button:active { background: rgba(255, 255, 255, 0.14); }
 
-/* js/ui-icons.js: back, close, up, down, the tick. As big as the text beside them (1em), in its colour. */
+/* js/ui-icons.js: the shared control icons. As big as the text beside them (1em), in its colour. */
 .ui-ic {
     flex: none;
     width: 1em;

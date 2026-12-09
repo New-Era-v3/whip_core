@@ -1426,7 +1426,7 @@ WhipPanel.registerSection({
                 WP.btn('Quick check', 'pcQuickCheck', 'ghost'),
                 WP.btn('Verify…', 'pcVerifyList'),
                 WP.btn('Register here', 'pcRegister'),
-                WP.btn('New property', 'pcNew', 'primary'),
+                WP.addBtn('New property', 'pcNew', 'primary'),
             ],
         }));
 

@@ -723,7 +723,7 @@ WhipPanel.registerSection({
         els.listView = WP.el('div', 'wp-view');
         root.appendChild(els.listView);
         els.listView.appendChild(WP.toolbar({
-            left: [WP.btn('+ New Garage', 'gwNew')],
+            left: [WP.addBtn('New Garage', 'gwNew')],
             search: { inputAction: 'gmSearch', placeholder: 'Search garages…' },
         }));
 

@@ -25,7 +25,7 @@
 import { NuiRouter } from './router.js';
 import { nuiCallback } from './utils.js';
 import { WhipPanel, WP } from './whip-panel.js';
-import { uiIcon } from './ui-icons.js';
+import { uiIcon, ICON_PATH } from './ui-icons.js';
 import { plural, ago, timeOfDay } from './wp/format.js';
 
 // ---- what the stream is ----
@@ -105,8 +105,8 @@ function face(name) {
 }
 
 // The shell's magnifier (whip-panel.js SEARCH_ICON), for the two search boxes here.
-const SEARCH_ICON = '<svg viewBox="0 0 17 17" width="17" height="17" fill="none" stroke="currentColor"'
-    + ' stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="5.5"/><path d="M11.2 11.2L15.5 15.5"/></svg>';
+const SEARCH_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"'
+    + ' stroke-width="2.4" stroke-linecap="round" aria-hidden="true">' + ICON_PATH.search + '</svg>';
 
 /** A search box in the house look: the label, its magnifier, the input. */
 function searchBox(placeholder, value, onInput) {

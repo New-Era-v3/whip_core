@@ -22,6 +22,7 @@
 // ========================================
 
 import { WhipPanel, WP } from '../whip-panel.js';
+import { ICON_PATH } from '../ui-icons.js';
 import { nuiCallback, pedImageUrl } from '../utils.js';
 import { lorePortrait, primeLorePortraits } from '../lore-faces.js';
 import { dateTime, ago, money, plural, phoneNumber } from './format.js';
@@ -61,10 +62,10 @@ const trim = (s) => String(s || '').trim();
 // Fixed icons (no data in them), one stroke.
 const ICON = {
     play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.6v12.8a1 1 0 0 0 1.53.85l10.2-6.4a1 1 0 0 0 0-1.7L9.53 4.75A1 1 0 0 0 8 5.6z"/></svg>',
-    remove: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+    remove: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">' + ICON_PATH.close + '</svg>',
     camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8.6A1.6 1.6 0 0 1 5.6 7h2.1l1.6-2.2h5.4L16.3 7h2.1A1.6 1.6 0 0 1 20 8.6v8.8a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 17.4z"/><circle cx="12" cy="12.8" r="3.4"/></svg>',
-    minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 12h12"/></svg>',
-    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 6v12M6 12h12"/></svg>',
+    minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">' + ICON_PATH.minus + '</svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">' + ICON_PATH.plus + '</svg>',
 };
 
 function icon(name) {
@@ -1295,7 +1296,7 @@ WhipPanel.registerSection({
     order: 30,
     render(root) {
         root.appendChild(WP.toolbar({
-            left: [WP.btn('New lore character', 'wlNew', 'primary'), WP.btn('Refresh', 'wlRefresh', 'ghost')],
+            left: [WP.addBtn('New lore character', 'wlNew', 'primary'), WP.btn('Refresh', 'wlRefresh', 'ghost')],
             search: { inputAction: 'wlSearch', placeholder: 'Search lore characters…' },
         }));
         const split = WP.el('div', 'wp-split');

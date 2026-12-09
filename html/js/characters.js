@@ -1,4 +1,5 @@
 import { NuiRouter } from './router.js';
+import { ICON_PATH } from './ui-icons.js';
 import { nuiCallback, escapeHtml } from './utils.js';
 import { openPadKeyboard } from './pad-keyboard.js';
 import { createRing } from './pad-ring.js';
@@ -77,15 +78,15 @@ function entries() {
     return out;
 }
 
-const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"'
-    + ' stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"'
+    + ' stroke-linecap="round" aria-hidden="true">' + ICON_PATH.plus + '</svg>';
 
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
     + '<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>';
 
-const ICON_BIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"'
+const ICON_BIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"'
     + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-    + '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+    + ICON_PATH.bin + '</svg>';
 
 // ---------- rendering ----------
 

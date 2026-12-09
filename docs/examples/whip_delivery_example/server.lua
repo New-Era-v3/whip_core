@@ -101,7 +101,7 @@ Whip.register(function()
         if not vanId then return undo(verr, receipt) end
 
         local slot, gerr = exports.whip_core:StoreGive({ kind = 'vehicle', id = vanId, sub = 'trunk' },
-            PACKAGE, Config.Packages, nil, 'delivery run')
+            PACKAGE, Config.Packages, false, 'delivery run')
         if not slot then return undo(gerr, receipt, vanId) end
 
         -- The waits above took time: still the same character, and still this run?

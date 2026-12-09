@@ -1065,6 +1065,7 @@
 .dr-var-more svg { width: 16px; height: 16px; fill: currentColor; }
 .dr-var-more:hover { background: var(--ui-surface-hover); color: var(--ui-text); }
 .dr-var.add { padding: 0 14px; border-style: dashed; background: transparent; box-shadow: none; }
+.dr-var.add svg { flex: none; width: 14px; height: 14px; }
 .dr-var.add:hover { background: var(--ui-surface-raised); }
 .dr-var.editing { cursor: default; }
 .dr-var-input {
@@ -2119,6 +2120,7 @@ textarea.dr-field { resize: vertical; line-height: 1.45; }
 .dr-prob.link { cursor: pointer; }
 .dr-prob-cards { color: var(--ui-text-mid); white-space: nowrap; }
 .dr-prob-fix { display: block; margin-top: 4px; padding: 3px 8px; }
+.dr-btn.dr-btn-tool.dr-prob-fix { display: flex; width: fit-content; }
 .dr-prob.link:hover { filter: brightness(1.25); }
 .dr-steps { margin: 6px 0; max-height: 320px; overflow-y: auto; }
 .dr-step {

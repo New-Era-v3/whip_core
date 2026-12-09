@@ -283,9 +283,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     background-color: var(--ui-surface-subtle);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23888da0'/%3E%3C/svg%3E");
+    background-image: var(--ui-chevron);
     background-repeat: no-repeat;
     background-position: right 10px center;
+    background-size: 12px 12px;
     border: 1px solid var(--ui-border);
     border-radius: var(--ui-radius-slot);
     color: var(--ui-text);

@@ -777,7 +777,7 @@ WhipPanel.registerSection({
         els.debugAllBtn.type = 'button';
         els.debugAllBtn.dataset.action = 'zmToggleAllDebug';
         els.listView.appendChild(WP.toolbar({
-            left: [WP.btn('+ New Zone', 'zmNew'), WP.btn('Open the editor', 'zmEnterEditor', 'ghost'), els.debugAllBtn],
+            left: [WP.addBtn('New Zone', 'zmNew'), WP.btn('Open the editor', 'zmEnterEditor', 'ghost'), els.debugAllBtn],
             search: { inputAction: 'zmSearch', placeholder: 'Search zones…' },
         }));
         const split = WP.el('div', 'wp-split');

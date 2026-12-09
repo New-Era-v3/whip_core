@@ -1,4 +1,5 @@
 import { NuiRouter } from './router.js';
+import { ICON_PATH } from './ui-icons.js';
 import { nuiCallback } from './utils.js';
 
 // ========================================
@@ -35,11 +36,11 @@ const DM_SLIDE_MS = 320;
 const RUN_MARK = '<svg class="dm-mark" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"'
     + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4v5.5a2 2 0 0 1-2 2H4"/>'
     + '<path d="M7 8.5L4 11.5l3 3"/></svg>';
-const OPEN_MARK = '<svg class="dm-mark" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2"'
-    + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l5 5-5 5"/></svg>';
+const OPEN_MARK = '<svg class="dm-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"'
+    + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON_PATH.forward + '</svg>';
 // The way back on a page leads with the open chevron turned round.
-const BACK_MARK = '<svg class="dm-lead" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2"'
-    + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4L6 9l5 5"/></svg>';
+const BACK_MARK = '<svg class="dm-lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"'
+    + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON_PATH.back + '</svg>';
 // DEVELOPER MODE'S SWITCH leads with the HUD mark's own glyph, the terminal prompt
 // (server/stats.lua ICONS.developer), so the switch and the mark it puts on the HUD read as one thing.
 const DEV_MARK = '<svg class="dm-devmark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor"'

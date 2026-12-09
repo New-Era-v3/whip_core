@@ -25,6 +25,7 @@
 // ========================================
 
 import { WhipPanel, WP } from '../whip-panel.js';
+import { uiIcon } from '../ui-icons.js';
 import { nuiCallback, itemImageUrl } from '../utils.js';
 import { itemTiles } from './pickers.js';
 import { openPlayer } from './playerManager.js';
@@ -438,7 +439,8 @@ function renderFilters() {
     // What it is narrowed to now, each with a way out.
     const chips = WP.el('div', 'wp-toggles');
     const chip = (label, action) => {
-        const b = WP.el('button', 'wp-toggle active', label + '  ✕');
+        const b = WP.el('button', 'wp-toggle active', label + ' ');
+        b.insertAdjacentHTML('beforeend', uiIcon('close'));   // a fixed icon, no data
         b.type = 'button';
         b.dataset.action = action;
         b.title = 'Stop narrowing to this';

@@ -38,19 +38,19 @@ export const isTab = (id) => TABS.some((t) => t.id === id);
 const svg = (d, w) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w || 2.2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const ICON = {
     back: svg(ICON_PATH.back, 2.4),
-    close: svg(ICON_PATH.close),
+    close: svg(ICON_PATH.close, 2.4),
     undo: svg('<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
     redo: svg('<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>'),
     plus: svg(ICON_PATH.plus, 2.4),
-    search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
-    bin: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/>', 2),
+    search: svg(ICON_PATH.search, 2.4),
+    bin: svg(ICON_PATH.bin, 2.4),
     copy: svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>', 2),
     play: svg('<path d="M8 5l11 7-11 7z"/>', 2),
     eye: svg('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', 2),
     open: svg(ICON_PATH.forward, 2.4),
     box: svg('<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>', 1.8),
     stage: svg('<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>', 2),
-    gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', 1.8),
+    gear: svg(ICON_PATH.settings, 2.4),
 };
 
 /** The way back at a page's top, to the tab under it (`act` says which). */
@@ -2103,7 +2103,7 @@ function takesGroups(ed, w) {
     const placed = w.def.coords && typeof w.def.coords.x === 'number';
     // (How recording goes is said while it is under way: client/director_takes.lua. Only why the button is off is said
     // here. With none yet, recording one is the tab's one main step.)
-    html += `<div class="dr-btns"><button class="dr-btn${takes.length ? '' : ' primary'}" data-act="take-record" data-id="${e(w.id)}"${placed && w.def.model ? '' : ' disabled'}>+ Record a Scripted Driving Event</button></div>`
+    html += `<div class="dr-btns"><button class="dr-btn dr-btn-tool${takes.length ? '' : ' primary'}" data-act="take-record" data-id="${e(w.id)}"${placed && w.def.model ? '' : ' disabled'}>${ICON.plus}Record a Scripted Driving Event</button></div>`
         + (placed ? '' : '<div class="dr-why">Place the vehicle first</div>');
     const start = w.def.driveStart && w.def.driveStart.at && typeof w.def.driveStart.at.x === 'number';
     return [{ key: 'drives', title: 'Scripted Driving Events', bare: true, body: html,
@@ -2213,7 +2213,7 @@ function routeGroups(ed, w) {
         });
     });
     if (!pts.length) html += '<div class="dr-none">No points yet</div>';
-    if (pts.length < 24) html += `<div class="dr-btns"><button class="dr-btn" data-act="place-add" data-list="points" data-id="${e(w.id)}">+ Point</button></div>`;
+    if (pts.length < 24) html += `<div class="dr-btns"><button class="dr-btn dr-btn-tool" data-act="place-add" data-list="points" data-id="${e(w.id)}">${ICON.plus}Point</button></div>`;
     html += '<div class="dr-line">Turn a point to set where the NPC faces while it waits</div>';
     const d = 'def:' + w.id;
     let walk = segField(d, 'order', order === 'once' ? 'loop' : order, ORDERS, { label: 'Order', fallback: 'loop',
@@ -2798,7 +2798,7 @@ function toolIcon(key) {
 
 const FOLDS_KEY = 'whip_dr_folds';
 const HINTS_KEY = 'whip_dr_hints';
-const PEN = svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', 2);
+const PEN = svg(ICON_PATH.edit, 2.4);
 
 /** Which of a thing's groups are open, by kind and group ('npc:combat'), as this PC last left them. */
 function folds(ed) {
@@ -3174,7 +3174,7 @@ function multiTasks(ed, things) {
     return '<div class="dr-hint">A task added here goes on the end of each list. Its point is one point they all share.</div>'
         + rows
         + '<div class="dr-btns">'
-        + (room ? '<button class="dr-btn primary" data-act="multi-task-add">+ Task for all</button>' : '')
+        + (room ? '<button class="dr-btn dr-btn-tool primary" data-act="multi-task-add">' + ICON.plus + 'Task for all</button>' : '')
         + '<button class="dr-btn" data-act="multi-task-copy">Copy tasks from…</button>'
         + (any ? '<button class="dr-btn danger" data-act="multi-task-clear">Clear their tasks</button>' : '')
         + '</div>';
@@ -3468,7 +3468,7 @@ function variantsGroup(ed, s, variants) {
         + `<button class="dr-ibtn" data-act="vorder-remove" data-i="${i}" aria-label="Take it out of the list">${uiIcon('close')}</button></div>`).join('') + '</div>';
     const left = variants.filter((v) => !order.includes(v.id));
     if (left.length) {
-        html += '<div class="dr-btns dr-btns-tight">' + left.map((v) => `<button class="dr-btn ghost" data-act="vorder-add" data-id="${e(v.id)}">+ ${numOf(v.id)} · ${e(nameOf(v.id))}</button>`).join('') + '</div>'
+        html += '<div class="dr-btns dr-btns-tight">' + left.map((v) => `<button class="dr-btn dr-btn-tool ghost" data-act="vorder-add" data-id="${e(v.id)}">${ICON.plus}${numOf(v.id)} · ${e(nameOf(v.id))}</button>`).join('') + '</div>'
             + '<div class="dr-line">One left out is never played.</div>';
     }
     return html;
@@ -3601,7 +3601,7 @@ function checkTab(ed) {
             html += `<div class="dr-prob ${errs ? 'error' : 'warn'}"><b>${e(v.name || `Variant ${i + 1}`)}</b> `
                 + `${errs ? plural(errs, 'error') : ''}${errs && mine.length > errs ? ', ' : ''}`
                 + `${mine.length > errs ? plural(mine.length - errs, 'warning') : ''}`
-                + `<button class="dr-btn ghost dr-prob-fix" data-act="variant-open" data-id="${e(v.id)}">Open it →</button></div>`;
+                + `<button class="dr-btn dr-btn-tool ghost dr-prob-fix" data-act="variant-open" data-id="${e(v.id)}">Open it${ICON.open}</button></div>`;
         }
     } else {
         html += '<div class="dr-hint">Check reads the scenario the way the server will run it. Errors stop it from being switched on; warnings do not.</div>';

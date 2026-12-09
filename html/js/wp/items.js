@@ -23,6 +23,7 @@
 // ========================================
 
 import { WhipPanel, WP } from '../whip-panel.js';
+import { ICON_PATH, uiIcon } from '../ui-icons.js';
 import { nuiCallback, itemImageUrl } from '../utils.js';
 import { settingValue, describeSetting, checkSetting, sameSetting, unitParts } from './config.js';
 import { plural } from './format.js';
@@ -459,7 +460,7 @@ let picSel = -1;      // the picture picked to edit (its row's index), -1 for no
 let picDraft = null;  // { key, rows }: the pictures as being edited, a wrong one too (the pending edit only ever holds a right one)
 let picWhy = null;    // what is wrong with the draft, or null
 
-const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">' + ICON_PATH.plus + '</svg>';
 
 /** The picked item's pictures setting (every item has one), or null before its settings are read. */
 function picSetting() {
@@ -582,9 +583,11 @@ function picEditor(rows, i) {
     }
 
     const btns = WP.el('div', 'ib-pic-edit-btns');
-    const earlier = WP.btn('← Earlier', 'ibPicMove', 'ghost', '-1');
+    const earlier = WP.backBtn('Earlier', 'ibPicMove', '-1');
     earlier.disabled = i === 0;
-    const later = WP.btn('Later →', 'ibPicMove', 'ghost', '1');
+    const later = WP.btn('Later', 'ibPicMove', 'ghost', '1');
+    later.classList.add('wp-btn-ic');
+    later.insertAdjacentHTML('beforeend', uiIcon('forward'));   // a fixed icon, no data
     later.disabled = i === rows.length - 1;
     btns.appendChild(earlier);
     btns.appendChild(later);

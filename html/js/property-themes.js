@@ -19,7 +19,7 @@ import { NuiRouter } from './router.js';
 import { nuiCallback, escapeHtml } from './utils.js';
 import { ICON_PATH } from './ui-icons.js';
 
-const CROSS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"'
+const CROSS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"'
     + ' aria-hidden="true">' + ICON_PATH.close + '</svg>';
 const COLS = 2;
 const GREY = '#6b6b6b';
