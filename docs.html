@@ -6286,6 +6286,33 @@ exports.whip_core:ClearVehicleHandlingLayer('tune')</code></pre>
   <div class="info-box tip"><strong>Set it on every client</strong>, like the swap: in a <code>WatchVehicleData</code> watcher for every car in view, cleared in <code>onLost</code>. The car you're in updates at once; your settings go when your resource stops.</div>
 </div></div>
 
+<div class="export-card" id="getvehiclerevrange" data-search="getvehiclerevrange rev range rpm dial limiter redline idle tachometer revs engine swap">
+<div class="export-header"><span class="export-name">GetVehicleRevRange(vehicle)</span><span class="export-side side-client">CLIENT</span></div>
+<div class="export-body">
+  <p>The rev range a vehicle's dial uses on this player's game, for turning GTA's revs into rpm. <code>GetVehicleCurrentRpm</code> runs 0.2 at <code>idle</code> to 1.0 at <code>max</code>, the limiter. It follows the engine, a swap named with <code>SetVehicleRevRange</code> included, and is the same with the dial hidden or switched off.</p>
+  <table class="param-table"><tr><th>Param</th><th>Type</th><th>Description</th></tr>
+  <tr><td>vehicle</td><td>table|number</td><td>A <a href="#vehicle-references">vehicle reference</a></td></tr></table>
+  <div class="return-info"><strong>Returns: </strong><code>table|false, string|nil</code>: <code>{ max, redline, idle }</code> in thousands of rpm, <code>redline</code> being where the red zone starts; why not is no such vehicle</div>
+<pre><code class="lang-lua">local range = exports.whip_core:GetVehicleRevRange({ entity = veh })
+if range then
+    local share = math.min(1.0, math.max(0.0, (GetVehicleCurrentRpm(veh) - 0.2) / 0.79))
+    local rpm = (range.idle + share * (range.max - range.idle)) * 1000
+end</code></pre>
+</div></div>
+
+<div class="export-card" id="getenginerevrange" data-search="getenginerevrange engine rev range rpm limiter redline idle model swap list">
+<div class="export-header"><span class="export-name">GetEngineRevRange(engine)</span><span class="export-side side-client">CLIENT</span></div>
+<div class="export-body">
+  <p>The rev range an engine runs to, by its model alone: what <code>GetVehicleRevRange</code> answers for a vehicle carrying that engine, with no vehicle needed. For a list of engines to choose from, or a swap not fitted yet.</p>
+  <table class="param-table"><tr><th>Param</th><th>Type</th><th>Description</th></tr>
+  <tr><td>engine</td><td>string</td><td>A vehicle model's spawn name</td></tr></table>
+  <div class="return-info"><strong>Returns: </strong><code>table|false, string|nil</code>: <code>{ max, redline, idle }</code> in thousands of rpm; why not is not a vehicle model</div>
+<pre><code class="lang-lua">local range = exports.whip_core:GetEngineRevRange('formula')
+if range then
+    local limiterRpm = range.max * 1000
+end</code></pre>
+</div></div>
+
 <div class="export-card" id="isvehicleelectric" data-search="isvehicleelectric electric engine motor ev battery fuel">
 <div class="export-header"><span class="export-name">IsVehicleElectric(vehicle)</span><span class="export-side side-client">CLIENT</span></div>
 <div class="export-body">
