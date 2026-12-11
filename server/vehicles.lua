@@ -1051,12 +1051,21 @@ function Vehicles.create(data)
         end
     end
 
+    -- The data it carries (VehicleData.getSaved: a claimed car's, each key still its resource's), written as its row
+    -- holds it; the record gets its own copy, read back the way a loaded row is
+    local vehData, vehDataJson = nil, nil
+    if type(data.vehData) == 'table' and next(data.vehData) ~= nil then
+        local built, encoded = pcall(json.encode, data.vehData)
+        if not built then return nil, 'The car\'s data could not be saved' end
+        vehData, vehDataJson = json.decode(encoded), encoded
+    end
+
     -- Written with its action's saves: a car sold at the dealership lands in one transaction with
     -- the money for it (Money.charge 'held'). A transaction answers no insert id, so the id is read
     -- back by the plate (uk_plate). About its new owner: the buyer's action, with its payment.
     local buyer = data.ownerCharId and PlayersByCharId and PlayersByCharId[data.ownerCharId]
     local ok, writeErr = Stores.commitWithAction({ {
-        query  = 'INSERT INTO `vehicles` (`ownerCharId`,`model`,`plate`,`state`,`garage`,`vehStats`,`properties`,`x`,`y`,`z`,`heading`,`trunkSlots`,`trunkMaxWeight`,`gloveboxSlots`,`gloveboxMaxWeight`,`vehType`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        query  = 'INSERT INTO `vehicles` (`ownerCharId`,`model`,`plate`,`state`,`garage`,`vehStats`,`properties`,`vehData`,`x`,`y`,`z`,`heading`,`trunkSlots`,`trunkMaxWeight`,`gloveboxSlots`,`gloveboxMaxWeight`,`vehType`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         values = {
             data.ownerCharId,
             data.model or 'adder',
@@ -1065,6 +1074,7 @@ function Vehicles.create(data)
             garage,
             next(stats) and json.encode(stats) or '{}',   -- an empty table encodes as '[]'
             propsJson,
+            vehDataJson,
             data.x or nil,
             data.y or nil,
             data.z or nil,
@@ -1097,7 +1107,7 @@ function Vehicles.create(data)
     end
 
     local function load(id)
-        return Vehicles.loadCreated(id, data, plate, garage, stats, props, vehType)
+        return Vehicles.loadCreated(id, data, plate, garage, stats, props, vehType, vehData)
     end
     if not insertId then
         print(('[whip_core:vehicle] CRITICAL: vehicle %s was created, but its id could not be read back yet — still trying')
@@ -1123,7 +1133,7 @@ end
 
 --- The record of a car Vehicles.create has just written, loaded and announced. (Split out so a car whose id was read
 --- back late is loaded the same way.)
-function Vehicles.loadCreated(insertId, data, plate, garage, stats, props, vehType)
+function Vehicles.loadCreated(insertId, data, plate, garage, stats, props, vehType, vehData)
     local def = {
         vehicleId        = insertId,
         ownerCharId      = data.ownerCharId,
@@ -1133,6 +1143,7 @@ function Vehicles.loadCreated(insertId, data, plate, garage, stats, props, vehTy
         garage           = garage,
         vehStats         = stats,
         properties       = props,
+        vehData          = vehData,   -- as a loaded row has it: its owners note is lifted out on first touch
         x                = data.x,
         y                = data.y,
         z                = data.z,

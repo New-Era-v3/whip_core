@@ -5475,7 +5475,7 @@ local turbo = exports.whip_core:GetVehicleData(vehicleId, 'turbo')        -- any
 </table>
 <ul>
   <li><strong>A key belongs to the resource that wrote it.</strong> Anyone can read it; only the writer can change or clear it.</li>
-  <li><strong>It follows the car, not the entity</strong>, through garaging, despawning and restarts, and is deleted with the car.</li>
+  <li><strong>It follows the car, not the entity</strong>, through garaging, despawning and restarts, and into the owned car a <code>ClaimVehicle</code> makes of it (each key still yours). It is deleted with the car.</li>
   <li><strong>It isn't a database:</strong> 32 keys per resource per car, not indexed. To query it or keep history, build your own table.</li>
   <li><strong>Every player near the car can read it</strong>, so keep no secrets in it.</li>
 </ul>
@@ -5838,7 +5838,7 @@ if not vehicleId then exports.whip_core:RefundPlayer(receipt) return false, why 
 <div class="export-card" data-search="claimvehicle setvehicleplate claim keep boost vin scratch own plate change">
 <div class="export-header"><span class="export-name">ClaimVehicle(vehicle, who, opts) · SetVehiclePlate(vehicle, plate)</span><span class="export-side side-server">SERVER</span></div>
 <div class="export-body">
-  <p><code>ClaimVehicle</code> makes a car <strong>nobody owns</strong> (temp or street) an owned one: the end of a boosting job. The new car (new id, new plate unless given) keeps the model, look, fuel, boot and glovebox, and takes the old one's place with the driver still in it. A failure changes nothing; a model the catalog doesn't know is refused. <code>SetVehiclePlate</code> changes any car's plate; old keys still fit.</p>
+  <p><code>ClaimVehicle</code> makes a car <strong>nobody owns</strong> (temp or street) an owned one: the end of a boosting job. The new car (new id, new plate unless given) keeps the model, look, fuel and other stats, vehicle data (a resource's tuning), boot and glovebox, and takes the old one's place with the driver still in it. A failure changes nothing; a model the catalog doesn't know is refused. <code>SetVehiclePlate</code> changes any car's plate; old keys still fit.</p>
   <table class="param-table"><tr><th>Param</th><th>Type</th><th>Description</th></tr>
   <tr><td>who</td><td>number|table</td><td>A <a href="#person-refs">person</a>: server id, or <code>{ charId = n }</code></td></tr>
   <tr><td>opts.plate</td><td>string?</td><td>Its new plate (8 characters at most, unused); default a new one</td></tr>
