@@ -1609,8 +1609,28 @@ end
 --- dressed (not `true`) so a respawned car doesn't inherit the last entity's confirmation. See Vehicles.isDressed.
 Vehicles._dressed = {}
 
---- Put the stored appearance on the entity, where clients can find it. Called when an entity is bound and whenever
---- the appearance is written.
+--- The appearance a vehicle's entity wears: what stampAppearance writes and what Sentinel holds the key to. The stored
+--- appearance, and when it names no body colour, `colourSet` too: the game that dresses the car gives it one of its
+--- model's own colour sets (SetVehicleProperties). A car the server builds comes out of GTA V Enhanced in colour 0 all
+--- over (body, trim and dials black), where Legacy gives it one of those sets itself. The set is the vehicleId: every
+--- game reads it against the model's count of sets, so all of them pick the same one, and an owned car keeps its set
+--- from one spawn to the next without anything saved.
+---@param vehicleId number
+---@param def table
+---@return table
+function Vehicles.appearanceStamp(vehicleId, def)
+    local props = def and def.properties
+    if type(props) ~= 'table' then props = {} end
+    if props.color1 ~= nil or props.color2 ~= nil or props.customColor1 ~= nil or props.customColor2 ~= nil then
+        return props
+    end
+    local stamp = { colourSet = vehicleId }
+    for k, v in pairs(props) do stamp[k] = v end
+    return stamp
+end
+
+--- Put the stored appearance on the entity, where clients can find it (Vehicles.appearanceStamp). Called when an
+--- entity is bound and whenever the appearance is written.
 ---@param vehicleId number
 ---@param entity number|nil   defaults to the vehicle's current entity
 ---@param def table|nil        defaults to the vehicle's record
@@ -1622,15 +1642,7 @@ function Vehicles.stampAppearance(vehicleId, entity, def)
     entity = entity or Vehicles.getEntity(vehicleId)
     if not entity or not DoesEntityExist(entity) then return end
 
-    local props = def.properties
-    if type(props) ~= 'table' or next(props) == nil then
-        -- Nothing stored. Clear rather than write an empty table: an absent key replicates
-        -- nothing, and a car with no stored appearance is a stock car that is already correct.
-        Sentinel.setEntityKey(entity, VEHICLE_APPEARANCE_KEY, nil)
-        return
-    end
-
-    Sentinel.setEntityKey(entity, VEHICLE_APPEARANCE_KEY, props)   -- whip's own write
+    Sentinel.setEntityKey(entity, VEHICLE_APPEARANCE_KEY, Vehicles.appearanceStamp(vehicleId, def))   -- whip's own write
 end
 
 --- Record that a client has put the stored appearance onto the entity now in the world. Takes no entity: the one
@@ -4911,11 +4923,8 @@ Sentinel.watch({
         local vid = Vehicles.getTrackedVehicleIdForEntity(entity)
         if not vid then return nil end
         local def = Vehicles._records[vid]
-        local props = def and def.properties
-        -- The empty→nil rule from stampAppearance, reproduced exactly: no stored
-        -- appearance means the key is ABSENT, not an empty table.
-        if type(props) ~= 'table' or next(props) == nil then return nil end
-        return props
+        if not def then return nil end
+        return Vehicles.appearanceStamp(vid, def)   -- stampAppearance's own value
     end,
 })
 
