@@ -1149,18 +1149,22 @@ local function mountAimBox(entry)
 end
 
 --- `at = { model = 'prop_vend_soda_01' }` (or a list): the action on every prop of that model near the
---- player, found by client/prop_prompts.lua. `offset` is in the prop's own space (x across, y out of its
+--- player, found by client/prop_finder.lua. `offset` is in the prop's own space (x across, y out of its
 --- face, z up); `heading` makes the badge a sign at that yaw from the prop's facing (without one it faces
 --- the player); `faces = 2` for a prop used from both sides; `perModel` places one model differently.
 --- `onFound(ctx)` / `onLost(ctx)` are told as each prop comes within 50 m and goes (60 m, or gone), seated
 --- or on foot, with ctx = { id, owner, entity, model, prop, coords }. Every option's ctx also has `model`,
---- `face` and `prop`.
+--- `face` and `prop`. A switched-off action (enabled = false) has no prompts, only its onFound / onLost:
+--- UpdateAction adds an action again whole, so switching it on puts them up.
 local function mountProps(entry)
     local def, at = entry.def, entry.def.at
     local propKind = 'act:' .. entry.key
     -- Each model's own placing over the one `offset` for all; what an entry leaves out is the action's own.
     local offsets = {}
-    local searchRange = 30.0
+    -- How far from a prop its badge is seen (its offset out from the prop, then seeFrom), and the nearest prop of
+    -- each model is looked for at least 30 m out.
+    local see = def.seeFrom or Config.InteractVisibleRange or 5.0
+    local searchRange, seenFrom = 30.0, 0.0
     for _, model in ipairs(type(at.model) == 'table' and at.model or { at.model }) do
         local p = type(at.perModel) == 'table' and at.perModel[model] or nil
         if type(p) ~= 'table' then p = nil end
@@ -1173,7 +1177,8 @@ local function mountProps(entry)
         local x, y, z = xyz(offset)
         offsets[model] = { side = x or 0.0, out = y or 0.0, up = z or 0.0, yaw = heading,
                           visualOffset = visualOffset, radius = pointRadius }
-        if x then searchRange = math.max(searchRange, math.sqrt(x*x + y*y + z*z) + (def.seeFrom or Config.InteractVisibleRange or 5.0)) end
+        local seen = (x and math.sqrt(x*x + y*y + z*z) or 0.0) + see
+        searchRange, seenFrom = math.max(searchRange, seen), math.max(seenFrom, seen)
     end
     local found = {}   -- [prop id] = the ctx onFound was given, while the prop is tracked
 
@@ -1187,34 +1192,37 @@ local function mountProps(entry)
         end)
     end
 
-    PropPrompts.define({
-        kind      = propKind,
-        faces     = (tonumber(at.faces) == 2) and 2 or 1,
-        models    = type(at.model) == 'table' and at.model or { at.model },
-        offsets   = offsets,
-        searchRange = function() return searchRange end,
-        -- A model with no heading of its own turns to face the player.
-        billboard = true,
-        group     = 'actions',
-        -- Asked as each prop is found; the look is read then, so a style set since is worn by a new prop.
-        prompt    = function(rec)
-            local about = { model = rec.model, face = rec.face, prop = rec.baseId }
-            local function entityNow() return rec.entity end
-            local function whereNow() return rec.x, rec.y, rec.z end
-            atTop(rec.id)
-            local reg = promptLook(entry)
-            reg.options = promptOptions(entry, rec.id, entityNow, whereNow, about)
-            reg.onBlur = foldOnBlur(entry, rec.id, entityNow, whereNow, about)
-            return reg
-        end,
-        -- A prop's prompt gone: its menus forgotten.
-        onRemove  = function(rec) atTop(rec.id) end,
-    })
-    -- onFound / onLost follow a watch of their own (PropPrompts.watch): every prop of the models within
-    -- 50 m, seated or not, whereas the prompts' sweep finds only the nearest of each model.
+    if def.enabled ~= false then
+        PropFinder.define({
+            kind      = propKind,
+            faces     = (tonumber(at.faces) == 2) and 2 or 1,
+            models    = type(at.model) == 'table' and at.model or { at.model },
+            offsets   = offsets,
+            searchRange = function() return searchRange end,
+            seenFrom  = function() return seenFrom end,
+            -- A model with no heading of its own turns to face the player.
+            billboard = true,
+            group     = 'actions',
+            -- Asked as each prop is found; the look is read then, so a style set since is worn by a new prop.
+            prompt    = function(rec)
+                local about = { model = rec.model, face = rec.face, prop = rec.baseId }
+                local function entityNow() return rec.entity end
+                local function whereNow() return rec.x, rec.y, rec.z end
+                atTop(rec.id)
+                local reg = promptLook(entry)
+                reg.options = promptOptions(entry, rec.id, entityNow, whereNow, about)
+                reg.onBlur = foldOnBlur(entry, rec.id, entityNow, whereNow, about)
+                return reg
+            end,
+            -- A prop's prompt gone: its menus forgotten.
+            onRemove  = function(rec) atTop(rec.id) end,
+        })
+    end
+    -- onFound / onLost follow a watch of their own (PropFinder.watch): every prop of the models within 50 m, seated
+    -- or not.
     local watched = def.onFound ~= nil or def.onLost ~= nil
     if watched then
-        PropPrompts.watch(propKind, {
+        PropFinder.watch(propKind, {
             models = type(at.model) == 'table' and at.model or { at.model },
             found = function(p)
                 local ctx = { id = entry.id, owner = entry.owner, entity = p.entity, model = p.model, prop = p.prop,
@@ -1280,7 +1288,7 @@ local function mountList(entry)
         local c = condCtx(entry, o)
         --- The prompt's prop into ctx, for conditions and labels
         local function bind(ctx, pid)
-            local rec = PropPrompts.get(pid)
+            local rec = PropFinder.get(pid)
             local reg = Interactions.getAll()[pid]
             ctx.entity = rec and rec.entity or nil
             ctx.model = rec and rec.model or nil
@@ -1357,8 +1365,8 @@ local function unmount(key)
         for _, id in ipairs(m.ids) do Interactions.removeListOption(m.owner, m.listKey, id) end
     elseif m.kind == 'props' then
         -- Every prop's prompt goes with its kind, and its watch (onLost is told for each found prop)
-        PropPrompts.undefine(m.propKind)
-        if m.watched then PropPrompts.unwatch(m.propKind) end
+        PropFinder.undefine(m.propKind)
+        if m.watched then PropFinder.unwatch(m.propKind) end
     end
     mounted[key] = nil
     forgetReports(key)
@@ -1780,7 +1788,7 @@ function Actions.setStyle(owner, id, style)
         for _, pid in ipairs(m.ids) do Interactions.setStyle(pid, s) end
     elseif m and m.kind == 'props' then
         -- Every prop's prompt found so far; one found later reads the action's style.
-        PropPrompts.each(m.propKind, function(rec) Interactions.setStyle(rec.id, s) end)
+        PropFinder.each(m.propKind, function(rec) Interactions.setStyle(rec.id, s) end)
     end
     -- `false`, not nil: a nil cuts off later answers across an export.
     return true, false, warnings
