@@ -2507,6 +2507,30 @@ function whip_core:GetSeatHolder(vehicle, seat) end
 ---@return string|nil err
 function whip_core:AddVehicleStat(vehicleId, name, delta, changeSource) end
 
+--- Ask for a car to use a consumable stat (one registered with `consume`, like fuel) faster or slower: 1.3 burns 30%
+--- more than the driver's game reports, 0.8 a fifth less. Every resource's ask is multiplied in. The ask is yours: it
+--- goes when your resource stops or the car's record does, and follows a car ClaimVehicle makes of it. Ask again
+--- when your resource starts (from the data that decides it).
+---@param vehicleId number|WhipVehicleRef
+---@param name string  a consumable stat ('fuel')
+---@param multiplier number  0 to 10; 1 is as it is
+---@return boolean ok
+---@return string|nil err
+function whip_core:SetVehicleStatUseRate(vehicleId, name, multiplier) end
+
+--- Take back your SetVehicleStatUseRate ask (the others still count).
+---@param vehicleId number|WhipVehicleRef
+---@param name string
+---@return boolean ok
+---@return string|nil err
+function whip_core:ClearVehicleStatUseRate(vehicleId, name) end
+
+--- The rate a car uses a stat at now: every resource's ask multiplied, 1 with none.
+---@param vehicleId number|WhipVehicleRef
+---@param name string
+---@return number rate
+function whip_core:GetVehicleStatUseRate(vehicleId, name) end
+
 -- ============================================
 -- Vehicle Catalog & Images
 -- ============================================

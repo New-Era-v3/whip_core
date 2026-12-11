@@ -6427,6 +6427,18 @@ exports.whip_core:AddVehicleStat(vehicleId, 'nos', -10, 'mynos:boost')</code></p
   <div class="info-box warn"><strong>Setting it to zero isn't the same.</strong> Zero leaves the stat on the car (a bottle fitted and empty); this is the only call that removes it.</div>
 </div></div>
 
+<div class="export-card" data-search="setvehiclestatuserate clearvehiclestatuserate getvehiclestatuserate use rate consumption burn faster slower fuel economy multiplier tune">
+<div class="export-header"><span class="export-name">SetVehicleStatUseRate(vehicleId, name, multiplier) · ClearVehicleStatUseRate(vehicleId, name) · GetVehicleStatUseRate(vehicleId, name)</span><span class="export-side side-server">SERVER</span></div>
+<div class="export-body">
+  <p>Make a car use a <a href="#vehicle-stats">consumable stat</a> faster or slower: a rich fuel map, a leaking tank, a frugal engine. What the driver's game reports burned is billed times the rate, so the resource that measures the burn (whip_fuel) needs no change and never learns who asked. Every resource's ask is multiplied in.</p>
+  <table class="param-table"><tr><th>Param</th><th>Type</th><th>Description</th></tr>
+  <tr><td>vehicleId</td><td>number|table</td><td>A <a href="#vehicle-references">vehicle reference</a></td></tr>
+  <tr><td>name</td><td>string</td><td>A stat registered with <code>consume</code> (<code>'fuel'</code>)</td></tr>
+  <tr><td>multiplier</td><td>number</td><td>0 to 10: 1.3 burns 30% more, 0.8 a fifth less</td></tr></table>
+  <div class="return-info"><strong>Returns: </strong>Set and Clear: <code>true</code>, or <code>false, reason</code> (not a consumable stat, out of range, no such car). Get: the rate now, 1 with no asks</div>
+  <div class="info-box tip"><strong>The ask is yours, and not saved.</strong> It goes when your resource stops or the car's record does, and follows a car <code>ClaimVehicle</code> makes of it. Keep what decides it on the car (<code>SetVehicleData</code>) and ask again from that when your resource starts: <code>OnVehicleDataChanged(key, cb, id, { now = true })</code>.</div>
+</div></div>
+
 <div class="export-card" data-search="purgevehiclestat purge stat every vehicle retire delete permanently">
 <div class="export-header"><span class="export-name">PurgeVehicleStat(name)</span><span class="export-side side-server">SERVER</span></div>
 <div class="export-body">
