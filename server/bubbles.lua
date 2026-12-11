@@ -147,7 +147,7 @@ SecureEvent('whip_core:server:me', {
     for _, idStr in ipairs(GetPlayers()) do
         local id = tonumber(idStr)
         if id and GetPlayerRoutingBucket(id) == bucket and IsPlayerNear(id, at.x, at.y, at.z, range) then
-            TriggerClientEvent('whip_core:client:bubble', id, source, text)
+            TriggerClientEvent('nerp_commands:roleplayText', id, source, text) -- floating text (nerp_coreconfigs), not a bubble
             TriggerClientEvent('chat:addMessage', id, {
                 color = { 192, 132, 252 },
                 template = '{0}: <span style="color: #40e0d0">(({1}))</span>',
