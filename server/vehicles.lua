@@ -4623,6 +4623,18 @@ exports('CountVehicleKeys', function(vehicleId)
     return Vehicles.countKeys(vehicleId)
 end)
 
+--- Is a key that fits this car in its ignition now (Vehicles.hasKeyInIgnition)? Reading it can load the car's storage,
+--- so it waits. A car whip does not know: false, and why.
+---@param vehicleId number|WhipVehicleRef|nil
+---@return boolean inIgnition, string|nil err
+exports('IsVehicleKeyInIgnition', function(vehicleId)
+    local refErr
+    vehicleId, refErr = Vehicles.idFromRef(vehicleId)   -- a vehicleId or a vehicle reference
+    if not vehicleId then return false, refErr end
+    if not Vehicles.getDef(vehicleId) then return false, 'Vehicle not found' end
+    return Vehicles.hasKeyInIgnition(vehicleId) == true
+end)
+
 --- The pockets a person's keys are in: an online player's live ones, or an offline character's keys read from the
 --- database (their pockets are in memory only while they play; only the key items, read and never written).
 --- A table with `inventory`, as Vehicles.playerHasKey takes it, or nil and why.
