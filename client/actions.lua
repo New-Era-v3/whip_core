@@ -88,7 +88,8 @@
 -- On a world prompt an option may have `options` of its own: a menu (see Menus below). Leaves take
 -- what they leave out from the options above them, then the action; onSelect gets ctx.under.
 -- `options = function(ctx) return { ... } end` fills the menu each time it opens (it may wait), and
--- `stay = true` on an option down a menu keeps the prompt there after its onSelect.
+-- `stay = true` on an option down a menu keeps the prompt there after its onSelect, on that option (one that
+-- begins typing, ctx.beginInput, keeps it).
 --
 -- Each action is mounted into the engine its `at` names as an entry called `act:<resource>:<id>`.
 
@@ -664,7 +665,8 @@ end
 -- A FILLED menu: `options` is a function(ctx) returning the list, called each time the menu opens, in a
 -- thread of its own (it may wait: a server callback for what this player has). "One moment…" shows meanwhile,
 -- "Nothing here" for an empty list. An option with `stay = true` keeps the prompt on its menu after its
--- onSelect, and a filled menu is filled again then (a count it shows is current).
+-- onSelect, the selection on it, and a filled menu is filled again then (a count it shows is current). One whose
+-- onSelect begins typing is left as it is until the typing is done.
 
 local menuAt = {}     -- [prompt id] = the option whose menu the prompt shows (nil: the top)
 local filledAt = {}   -- [prompt id] = { [a filled menu's option] = its options as last filled } (per prompt)
@@ -864,13 +866,19 @@ local function promptOptions(entry, pid, entityNow, whereNow, about, gate)
                     return show()
                 end
                 if o._quiet then return end
-                -- `stay`: still on this menu after it (filled again once onSelect is done); else back to the top.
+                -- `stay`: still on this menu after it (filled again once onSelect is done), the selection on the
+                -- option pressed; else back to the top. Not drawn again while its onSelect has the prompt typed into:
+                -- setting a prompt's options ends its typing, and the labels follow the typing by themselves.
                 local stay = o.stay == true and menuAt[pid] ~= nil
                 local extra = extraNow()
                 fire(entry, o, pid, extra, nil, nil, stay and function()
                     local m = menuAt[pid]
-                    if m == nil or m ~= o._up then return end
-                    if fills(m) then fill(entry, pid, m, extra, show, true) else show() end
+                    if m == nil or m ~= o._up or Interactions.inputActive(pid) then return end
+                    local function again()
+                        show()
+                        Interactions.setSelection(pid, o.id)
+                    end
+                    if fills(m) then fill(entry, pid, m, extra, again, true) else again() end
                 end or nil)
                 if menuAt[pid] and not stay then
                     atTop(pid)
