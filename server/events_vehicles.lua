@@ -468,26 +468,65 @@ end)
 --
 -- A character who leaves sitting in a car (quits, crashes, logs out) comes back in it while it is still
 -- near: client/arrival.lua seats them and plays the wake-up. The seat is noted on the character as they
--- leave, from WhipPlayer:save's teardown, which runs before the logout hook above clears the record.
+-- leave, from WhipPlayer:save's teardown, which runs before the logout hook above clears the record; and for
+-- everyone as whip_core itself stops (the step below), so a restart gives them their seat back too.
 
 local LAST_SEAT_KEY = 'lastSeat'
 
 --- Note the seat this player is leaving in (metadata `lastSeat`), or clear it when they are on foot. Whether
 --- the car was locked as they left goes with it (Vehicles.wakeSeatFor).
 ---@param player table
-function Vehicles.noteLastSeat(player)
+---@param coreStop boolean|nil  whip_core is stopping and they are not leaving the car: its key stays in the ignition
+---                             (moving it waits, and a stop may not), and its lock is asked as they come back: one
+---                             locked with its key inside is unlocked by then (Vehicles.loadAll)
+function Vehicles.noteLastSeat(player, coreStop)
     -- Leaving from the driver's seat of a locked car with its key in the ignition: the key comes out with them first,
     -- or the car unlocks (Vehicles.keyOutAsTheyLeave, below). The note then says how the car really was left.
-    if Vehicles.keyOutAsTheyLeave then Vehicles.keyOutAsTheyLeave(player) end
+    if not coreStop and Vehicles.keyOutAsTheyLeave then Vehicles.keyOutAsTheyLeave(player) end
     local was = player.source and _seated[player.source]
     local def = was and Vehicles.getDef(was.vehicleId)
     local note = def and { vehicleId = was.vehicleId, seat = was.seat, plate = def.plate, model = def.model,
-                           locked = Vehicles.isLocked(was.vehicleId) or nil } or nil
+                           locked = not coreStop and Vehicles.isLocked(was.vehicleId) or nil } or nil
     local had = player.metadata and player.metadata[LAST_SEAT_KEY]
     if note == nil and had == nil then return end
     if note and type(had) == 'table' and had.vehicleId == note.vehicleId and had.seat == note.seat
         and had.plate == note.plate and had.locked == note.locked then return end
     player:setMetadata(LAST_SEAT_KEY, note)
+end
+
+-- Step 30 of whip_core's stop (server/lifecycle.lua): before step 40 takes the cars out of the world. Someone on foot
+-- has an older note cleared. A player already closing has theirs from their own teardown save.
+CoreStop.add(30, 'vehicles: note who is in which seat', function()
+    for _, player in pairs(Players) do
+        if not player.phantom and not player.closing then Vehicles.noteLastSeat(player, true) end
+    end
+end)
+
+--- The car a character's note names, while that is still the same car: a street car's id lasts one server run, and
+--- the next run gives it to another car.
+---@param player table
+---@return number|nil vehicleId
+---@return table|nil note
+local function notedCar(player)
+    local note = player.metadata and player.metadata[LAST_SEAT_KEY]
+    if type(note) ~= 'table' then return nil end
+    local vehicleId = tonumber(note.vehicleId)
+    local def = vehicleId and Vehicles.getDef(vehicleId)
+    if not def or def.plate ~= note.plate or def.model ~= note.model then return nil end
+    return vehicleId, note
+end
+
+--- The longest a load waits for the car they left in to be put back. Under the character screen's own limit on a load
+--- (client/charselect.lua).
+local SEAT_CAR_WAIT_MS = 8000
+
+--- A character loading while the cars are still being put back after a start: the one they left in comes next, and the
+--- load waits for it. Without it they would stand where it is about to appear. Nothing to wait for otherwise.
+---@async
+---@param player table
+function Vehicles.awaitLastSeat(player)
+    local vehicleId = notedCar(player)
+    if vehicleId then Vehicles.awaitRestored(vehicleId, SEAT_CAR_WAIT_MS) end
 end
 
 --- The car this character left in, if it is still within Config.ArrivalScenes.vehicleRange of where
@@ -502,13 +541,10 @@ end
 ---@return table|nil
 function Vehicles.wakeSeatFor(player)
     local cfg = Config.ArrivalScenes
-    local note = player.metadata and player.metadata[LAST_SEAT_KEY]
-    if not cfg or cfg.enabled == false or type(note) ~= 'table' or player.isDead then return nil end
+    if not cfg or cfg.enabled == false or player.isDead then return nil end
 
-    -- The same car: a street car's id lasts one server run, and the next run gives it to another car.
-    local vehicleId = tonumber(note.vehicleId)
-    local def = vehicleId and Vehicles.getDef(vehicleId)
-    if not vehicleId or not def or def.plate ~= note.plate or def.model ~= note.model then return nil end
+    local vehicleId, note = notedCar(player)
+    if not vehicleId or not note then return nil end
     local entity = Vehicles.getEntity(vehicleId)
     if not entity or GetEntityRoutingBucket(entity) ~= GetPlayerRoutingBucket(player.source) then return nil end
 

@@ -6,15 +6,17 @@ local maxCharacters = Config.MaxCharacters
 -- Ask for the character list, and ask again if no answer comes: joining and /logout both go black and ask. A lost
 -- request is asked again every few seconds, at most REQUEST_TRIES times, then the player is told to reconnect.
 local REQUEST_TRIES, REQUEST_WAIT_MS = 6, 5000
-local charsAnswered, charsRequestGen = false, 0
+local charsAnswered, charsRequestGen, charsTries = false, 0, 0
 
 function RequestCharacterList()
     charsAnswered = false
+    charsTries = 0
     charsRequestGen = charsRequestGen + 1
     local gen = charsRequestGen
     CreateThread(function()
-        for _ = 1, REQUEST_TRIES do
+        while charsTries < REQUEST_TRIES do
             if charsAnswered or gen ~= charsRequestGen then return end
+            charsTries = charsTries + 1
             TriggerServerEvent('whip_core:server:requestCharacters')
             local waited = 0
             while not charsAnswered and gen == charsRequestGen and waited < REQUEST_WAIT_MS do
@@ -46,9 +48,24 @@ RegisterNetEvent('whip_core:client:receiveCharacters', function(chars, maxChars)
     end)
 end)
 
+-- Server Dev Mode's fast load-in (server/server_dev.lua): the server is taking them straight into a character. Its load
+-- answers next, or a refusal. Until one of them does, the asking goes on with its tries counted afresh: each ask during
+-- the load gets this again, and one after a load that ended with no word (a database error) gets the list.
+RegisterNetEvent('whip_core:client:fastLoading', function()
+    charsTries = 0
+    Curtain.Loading()
+end)
+
+-- Refused, and the list could not be read either: ask again. With the character screen up, it handles its own
+-- refusals (client/charselect.lua).
+RegisterNetEvent('whip_core:client:loadRefused', function(_, listFollows)
+    if not listFollows and not CharSelect.IsActive() then RequestCharacterList() end
+end)
+
 -- Hide the NUI when a character loads
 
 RegisterNetEvent('whip_core:client:playerLoaded', function()
+    charsAnswered = true   -- a fast load-in had no list to answer the ask
     -- Close() deletes the preview peds, stops the camera and restores the local ped's collision and visibility.
     -- This happens behind a black screen (BeginLoad and BeginCreate fade out first); client/player.lua raises
     -- the picture again. keepFaded is required: without it Close() ends the blackout, which is the only thing

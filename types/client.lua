@@ -189,6 +189,8 @@ function whip_core:IsPlayerLoaded() end
 
 --- Into a character with nobody at the game, for tools and tests: past the welcome screen as a press would, the card
 --- chosen, Play as the button does but without the map (they arrive where they left). Yields until loaded (≤ 90 s).
+--- With Server Dev Mode's fast load-in the server picks the character: true once they are in, or false when another
+--- charId was asked for.
 ---
 ---     local ok, why = exports.whip_core:EnterCharacter({ slot = 1 })
 ---@param opts? { charId?: number, slot?: number }  the first card when neither is given

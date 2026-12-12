@@ -437,12 +437,15 @@ SecureEvent('whip_core:server:requestCharacters', {
     -- The world's time and weather now, not at the next broadcast (Config.TimeSyncInterval).
     TriggerClientEvent('whip_core:client:timeSync', source, TimeWeather.getSyncData())
 
-    local okList, chars = pcall(Character.list, pending.userId)
-    if not okList then
-        print(('[whip_core] requestCharacters for source %d: the character list could not be read: %s'):format(source, tostring(chars)))
-        return   -- the client asks again
+    -- Server Dev Mode (server/server_dev.lua) may take them straight into a character: no list then.
+    if not ServerDev.onJoin(source, pending) then
+        local okList, chars = pcall(Character.list, pending.userId)
+        if not okList then
+            print(('[whip_core] requestCharacters for source %d: the character list could not be read: %s'):format(source, tostring(chars)))
+            return   -- the client asks again
+        end
+        TriggerClientEvent('whip_core:client:receiveCharacters', source, chars, Config.MaxCharacters)
     end
-    TriggerClientEvent('whip_core:client:receiveCharacters', source, chars, Config.MaxCharacters)
 
     -- An account notice from this connection (see ReportIdentityNotice), shown where the player is
     -- looking at the characters it concerns, and long enough to read. Once.
@@ -752,7 +755,8 @@ LoadingCharIds = {}
 ---@param claim table    taken by LoadCharacterForPlayer before this runs
 ---@param pending table
 ---@param spawnId string|nil  the spawn picker's choice; nil or 'last' is where they left
-local function loadCharacterInner(source, charId, isNewCharacter, claim, pending, spawnId)
+---@param fast boolean|nil    see LoadCharacterForPlayer
+local function loadCharacterInner(source, charId, isNewCharacter, claim, pending, spawnId, fast)
     local charData = Character.load(charId)
     if not charData then
         releaseClaim(source, claim)
@@ -844,6 +848,9 @@ local function loadCharacterInner(source, charId, isNewCharacter, claim, pending
     end
     player.accountNumber = defaultAccount and defaultAccount.accountNumber or nil
 
+    -- Going back to where they left, in a car that is not back in the world yet (a load just after a start): wait for it.
+    if not spawnAt and not openCreator then Vehicles.awaitLastSeat(player) end
+
     -- Move from pending to active. Last chance to notice the session left: everything above
     -- yielded, and this is the first write that can't be taken back.
     LoadingCharIds[player.charId] = nil
@@ -889,15 +896,16 @@ local function loadCharacterInner(source, charId, isNewCharacter, claim, pending
     -- Left sitting in a car that is still near? Back in it (moves the position to the car first, so
     -- the serialized position is the car's). Only arriving where they left: a spawn picker choice puts
     -- them there instead (the position is moved before the car is looked for near it).
-    -- Otherwise on foot, by a car of theirs? (The scenes made with a car: client/arrival.lua.)
+    -- Otherwise on foot, by a car of theirs? (The scenes made with a car: client/arrival.lua. A fast load has none.)
     if spawnAt and not openCreator then player.position = spawnAt end
     local wakeIn = not openCreator and not spawnAt and Vehicles.wakeSeatFor(player) or nil
-    local nearCar = not openCreator and not wakeIn and Vehicles.nearCarFor(player) or nil
+    local nearCar = not openCreator and not wakeIn and not fast and Vehicles.nearCarFor(player) or nil
     local serialized = player:serialize()
     serialized.isNewCharacter = isNewCharacter == true
     serialized.openCreator = openCreator
     serialized.wakeIn = wakeIn
     serialized.nearCar = nearCar
+    serialized.fastLoad = fast == true
     TriggerClientEvent('whip_core:client:playerLoaded', source, serialized)
 
     -- Send HUD stat definitions (icons, colors, order) then initial values
@@ -931,7 +939,8 @@ local function loadCharacterInner(source, charId, isNewCharacter, claim, pending
     -- Proximity-based ground item sync (only nearby cells, not full cache)
     step('ground items', function()
         local gsPed = GetPlayerPed(source)
-        local gsCoords = GetEntityCoords(gsPed)
+        -- No ped on the server yet (a fast load-in can be this early): where they are about to be.
+        local gsCoords = gsPed and gsPed ~= 0 and GetEntityCoords(gsPed) or player.position
         local gsRange = Config.GroundItemStreamRange or 100.0
         local gsCellKeys = GroundItems.getNearbyCellKeys(gsCoords.x, gsCoords.y, gsRange)
         GroundSync[source] = { syncedCells = gsCellKeys }
@@ -1053,7 +1062,8 @@ end
 ---@param charId number|nil
 ---@param isNewCharacter boolean|nil
 ---@param spawnId string|nil  where to arrive (the spawn picker); nil is where they left
-function LoadCharacterForPlayer(source, charId, isNewCharacter, spawnId)
+---@param fast boolean|nil  Server Dev Mode's Fast load-in: the picture comes straight back, with no arrival scene
+function LoadCharacterForPlayer(source, charId, isNewCharacter, spawnId, fast)
     -- Taken before the first yield, and refused if a load is already running for this source.
     -- A refusal with a reason (start-up) is shown, and the character screen comes back.
     local claim, pending = beginLoad(source)
@@ -1086,7 +1096,7 @@ function LoadCharacterForPlayer(source, charId, isNewCharacter, spawnId)
         return
     end
 
-    local ok, err = pcall(loadCharacterInner, source, charId, isNewCharacter, claim, pending, spawnId)
+    local ok, err = pcall(loadCharacterInner, source, charId, isNewCharacter, claim, pending, spawnId, fast)
 
     if LoadingCharIds[charId] == source then LoadingCharIds[charId] = nil end
 

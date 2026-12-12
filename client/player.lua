@@ -170,25 +170,26 @@ RegisterNetEvent('whip_core:client:playerLoaded', function(data)
 
         -- 6. A beat before the picture comes back: the gameplay camera has just been teleported and
         --    the world around it is still arriving. Only on the plain load (the creator branch has
-        --    already held for settleMs).
-        if not creatorAppearance then
+        --    already held for settleMs), and not on a fast one (data.fastLoad: shared/server_dev.lua).
+        if not creatorAppearance and not data.fastLoad then
             Wait(CharSelect.TIMES.arriveHold)
         end
         if loggedOut() then return end
 
         -- 7. NOW it is loaded. The picture comes back on one of GTA's own switch scenes, played
         --    where they are (Config.ArrivalScenes, client/arrival.lua), which returns once the camera
-        --    is back behind them. No scene fits (dead, in water, walls all round), or a new character
-        --    in the creator: one lift, and the first thing anybody sees is the finished scene.
+        --    is back behind them. No scene fits (dead, in water, walls all round), a new character
+        --    in the creator, or a fast load: one lift, and the first thing anybody sees is the finished scene.
         --    Caught (Arrival.run): a scene that throws lets go of every hold it took, and the curtain lifts.
         --    From the map: the map turns and zooms to a camera straight down over them, and that camera drops into
         --    the scene (or behind them, when no scene fits) while the map fades off it.
         if viaMap then
             Arrival.fromMap(place, gen)
         else
-            local played = not creatorAppearance and not data.isDead and Arrival.run(place, CharSelect.TIMES.fadeIn, gen)
+            local played = not creatorAppearance and not data.isDead and not data.fastLoad
+                and Arrival.run(place, CharSelect.TIMES.fadeIn, gen)
             if not played and Arrival.generation() == gen then
-                Curtain.Uncover(CharSelect.TIMES.fadeIn)
+                Curtain.Uncover(data.fastLoad and CharSelect.TIMES.fastIn or CharSelect.TIMES.fadeIn)
             end
         end
         if loggedOut() then return end

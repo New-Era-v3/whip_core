@@ -228,10 +228,10 @@ RegisterCommand('me', function(_, _, raw)
     TriggerServerEvent('whip_core:server:me', text)
 end, false)
 
--- Chat help, on load: whip_chat starts after whip_core and would miss it at file scope.
+ChatHelp.add('/me', 'Show what your character does, above your head', {
+    { name = 'action', help = 'e.g. eats an apple' },
+})
+
 AddEventHandler('whip_core:player:loaded', function()
-    TriggerEvent('chat:addSuggestion', '/me', 'Show what your character does, above your head', {
-        { name = 'action', help = 'e.g. eats an apple' },
-    })
     attach()   -- ready before anyone nearby uses /me
 end)

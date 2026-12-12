@@ -270,6 +270,14 @@ local function gather()
         add('note', 'Test seams are on (set whip_test_seams true): whip_test can fake database failures. A test server only')
     end
 
+    -- Server Dev Mode (shared/server_dev.lua): for building on, never a server people play on.
+    local dev = {}
+    if ServerDev.isOn('autoDevMode') then dev[#dev + 1] = 'admins join in developer mode' end
+    if ServerDev.isOn('fastLoad') then dev[#dev + 1] = 'everyone joins straight into their last character' end
+    if #dev > 0 then
+        add('note', 'Server Dev Mode is on: %s. Turn it off in /whip, Settings, before players come', table.concat(dev, ', '))
+    end
+
     -- What another resource asked to register and was refused, so far (Registry.sayRefused said each as it came).
     local refused = Registry.refusals()
     for i = 1, math.min(#refused, 8) do

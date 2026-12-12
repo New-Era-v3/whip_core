@@ -370,6 +370,24 @@ end
 -- Load All Definitions
 -- ============================================
 
+--- While the cars left out are being put back after a start: { first = ids somebody is waiting for, in line before the
+--- rest, done = { [vehicleId] = true } once its turn has been }. nil once every car has had its turn.
+---@type { first: number[], done: table<number, boolean> }|nil
+local _restoring = nil
+
+--- A car that is still to be put back after a start: have it put back next, and wait until it has had its turn (it may
+--- fail: a model that is gone), or `maxMs`. Returns at once when there is nothing to wait for.
+---@async
+---@param vehicleId number
+---@param maxMs number
+function Vehicles.awaitRestored(vehicleId, maxMs)
+    local r, def = _restoring, Vehicles._records[vehicleId]
+    if not r or r.done[vehicleId] or not def or def.session or def.state ~= 'out' then return end
+    r.first[#r.first + 1] = vehicleId
+    local untilT = GetGameTimer() + maxMs
+    while _restoring == r and not r.done[vehicleId] and GetGameTimer() < untilT do Wait(50) end
+end
+
 function Vehicles.loadAll()
     Vehicles.ensureTable()
 
@@ -495,7 +513,10 @@ function Vehicles.loadAll()
 
     -- Rebuild the world: nothing has been created yet, so there is no "lost or not made yet?"
     -- question. Deferred a second, off the startup path (creating entities in onResourceStart's
-    -- first moment is unreliable). The cache is already correct, so nothing waits on this.
+    -- first moment is unreliable). The cache is already correct, so nothing waits on this but a character
+    -- who left in one of these cars (Vehicles.awaitRestored).
+    local restoring = { first = {}, done = {} }
+    _restoring = restoring
     CreateThread(function()
         Wait(1000)
 
@@ -526,7 +547,8 @@ function Vehicles.loadAll()
         end
 
         local restored, failed = 0, 0
-        for _, vehicleId in ipairs(ids) do
+        local function putBack(vehicleId)
+            if restoring.done[vehicleId] then return end
             -- Re-check: a minute is a long time in a startup, and something may have garaged or
             -- deleted this vehicle while we were writing the last one.
             local def = Vehicles._records[vehicleId]
@@ -534,7 +556,13 @@ function Vehicles.loadAll()
                 local entity = Vehicles.spawn(vehicleId, def.x, def.y, def.z, def.heading)
                 if entity then restored = restored + 1 else failed = failed + 1 end
             end
+            restoring.done[vehicleId] = true
         end
+        for _, vehicleId in ipairs(ids) do
+            while restoring.first[1] do putBack(table.remove(restoring.first, 1)) end
+            putBack(vehicleId)
+        end
+        _restoring = nil
 
         if restored > 0 or failed > 0 then
             print(('[whip_core:vehicle] restored %d vehicles to the world%s')

@@ -1,5 +1,5 @@
 -- ============================================
--- /whip SECTION — Config, and each satellite's settings page (client wiring)
+-- /whip SECTION — Server Dev Mode, Config, and each satellite's settings page (client wiring)
 -- ============================================
 --
 -- The Lua half of html/js/wp/config.js. Fetches every settings page from the server
@@ -7,7 +7,8 @@
 -- when any admin saves (whip_core:client:settingsSaved reaches everyone, us included). The server
 -- decides who may see and change settings; this file only asks.
 --
--- ONE SECTION PER PAGE: 'config' is whip_core's, 'settings:<resource>' a satellite's. They are the
+-- ONE SECTION PER PAGE: 'config' is whip_core's, 'serverDev' the part of it with a page of its own
+-- (a group's `section`, shared/config_schema.lua), 'settings:<resource>' a satellite's. They are the
 -- same code (forPage); tools/whip_panel.lua makes a satellite's when the panel opens.
 
 local entered = {}   -- [sectionId] = true while that section is on screen
@@ -54,6 +55,7 @@ end
 
 PanelSections['config'] = forPage('config')
 PanelSections['config'].forPage = forPage
+PanelSections['serverDev'] = forPage('serverDev')
 
 RegisterNetEvent('whip_core:client:settingsSaved', function()
     for sectionId in pairs(entered) do fetch(sectionId) end

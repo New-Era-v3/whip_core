@@ -119,11 +119,9 @@ RegisterCommand('propcheck', function(_, args)
     CreateThread(function() run(args[1] == 'restart') end)
 end, false)
 
-AddEventHandler('whip_core:player:loaded', function()
-    TriggerEvent('chat:addSuggestion', '/propcheck', 'Spawn every catalog prop once and hide the ones that fail (developer mode)', {
-        { name = 'restart', help = 'from the first prop again; left out, carries on' },
-    })
-end)
+ChatHelp.add('/propcheck', 'Spawn every catalog prop once and hide the ones that fail (developer mode)', {
+    { name = 'restart', help = 'from the first prop again; left out, carries on' },
+})
 
 -- A check cut short by whip_core stopping (a restart, a sync) or a logout is not a crash: the prop it was on is let go
 -- of, and the next run carries on from it. Left set, the next run binned that working prop for everyone (audit 20, DX-9).

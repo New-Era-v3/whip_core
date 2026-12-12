@@ -2926,9 +2926,38 @@ AddEventHandler('whip_core:vehicle:entered', function(data)
     end)
 end)
 
---- A satellite registered an item: only drops the flag; the next open asks for the definitions.
+--- Is there an item here this game has no definition for: carried, or in a pile nearby?
+local function unknownItemHere()
+    for _, container in pairs(PlayerContainers) do
+        for _, slot in pairs(_cachedInventory and _cachedInventory[container] or {}) do
+            if slot and slot.item and not Config.Items[slot.item] then return true end
+        end
+    end
+    return GroundPiles.unknownHere()
+end
+
+--- A satellite registered an item. The next open asks for the definitions (the flag) — or this game asks now, when it
+--- has an item it does not know: a character can be in the game before the satellites are (a whip_core restart brings
+--- them back last), and until the definitions come, a gun's hotbar slot shows empty and its pile lies as a box.
+local DEFS_SETTLE_MS = 1000   -- satellites register one after another: asked once, after the last
+local staleCount = 0
 RegisterNetEvent('whip_core:client:itemDefsStale', function()
     _haveItemDefs = false
+    staleCount = staleCount + 1
+    local mine = staleCount
+    CreateThread(function()
+        Wait(DEFS_SETTLE_MS)
+        if mine ~= staleCount or _haveItemDefs or not _cachedInventory or not unknownItemHere() then return end
+        local defs = Callback('whip_core:itemDefs')
+        -- More registered meanwhile: that one asks again.
+        if type(defs) ~= 'table' or mine ~= staleCount then return end
+        _haveItemDefs = true
+        _nuiItemDefs = defs
+        adoptServerItemDefs(defs)
+        if _lastOpenPayload then _lastOpenPayload.itemDefs = defs end
+        SendNUIMessage({ action = 'inventoryFlagsSync', itemDefs = defs })
+        GroundPiles.nowKnown()
+    end)
 end)
 
 --- Light inventory sync on load: fills the item cache, flags and hotbar before the first open.

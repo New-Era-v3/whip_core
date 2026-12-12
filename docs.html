@@ -3080,7 +3080,7 @@ end)</code></pre>
 <div class="export-card" data-search="entercharacter login play character select welcome screen test tool devlink afk">
 <div class="export-header"><span class="export-name">EnterCharacter(opts?)</span><span class="export-side side-client">CLIENT</span></div>
 <div class="export-body">
-  <p>For tools and tests: enters a character with nobody at the game, arriving where they left. Waits up to 90 s for the load.</p>
+  <p>For tools and tests: enters a character with nobody at the game, arriving where they left. Waits up to 90 s for the load. With <a href="#server-dev-mode">Fast load-in</a> on, the server picks the character: this returns <code>true</code> once they're in, or <code>false</code> when you asked for another <code>charId</code>.</p>
   <table class="param-table"><tr><th>opts</th><th>Type</th><th>Description</th></tr>
   <tr><td>charId</td><td>number?</td><td>The character, by id</td></tr>
   <tr><td>slot</td><td>number?</td><td>Or its card's place on the character screen; default the first card</td></tr></table>
@@ -12139,7 +12139,7 @@ if update and update.newer then
 end</code></pre>
 </div></div>
 <h2 id="configuration">Configuration</h2>
-<p class="lede">whip_core's settings live in its <code>config.lua</code>, read by server and client. The ones an owner changes are also in <code>/whip</code> → <strong>Settings</strong> → <strong>Config</strong>; timings, reaches and fine tuning are <code>config.lua</code> only.</p>
+<p class="lede">whip_core's settings live in its <code>config.lua</code>, read by server and client. The ones an owner changes are also in <code>/whip</code> → <strong>Settings</strong> → <strong>Config</strong> (<a href="#server-dev-mode">Server Dev Mode</a> has its own tab there); timings, reaches and fine tuning are <code>config.lua</code> only.</p>
 <p>Most settings apply at once for every player; those marked <em>Next restart</em> wait for whip_core's next start. Another resource can't read whip_core's <code>Config</code>: use the export for the value, such as <code>GetPockets()</code>.</p>
 
 <h3 id="config-panel">Changing a setting in game</h3>
@@ -12152,6 +12152,21 @@ end</code></pre>
 </ul>
 <p><strong>A saved value wins over <code>config.lua</code></strong> until you press Reset. Saved values live in <code>whip_settings</code> (history in <code>whip_settings_log</code>) and are copied to <code>settings.json</code> (read by players' games) and <code>server_settings.json</code> (never downloaded). Don't edit either: WHIP rewrites them from the database at every start.</p>
 <p>Items are edited in <a href="#items-devtool">/whip → Economy → Items</a>. Resources add their own pages beside Config: <a href="#resource-settings">Settings pages for your resource</a>.</p>
+
+<h3 id="server-dev-mode">Server Dev Mode</h3>
+<p>Shortcuts for a server you're building on: <code>/whip</code> → <strong>Settings</strong> → <strong>Server Dev Mode</strong>, or <code>Config.ServerDev</code>. Leave it off on a server people play on.</p>
+<table class="event-table">
+<tr><th>Setting</th><th>Default</th><th>Description</th></tr>
+<tr><td><code>enabled</code></td><td><code>false</code></td><td>The switch for all of it: while off, the rows below do nothing (and the panel hides them)</td></tr>
+<tr><td><code>autoDevMode</code></td><td><code>true</code></td><td><strong>Auto Player Dev Mode.</strong> Anyone with <code>whip.devtools</code> is in <a href="#guide-devtools">developer mode</a> as soon as they join, and after a whip_core restart. Turned off in <code>/w</code>, it stays off until they next join</td></tr>
+<tr><td><code>fastLoad</code></td><td><code>true</code></td><td><strong>Fast load-in.</strong> Everyone joins straight into a character, where they left it: no welcome screen, character screen, map or arrival scene</td></tr>
+</table>
+<ul>
+<li><strong>Which character.</strong> The one that player was in when whip_core stopped, else the one the account last played, else its first. One already in the game is skipped, so two game clients on one account get one each.</li>
+<li><strong>When it can't.</strong> With no character, or one that can't load, they get the character screen. <code>/logout</code> always does: use it to swap character or make one.</li>
+<li><strong>After a whip_core restart</strong> the screen stays black with the loading logo until the server has finished starting. Anyone who was in a car waits until it's back too (8 s at most), then is <a href="#arrival-scenes">in their seat</a>.</li>
+<li>The setup report (<code>whipsetup</code> in the server console) says when it's on.</li>
+</ul>
 
 <h3>Characters and money</h3>
 <table class="event-table">
@@ -12174,10 +12189,10 @@ end</code></pre>
 <tr><td><code>Creator</code></td><td>table</td><td>Where a new character is made (<code>spawn</code>), <code>look</code>, fades and holds; saving sends them to <code>DefaultSpawn</code>. <code>maxOutfits</code> (20, up to 100): saved outfits per character (clothes and accessories only)</td></tr>
 <tr><td><code>ArrivalScenes</code></td><td>table</td><td>A GTA character-switch scene as the picture returns after picking a character. <code>enabled = false</code>: a plain fade</td></tr>
 </table>
-<details class="more"><summary>ArrivalScenes in full</summary>
+<details class="more" id="arrival-scenes"><summary>ArrivalScenes in full</summary>
 <ul>
 <li><code>onFoot</code>: one at random, skipping any whose walk hits a wall. Indoors, only lines marked <code>indoors</code>.</li>
-<li><code>inVehicle</code>: left in a car still within <code>vehicleRange</code> (400 m), they wake up in it (their seat or the first free). No scene on a bicycle, boat or aircraft.</li>
+<li><code>inVehicle</code>: left in a car still within <code>vehicleRange</code> (400 m), by leaving the server, <code>/logout</code> or a whip_core restart, they wake up in their seat, or beside the car when it's locked or the seat is taken. A street car isn't remembered across a restart: on foot. No scene on a bicycle, boat or aircraft.</li>
 <li><code>onBike</code>: the motorbike is stood up and they arrive beside it. <code>nearCar</code>: a car of theirs within <code>nearCarRange</code> (25 m), they arrive at it.</li>
 <li>Line fields: <code>from</code> / <code>to</code> (0-1), <code>vehicleClip</code> (lined up with a real vehicle), <code>getsIn</code> (ends in the seat), <code>prop</code> (else the game's own).</li>
 <li>Config → Joining lists each scene; <strong>Add scenes</strong> picks from every switch scene (<code>client/arrival_list.lua</code>) and <strong>Watch</strong> plays one where you stand.</li>
@@ -12410,7 +12425,7 @@ end</code></pre>
 <p><code>whip.devtools</code> alone isn't enough: <code>/w</code> opens to one switch, and until it's on the account is treated as an ordinary player everywhere (<code>/whip</code>, dev commands, admin-only doors, zones and every resource that asks <code>HasDevTools</code>).</p>
 <ul>
 <li><strong>Visible and logged.</strong> The HUD shows <strong>Developer Access Enabled</strong>. Each switch is printed in the console and logged (<code>dev_mode_on</code> / <code>dev_mode_off</code>, with position).</li>
-<li><strong>Off turns everything off.</strong> God Mode, Invisible, Noclip, overlays, open editors and <code>/whip</code> close with it. It's off at every join and after a whip_core restart; swapping character keeps it.</li>
+<li><strong>Off turns everything off.</strong> God Mode, Invisible, Noclip, overlays, open editors and <code>/whip</code> close with it. It's off at every join and after a whip_core restart, unless <a href="#server-dev-mode">Server Dev Mode</a> turns it on; swapping character keeps it.</li>
 <li><strong>Ask <code>HasDevTools</code>.</strong> A resource checking <code>IsPlayerAceAllowed(src, 'whip.devtools')</code> itself skips developer mode: use <code>exports.whip_core:HasDevTools(source)</code>.</li>
 <li><strong>Remote tools.</strong> <code>exports.whip_core:SetDeveloperMode(source, on)</code> (server) works as the switch: only for an account with dev tools, and logged with the resource that asked.</li>
 </ul>
@@ -12538,6 +12553,7 @@ end</code></pre>
 <tr><td><strong>Lore characters</strong></td><td>Director</td><td>The story's named people: look, bank name, picture, voice lines</td></tr>
 <tr><td><strong>Monitor</strong></td><td>System</td><td>Every SecureEvent and SecureCallback call live, refusals, and the Sentinel's catches. Recorded while closed</td></tr>
 <tr><td><strong>UI Library</strong></td><td>System</td><td>Runs every UI component live</td></tr>
+<tr><td><strong>Server Dev Mode</strong></td><td>Settings</td><td><a href="#server-dev-mode">Shortcuts for a server you're building on</a>. Permanent admins only</td></tr>
 <tr><td><strong>Config</strong></td><td>Settings</td><td><a href="#config-panel">Changing a setting in game</a>. Permanent admins only</td></tr>
 <tr><td><strong>A resource's page</strong></td><td>Settings</td><td><a href="#resource-settings">Settings pages for your resource</a></td></tr>
 </table>
@@ -12785,7 +12801,7 @@ end)</code></pre>
 <tr><td>whip_core:player:revived</td><td><code>{ how }</code></td><td><code>'revived'</code> (where they lay) or <code>'respawned'</code> (at a hospital)</td></tr>
 <tr><td>whip_core:player:logout</td><td><code>{ charId }</code></td><td>Logging out to character select</td></tr>
 <tr><td>whip_core:appearance:modelChanged</td><td><code>{}</code></td><td>The ped was rebuilt with a new model (the load, <code>/charedit</code>). It starts with the default walk, clipset and face: put yours back here</td></tr>
-<tr><td>whip_core:devtools:modeChanged</td><td><code>{ on }</code></td><td>Developer mode on or off. Off at every join; <code>HasDevTools()</code> says where it is. For what only developers see; the server checks again</td></tr>
+<tr><td>whip_core:devtools:modeChanged</td><td><code>{ on }</code></td><td>Developer mode on or off. Off at every join, unless <a href="#server-dev-mode">Server Dev Mode</a> turns it on (this can fire before they have a character); <code>HasDevTools()</code> says where it is. For what only developers see; the server checks again</td></tr>
 <tr><td>whip_core:permission:changed</td><td><code>{ permission, granted }</code></td><td>This account gained or lost a <a href="#permissions">permission</a>. WHIP shows nothing: tell them yourself</td></tr>
 </table>
 

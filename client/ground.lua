@@ -538,8 +538,12 @@ local function keepFlyingPromptsFresh()
     end)
 end
 
+--- [id] = true: shown while this game had no definition for its item, so as a box under its item key.
+local shownUnknown = {}
+
 local function SpawnGroundProp(data)
     if groundItemProps[data.id] or spawning[data.id] then return end  -- already spawned, or on its way
+    local unknown = not Config.Items[data.item] or nil
 
     -- Still flying (a throw): the pile is the thrower's networked object for now, so no
     -- prop of our own — only its prompt, following that object so anyone in reach can grab it out of
@@ -553,7 +557,7 @@ local function SpawnGroundProp(data)
             local c = GetEntityCoords(obj)
             return c.x, c.y, c.z
         end)
-        flyingPrompts[data.id] = netId
+        flyingPrompts[data.id], shownUnknown[data.id] = netId, unknown
         keepFlyingPromptsFresh()
         return
     end
@@ -566,8 +570,9 @@ local function SpawnGroundProp(data)
         print(('[whip_core:ground] WARNING: Failed to load model %s for item #%d'):format(modelName, data.id))
         return
     end
-    -- Gone or replaced while the model loaded (picked up, or settled from a newer copy).
-    if groundItemsData[data.id] ~= data or groundItemProps[data.id] then
+    -- Gone or replaced while the model loaded (picked up, or settled from a newer copy), or its definition came: the
+    -- next pass makes it with its own prop.
+    if groundItemsData[data.id] ~= data or groundItemProps[data.id] or (unknown and Config.Items[data.item]) then
         SetModelAsNoLongerNeeded(model)
         return
     end
@@ -599,12 +604,12 @@ local function SpawnGroundProp(data)
     SetEntityAsMissionEntity(obj, true, true)
 
     SetModelAsNoLongerNeeded(model)
-    groundItemProps[data.id] = obj
+    groundItemProps[data.id], shownUnknown[data.id] = obj, unknown
     RegisterGroundPrompt(data)
 end
 
 local function DespawnGroundProp(id)
-    flyingPrompts[id] = nil
+    flyingPrompts[id], shownUnknown[id] = nil, nil
     local obj = groundItemProps[id]
     if obj then
         local closeAt = grabbing[id]
@@ -1136,6 +1141,23 @@ end
 function GroundPiles.prop(id)
     local obj = groundItemProps[id]
     return obj and obj ~= 0 and DoesEntityExist(obj) and obj or nil
+end
+
+--- Is there a pile nearby whose item this game has no definition for?
+---@return boolean
+function GroundPiles.unknownHere()
+    for _, data in pairs(groundItemsData) do
+        if not Config.Items[data.item] then return true end
+    end
+    return false
+end
+
+--- More definitions came: the piles shown without theirs go, and the next streaming pass makes them as they should be.
+function GroundPiles.nowKnown()
+    for id in pairs(shownUnknown) do
+        local data = groundItemsData[id]
+        if data and Config.Items[data.item] then DespawnGroundProp(id) end
+    end
 end
 
 -- ============================================
