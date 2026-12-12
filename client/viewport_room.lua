@@ -43,6 +43,8 @@ local forced = nil            -- what was last told to the game: { id, alt, key 
 local lookedAt, lookedFrom = -math.huge, nil
 local useAlt = false          -- learned: the game takes a room only when the interior is named the other way
 local refused = 0
+local flips = 0              -- namings tried for the current refused room
+local giveUp = nil           -- a room key the game refused under both namings: left alone until the camera leaves it
 local outFrames = 0
 
 local function sameKey(a, b) return InteriorRooms.sameKey(a, b) end
@@ -58,7 +60,7 @@ end
 function ViewportRoom.release()
     if forced and HAS then ClearRoomForGameViewport() end
     forced, want = nil, nil
-    lookedAt, lookedFrom, refused, outFrames = -math.huge, nil, 0, 0
+    lookedAt, lookedFrom, refused, outFrames, flips = -math.huge, nil, 0, 0, 0
 end
 
 --- Every frame a camera is to be followed: keep the game's idea of its room right.
@@ -71,11 +73,13 @@ function ViewportRoom.follow(p)
         want, inInterior = InteriorRooms.find(p.x, p.y, p.z, nil, InteriorRooms.playerRoomNear(p, PLAYER_ROOM_NEAR_M))
     end
 
+    if not want then giveUp = nil end
     if want then
         outFrames = 0
+        if giveUp and sameKey(giveUp, want.key) then return end
         if sameKey(GetRoomKeyForGameViewport(), want.key) then
             -- The game already agrees. Remembered all the same, so leaving this room is told too.
-            refused = 0
+            refused, flips = 0, 0
             if not forced or not sameKey(forced.key, want.key) then
                 forced = { id = want.id, alt = want.alt, key = want.key }
             end
@@ -88,8 +92,16 @@ function ViewportRoom.follow(p)
             refused = 0
             if want.alt and want.alt ~= 0 and want.alt ~= want.id then
                 useAlt = not useAlt
+                flips = flips + 1
                 print(('[whip_core:rooms] the game would not take room %s by interior %s — trying %s'):format(
                     want.name, tostring(useAlt and want.id or want.alt), tostring(useAlt and want.alt or want.id)))
+                if flips >= 2 then
+                    -- Both namings refused: forcing every frame only churns the renderer. Hand it back.
+                    giveUp, flips = want.key, 0
+                    if HAS then ClearRoomForGameViewport() end
+                    forced = nil
+                    print(('[whip_core:rooms] giving up on room %s — the game takes it by neither interior number'):format(want.name))
+                end
             end
         end
     elseif forced and not inInterior then
