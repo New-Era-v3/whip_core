@@ -51,7 +51,8 @@ end)
 -- Chat suggestions for the admin commands
 -- ============================================
 -- Staff get these as chat suggestions when their character loads, and again on whip_core's start: one event each,
--- only to players holding whip.devtools. The handlers still check developer mode when a command is run.
+-- only to players holding whip.devtools. Their game keeps them for a chat that starts later (client/chat_help.lua). The
+-- handlers still check developer mode when a command is run.
 
 --- Send the admin commands to one player's chat, if they hold whip.devtools.
 ---@param src number
@@ -63,7 +64,7 @@ local function suggestCommandsTo(src)
         local help = type(info) == 'table' and info or nil
         list[#list + 1] = { name = '/' .. name, help = help and help.help or '', params = help and help.params or nil }
     end
-    TriggerClientEvent('chat:addSuggestions', src, list)
+    TriggerClientEvent('whip_core:client:commandHelp', src, list)
 end
 
 Character.onLife('loaded', function(e) suggestCommandsTo(e.source) end)

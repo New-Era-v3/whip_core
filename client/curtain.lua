@@ -106,6 +106,13 @@ local function beginBlackout()
     end)
 end
 
+--- The screen is already black under GTA's fade, and is now black for a load: the loading logo over it. For a
+--- load nothing on the page started (Server Dev Mode's fast load-in, client/main.lua). Never waits. Curtain.Uncover
+--- ends it, as any blackout.
+function Curtain.Loading()
+    if screenIsBlack() then beginBlackout() end
+end
+
 --- Cover the screen and WAIT until it is genuinely black.
 ---
 --- Yields, so it must be called from a thread.

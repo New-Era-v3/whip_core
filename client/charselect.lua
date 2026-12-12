@@ -9,6 +9,7 @@ CharSelect = {}
 ---   slotCover/slotUncover  the blink between shots
 ---   fadeOut / fadeIn       to black before the screen is built; back up once a character stands in the world
 ---   arriveHold             black held after arriving, while the world finishes appearing
+---   fastIn                 back up after a fast load-in (shared/server_dev.lua), which holds no black
 ---   openHold               black held on the first showing, so the light settles after the camera cut
 ---   fadeOnPlay/fadeOnCreate to black after Play; after a new character's details
 ---   preload                longest wait for one shot's world to stream in
@@ -17,7 +18,7 @@ CharSelect = {}
 ---   markZ                  added to a shot's pos.z: marks are captured about a metre above the floor
 CharSelect.TIMES = {
     slotCover = 160, slotUncover = 200,
-    fadeOut = 500, fadeIn = 800, arriveHold = 500, openHold = 1000,
+    fadeOut = 500, fadeIn = 800, arriveHold = 500, fastIn = 200, openHold = 1000,
     fadeOnPlay = 600, fadeOnCreate = 900,
     preload = 1200, settleMin = 100, settleMax = 600, dressMax = 4000,
     markZ = -1.0,
@@ -695,7 +696,8 @@ end
 local ENTER_WAIT_MS = 90000   -- from the welcome screen to standing in the world, at most
 
 --- Enter a character with nobody at the game (export EnterCharacter, for tools and tests): passes the welcome
---- screen, picks the card and plays without the map, arriving where they left. Yields until loaded.
+--- screen, picks the card and plays without the map, arriving where they left. Yields until loaded. With Server Dev
+--- Mode's fast load-in the character screen never comes up: true once that load is in, when it is the one asked for.
 ---@param opts table|nil  charId (number), or slot (1, 2 ...); the first card when neither is given
 ---@return boolean ok
 ---@return string|nil why
@@ -706,6 +708,10 @@ function CharSelect.Enter(opts)
 
     -- Welcome screen, then the character screen with cards up.
     while not (_active and _slot >= 1 and not _switching) do
+        if PlayerLoaded then
+            if opts.charId == nil or tonumber(opts.charId) == PlayerData.charId then return true end
+            return false, 'the fast load-in (Server Dev Mode) took them into another character'
+        end
         if GetGameTimer() > deadline then return false, 'the character screen never came up' end
         Landing.Continue()
         Wait(250)

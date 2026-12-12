@@ -8,8 +8,9 @@
 // live ones in force on the server and every player, and the panel redraws from what it then holds.
 //
 // makeSettingsSection builds one page's section, so a satellite's settings page (Whip.configPage)
-// is the same renderer with another owner. Only permanent admins see these sections
-// (permanentOnly); the server refuses anyone else regardless.
+// is the same renderer with another owner, and Server Dev Mode the same owner's groups marked for a
+// page of their own (a group's `section`). Only permanent admins see these sections (permanentOnly);
+// the server refuses anyone else regardless.
 //
 // Values cross the wire in shared/settings.lua's form: { $nil: true } for "none", { $v: [x, y, z] }
 // for a vector. decode/encode below speak it.
@@ -365,7 +366,6 @@ export { valueOf as settingValue, describe as describeSetting, check as checkSet
 
 export function makeSettingsSection(def) {
     const sid = def.id;
-    let pages = [];
     let page = null;                 // this section's page: { owner, label, groups }
     let gone = false;                // the server answered without it: its resource has stopped
     let groupId = null;              // the group on the right, when not searching
@@ -1515,16 +1515,19 @@ export function makeSettingsSection(def) {
             els = {};
             // The shell builds the section afresh at every open, with an empty search box.
             search = '';
-            // The search goes to the top of the group list (the shell's dockToolbars). What the page
-            // saves over is said in the Apply bar while nothing is waiting (renderBar).
-            root.appendChild(WP.toolbar({
-                search: { inputAction: 'cfgSearch', placeholder: 'Search settings…', id: 'cfg-search-' + sid },
-            }));
             const split = WP.el('div', 'wp-split');
-            const col = WP.el('div', 'wp-list-col');
             els.list = WP.el('div', 'wp-list');
-            col.appendChild(els.list);
-            split.appendChild(col);
+            // A page that is one group has no list to pick from, and nothing to search.
+            if (!def.section) {
+                // The search goes to the top of the group list (the shell's dockToolbars). What the page
+                // saves over is said in the Apply bar while nothing is waiting (renderBar).
+                root.appendChild(WP.toolbar({
+                    search: { inputAction: 'cfgSearch', placeholder: 'Search settings…', id: 'cfg-search-' + sid },
+                }));
+                const col = WP.el('div', 'wp-list-col');
+                col.appendChild(els.list);
+                split.appendChild(col);
+            }
             els.detail = WP.el('div', 'wp-detail cfg-detail');
             split.appendChild(els.detail);
             root.appendChild(split);
@@ -1543,10 +1546,12 @@ export function makeSettingsSection(def) {
 
         onData(kind, payload) {
             if (kind === 'all') {
-                pages = (payload && payload.pages) || [];
+                const pages = (payload && payload.pages) || [];
                 // GTA's switch scenes, for the arrival scene lists (whip_core's page only).
                 if (payload && Array.isArray(payload.arrivalCatalogue)) arrivalCatalogue = payload.arrivalCatalogue;
-                page = pages.find((p) => p.owner === def.owner) || null;
+                const all = pages.find((p) => p.owner === def.owner);
+                // This section's groups only: one marked for a page of its own (`section`) is drawn there, not here.
+                page = all ? { ...all, groups: all.groups.filter((g) => (g.section || null) === (def.section || null)) } : null;
                 // A satellite that stopped: nothing to check its edits against, so they are kept
                 // as they are until it starts again.
                 gone = !page;
@@ -1805,6 +1810,9 @@ export function makeSettingsSection(def) {
     });
 }
 
+// Server Dev Mode: the one group of whip_core's marked for a page of its own (shared/config_schema.lua).
+makeSettingsSection({ id: 'serverDev', owner: 'whip_core', section: 'serverDev', label: 'Server Dev Mode', order: 5,
+    title: 'Each one counts from a player\'s next join' });
 makeSettingsSection({ id: 'config', owner: 'whip_core', label: 'Config', order: 10 });
 
 // EACH SATELLITE'S PAGE IS A SECTION OF ITS OWN, after Config, made from the list the server sends

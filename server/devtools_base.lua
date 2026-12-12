@@ -60,8 +60,9 @@ end
 -- 'whip.devtools') answers only "may turn developer mode on" — isEligible — and is right only for that:
 -- who may give or take dev tools, and the staff alerts (a save stall, an identity clash).
 --
--- PER SESSION: off at every join, and off for everyone when whip_core restarts. A character swap keeps it
--- (the account holds the right), and the stat goes onto the next character.
+-- PER SESSION: off at every join, and off for everyone when whip_core restarts (Server Dev Mode can then turn it on by
+-- itself: server/server_dev.lua). A character swap keeps it (the account holds the right), and the stat goes onto the
+-- next character.
 
 local _devOn = {}   -- [source] = true while developer mode is on
 
@@ -141,7 +142,8 @@ local function standing(source)
     return GetEntityCoords(ped)
 end
 
---- Turn developer mode on or off. `why` is said in the log ('switch', 'taken back', 'dropped').
+--- Turn developer mode on or off. `why` is said in the log ('switch', 'taken back', 'dropped',
+--- 'Server Dev Mode').
 ---@param source number
 ---@param on boolean
 ---@param why string|nil

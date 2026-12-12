@@ -285,8 +285,11 @@ function Arrival.place(data)
     local wake = data.wakeIn
     local veh = type(wake) == 'table' and vehicleOf(wake.netId) or nil
     if veh then
-        -- A motorbike: stood back up, and they arrive beside it rather than on it.
-        if GetVehicleClass(veh) == MOTORBIKE and hasPool('onBike') then return { veh = veh, how = 'bike' } end
+        -- A motorbike: stood back up, and they arrive beside it rather than on it. The scene does that, so a load that
+        -- plays none (data.fastLoad) puts them on it, as in a car.
+        if not data.fastLoad and GetVehicleClass(veh) == MOTORBIKE and hasPool('onBike') then
+            return { veh = veh, how = 'bike' }
+        end
         local seat = not wake.outside and ownSeat(veh, tonumber(wake.seat)) or nil
         if seat and seatIn(veh, seat) then return { veh = veh, how = 'seat', seat = seat } end
         -- Locked, or their seat taken: on foot beside it (never a scene that gets them in)

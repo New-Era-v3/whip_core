@@ -523,6 +523,7 @@
 --    gc, capped }: what the whole resource made, its collector paused meanwhile). A satellite that loads only
 --    lib/satellite.lua answers with its memory alone (empty ms and runs). Nothing to listen for: loading either does it.
 -- C: whip_core:devtools:modeChanged { on } — this player's developer mode went on or off (their /w switch, or the server
---    taking dev tools away). It starts off at every join and whip_core start: exports.whip_core:HasDevTools() says
---    where it is now. For what a client shows only to developers (whip_phone's developer apps); anything the server
---    does for them, the server checks again (its HasDevTools(source)).
+--    taking dev tools away). It starts off at every join and whip_core start, unless Server Dev Mode turns it on as they
+--    join (then this fires, possibly before they have a character): exports.whip_core:HasDevTools() says where it is
+--    now. For what a client shows only to developers (whip_phone's developer apps); anything the server does for them,
+--    the server checks again (its HasDevTools(source)).

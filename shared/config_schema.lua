@@ -47,7 +47,8 @@
 -- place that reads it either reads it at the moment of use or has such a hook.
 --
 -- A group with `editedIn` (a section id) is changed on that page of the panel instead of here:
--- config.lua's items, on Items.
+-- config.lua's items, on Items. One with `section` is a settings page of its own beside Config, drawn the
+-- same way: Server Dev Mode.
 
 -- The most characters one account may have, and so the most hero shots (one per character; a place with no shot
 -- of its own falls back to one that exists, client/charselect.lua).
@@ -298,6 +299,7 @@ local function heroWeathers(get)
 end
 
 local LANDING_ON = { path = 'Landing.enabled', equals = true }
+local SERVER_DEV_ON = { path = 'ServerDev.enabled', equals = true }
 
 ConfigSchema = {
     {
@@ -843,6 +845,21 @@ ConfigSchema = {
             { path = 'Experimental.combinedSettings', type = 'bool', warnOn = EXPERIMENTAL_WARNING,
               label = 'Combined Settings page',
               help = 'On: the pause menu has one Settings page, GTA\'s own settings and this server\'s side by side. Off: Game Settings opens GTA\'s own settings menu, and Server Settings this server\'s. An unfinished prototype: leave it off.' },
+        },
+    },
+    -- A page of its own beside Config (`section`). Read as a player joins (server/server_dev.lua, client/spawn.lua).
+    {
+        id = 'serverDev', label = 'Server Dev Mode', section = 'serverDev',
+        settings = {
+            { path = 'ServerDev.enabled', type = 'bool',
+              label = 'Server Dev Mode',
+              help = 'Puts the whole server in dev mode: shortcuts for building and testing. On: what it does is listed below, each with its own switch. Leave it off on a server people play on.' },
+            { path = 'ServerDev.autoDevMode', type = 'bool', sides = 'server', shownWhen = SERVER_DEV_ON,
+              label = 'Auto Player Dev Mode',
+              help = 'On: anyone allowed dev tools is in developer mode as soon as they join, and after a whip_core restart. They can still turn it off in /w. Everyone else joins as usual.' },
+            { path = 'ServerDev.fastLoad', type = 'bool', shownWhen = SERVER_DEV_ON,
+              label = 'Fast load-in',
+              help = 'On: every player joins straight into the character they last played, where they left it, with no welcome screen, character screen, map or arrival scene. With no character to load, they get the character screen. /logout still goes there, to swap character.' },
         },
     },
 }

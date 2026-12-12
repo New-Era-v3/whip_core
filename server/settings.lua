@@ -620,7 +620,8 @@ function Settings.panelSettings(owner, entries)
 end
 
 --- Every page, as the panel draws it (Settings.panelSettings). Not the items' pages, nor a group
---- edited on a page of its own (`editedIn`: config.lua's items, on the Items page).
+--- edited on a page of its own (`editedIn`: config.lua's items, on the Items page). A group's `section`
+--- goes with it: the panel draws it as a settings page of its own (html/js/wp/config.js).
 ---@return table
 function Settings.panelData()
     local out = {}
@@ -629,7 +630,8 @@ function Settings.panelData()
             local groups = {}
             for _, g in ipairs(page.groups) do
                 if not g.editedIn then
-                    groups[#groups + 1] = { id = g.id, label = g.label, settings = Settings.panelSettings(owner, g.settings) }
+                    groups[#groups + 1] = { id = g.id, label = g.label, section = g.section,
+                                            settings = Settings.panelSettings(owner, g.settings) }
                 end
             end
             out[#out + 1] = { owner = owner, label = page.label, groups = groups }

@@ -203,6 +203,14 @@ local function CompleteJoinSpawn()
     local playerId = PlayerId()
     local ped      = PlayerPedId()
 
+    -- Fast load-in (shared/server_dev.lua) after a restart: the handshake where they stand. Their character is most
+    -- likely there too, and going to the spawn point and back would stream the same world in twice.
+    local fast = ServerDev.isOn('fastLoad')
+    if fast and isRestart and HasCollisionLoadedAroundEntity(ped) then
+        local at = GetEntityCoords(ped)
+        x, y, z, heading = at.x, at.y, at.z, GetEntityHeading(ped)
+    end
+
     -- Hidden, frozen and invincible while it lands in terrain that has not streamed.
     SetPlayerControl(playerId, false, 0)
     PedHold.set('joinSpawn', { hidden = true, noCollision = true, frozen = true, invincible = true })
@@ -218,7 +226,8 @@ local function CompleteJoinSpawn()
 
     -- Bounded, because a client that cannot stream this spot must still finish joining — being
     -- somewhere without collision is recoverable, being stuck on the join camera is not.
-    local deadline = GetGameTimer() + 5000
+    -- Not for a fast load-in: it goes on to where the character is, still held by the menus' hold (below).
+    local deadline = GetGameTimer() + (fast and 0 or 5000)
     while not HasCollisionLoadedAroundEntity(ped) and GetGameTimer() < deadline do
         Wait(0)
     end
@@ -227,6 +236,8 @@ local function CompleteJoinSpawn()
     ped = PlayerPedId()
 
     SetPlayerControl(playerId, true, 0)
+    -- The menus' hold first (ShowCharacterSelect's), so the ped is never loose over ground that is not there.
+    if fast then PedHold.set('charselect', { frozen = true, hidden = true }) end
     PedHold.release('joinSpawn')
 
     -- Black under the loading screen first, and only then the loading screen away. DoScreenFadeOut(0)
@@ -287,8 +298,11 @@ end
 --- The landing page, then the character screen. What both routes below do: a fresh join sometimes
 --- takes the restart route (see isRestart), and a restart is a fresh login anyway.
 --- The landing returns with the screen black; nothing when Config.Landing is switched off.
+---
+--- A fast load-in (shared/server_dev.lua) skips the landing and asks at once. The server answers with their character
+--- instead of the list (server/server_dev.lua), or with the list when it has none to load: then the character screen.
 local function LandThenShowCharacterSelect()
-    if Landing then Landing.Run() end
+    if Landing and not ServerDev.isOn('fastLoad') then Landing.Run() end
     ShowCharacterSelect()
 end
 
@@ -304,8 +318,12 @@ AddEventHandler('playerSpawned', function()
     -- Only do this on the very first spawn (not respawns)
     if hasSpawnedInitial then return end
 
-    -- Player is fully spawned and has control
-    Wait(1000)
+    if ServerDev.isOn('fastLoad') then
+        while not CoreReady do Wait(50) end   -- only every client file having run (client/ready.lua)
+    else
+        -- Player is fully spawned and has control
+        Wait(1000)
+    end
     LandThenShowCharacterSelect()
 end)
 

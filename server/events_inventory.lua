@@ -497,6 +497,13 @@ SecureEvent('whip_core:server:openInventory', {
     TriggerClientEvent('whip_core:client:openInventory', source, payload)
 end)
 
+--- The item definitions, for a game that has an item registered after its character loaded (client/inventory.lua,
+--- itemDefsStale).
+SecureCallback('whip_core:itemDefs', { rateLimit = 1000, burst = 2, whileDead = true }, function(_, player)
+    player._haveItemDefs = true
+    return Inventory.cachedItemDefs()
+end)
+
 --- The close half of the activity log's inv_open. Purely informational — every
 --- session the close might affect (containers, panels, shops) already announces its
 --- own close through its own event; this exists only so a timeline shows how long an

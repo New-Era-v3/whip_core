@@ -1708,8 +1708,9 @@ Config.Creator = {
 -- What the player sees as the picture comes back after picking a character: one of GTA's own character-switch
 -- scenes (animation and camera move, as in story mode) plays where they are. When it ends they have the controls and
 -- the camera eases back behind them when they move. In a car it cuts straight back.
--- Left in a car: if that car is still within `vehicleRange` metres of where they left, they come back in it, in the
--- seat they had or the first free one (`inVehicle`). A car that is gone, too far or full: on foot where they left.
+-- Left in a car (a whip_core restart counts): if that car is still within `vehicleRange` metres of where they left,
+-- they come back in the seat they had (`inVehicle`), or beside it when it is locked or their seat is taken. A car that
+-- is gone or too far: on foot where they left.
 -- Left on a motorbike: it is stood back up and they arrive beside it (`onBike`). Left on foot with a car of theirs
 -- within `nearCarRange` metres: they arrive at it (`nearCar`).
 -- No scene for a brand new character, for someone who left dead, or in water. On foot, a scene whose walk would go
@@ -1815,6 +1816,16 @@ Config.Experimental = {
     cameraCreator    = false,   -- the Camera Creator: camera shots and paths, a row at the end of /w
     systemsCreator   = false,   -- the Systems Creator: /systems
     combinedSettings = false,   -- one Settings page in the pause menu, GTA's settings and this server's together
+}
+
+
+-- 12c. Server Dev Mode: shortcuts for a server you are building on. Leave it off on a server people play on.
+-- Also in /whip > Settings > Server Dev Mode.
+
+Config.ServerDev = {
+    enabled     = false,   -- the switch for all of it: while this is false, the lines below do nothing
+    autoDevMode = true,    -- an admin (whip.devtools) is in developer mode as soon as they join, without the /w switch
+    fastLoad    = true,    -- everyone joins straight into the character they last played, where they left it
 }
 
 

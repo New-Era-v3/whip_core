@@ -971,7 +971,11 @@ AddEventHandler('whip_core:onReady', function()
         onSelect    = function() CreateThread(ToggleDevMenu) end,
     })
 end)
-AddEventHandler('whip_core:player:loaded', function() askAccess() end)
+AddEventHandler('whip_core:player:loaded', function()
+    -- Said again: turned on as they joined (Server Dev Mode), the page may not have been there to hear it.
+    SendNUIMessage({ action = 'devModeState', on = dev.on })
+    askAccess()
+end)
 RegisterNetEvent('whip_core:client:devtoolsGranted', function() askAccess() end)
 -- whip_core restarted under a loaded character: no 'loaded' comes, so ask once now.
 CreateThread(function()

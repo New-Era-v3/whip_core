@@ -692,12 +692,9 @@ RegisterCommand('vehiclehud', function(_, args)
     UI.Notify(_hudOff and 'Vehicle HUD: off (/vehiclehud to turn it back on)' or 'Vehicle HUD: on', 'info')
 end, false)
 
--- Chat help. On load rather than at file scope: whip_chat starts after whip_core (see /loading's).
-AddEventHandler('whip_core:player:loaded', function()
-    TriggerEvent('chat:addSuggestion', '/vehiclehud', 'Turn the vehicle HUD off or on (for performance tests)', {
-        { name = 'on|off', help = 'left out: switches it' },
-    })
-end)
+ChatHelp.add('/vehiclehud', 'Turn the vehicle HUD off or on (for performance tests)', {
+    { name = 'on|off', help = 'left out: switches it' },
+})
 
 --- Tells the server which vehicles this game has (GetAllVehicleModels, add-ons included), once a session, so a
 --- nonexistent car cannot be bought or spawned (Vehicles.modelExists). Only names the server's check accepts go:

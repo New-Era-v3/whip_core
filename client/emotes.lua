@@ -549,19 +549,15 @@ RegisterCommand('whip_emote_cancel', function() Emotes.stop() end, false)
 RegisterKeyMapping('whip_emote_cancel', 'Emotes: Stop the current emote', 'keyboard',
     (Config.Emotes and Config.Emotes.cancelKey) or 'X')
 
--- Chat help. On load rather than at file scope: whip_chat starts after whip_core, and a
--- suggestion sent before it is listening is lost.
-AddEventHandler('whip_core:player:loaded', function()
-    TriggerEvent('chat:addSuggestion', '/e', 'Play an emote', {
-        { name = 'emote', help = 'e.g. drink — "c" stops it, "place <emote>" places it where you aim' },
-    })
-    TriggerEvent('chat:addSuggestion', '/walk', 'Change how you walk', {
-        { name = 'style', help = 'e.g. gangster — "c" goes back to normal' },
-    })
-    TriggerEvent('chat:addSuggestion', '/mood', 'Change your facial expression', {
-        { name = 'mood', help = 'e.g. angry — "c" goes back to normal' },
-    })
-end)
+ChatHelp.add('/e', 'Play an emote', {
+    { name = 'emote', help = 'e.g. drink — "c" stops it, "place <emote>" places it where you aim' },
+})
+ChatHelp.add('/walk', 'Change how you walk', {
+    { name = 'style', help = 'e.g. gangster — "c" goes back to normal' },
+})
+ChatHelp.add('/mood', 'Change your facial expression', {
+    { name = 'mood', help = 'e.g. angry — "c" goes back to normal' },
+})
 
 -- ============================================
 -- The menu (html/js/emotes.js)
