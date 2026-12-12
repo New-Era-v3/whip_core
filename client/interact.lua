@@ -1553,7 +1553,9 @@ CreateThread(function()
     local function fireSelected(data, opt, cb)
         if not targetable(data, true) then return end
         -- Before the callback: opens the panel this interaction opened last time (client/inventory.lua).
-        Inventory.notePanelTrigger(data.id)
+        -- Per option (LOCAL PATCH, from skrimxyz/whip_bins): a prompt whose options do different things
+        -- (nerp_dumpsters: "Close lid" and "Look inside") must not draw the stash one option opened when another is pressed.
+        Inventory.notePanelTrigger(opt and opt.id ~= nil and (data.id .. '#' .. tostring(opt.id)) or data.id)
 
         -- Activity log, under the selected option's label. whip_core's ground pickups, containers and
         -- conversations are skipped: their server handlers write richer rows.

@@ -426,6 +426,9 @@ function StoreMoveSyncClients(source, player, reply, ...)
         -- Not the ignition: it is never on screen as a grid, and has its own channel (afterMove).
         local toMover = (kindId == 'container' or (kindId == 'vehicle' and t.store.handle.storageType ~= 'key'))
             and not wholeFor[t.store.id]
+        -- A resource's own store kind (OpenStore: nerp_dumpsters' bins) too (LOCAL PATCH, from skrimxyz/whip_bins):
+        -- without it the mover's weight bar only changed on reopening.
+        if StoreKindOwners and StoreKindOwners[kindId] then toMover = true end
         if kindId ~= 'player' and kindId ~= 'rawInventory' then
             -- One build for everyone, the mover included.
             Stores.publishSlots(t.store, t.slots, source, toMover and source or nil)
