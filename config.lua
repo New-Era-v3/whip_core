@@ -42,7 +42,7 @@ Config.BlockOwnCharacterTransfers = true
 Config.ContainerSlots = {
     -- Main inventory: five columns, four rows showing, then it scrolls. Any number works.
     player    = 30,
-    accessory = 21,   -- The Equipped strip: Phone, Money and three Keys (Config.AccessoryStrip below),
+    accessory = 22,   -- The Equipped strip: Phone, Money and three Keys (Config.AccessoryStrip below),
                       -- then nerp_clothing's worn clothes (6-16) and nerp_inventory's gear slots (17-21).
 }
 
