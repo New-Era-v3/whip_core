@@ -106,8 +106,10 @@ local function endedBy(cur)
     local def = cur.def
     if def.scenario then
         if age > SCENARIO_GRACE_MS and not IsPedUsingScenario(ped, def.scenario) then return 'over' end
-    elseif cur.dict and age > GRACE_MS and not IsEntityPlayingAnim(ped, cur.dict, def.anim, 3) then
-        return 'over'   -- a one-shot finished, or something else took the ped
+    elseif cur.dict and age > GRACE_MS and GetGameTimer() - (cur.switchedAt or 0) > GRACE_MS
+        and not IsEntityPlayingAnim(ped, cur.dict, def.anim, 3)
+        and not (cur.overlay and IsEntityPlayingAnim(ped, cur.overlay.dict, cur.overlay.anim, 3)) then
+        return 'over'   -- a one-shot finished, or something else took the ped (an overlay counts as the emote)
     end
 
     -- Standing up out of a full-body emote is how you leave it: push to move and it ends. (A prop-only
@@ -219,6 +221,8 @@ function Emotes.stop()
     local def = cur.def
     if cur.dict then
         if IsEntityPlayingAnim(ped, cur.dict, def.anim, 3) then StopAnimTask(ped, cur.dict, def.anim, 1.0) end
+        local o = cur.overlay
+        if o and IsEntityPlayingAnim(ped, o.dict, o.anim, 3) then StopAnimTask(ped, o.dict, o.anim, 1.0) end
         RemoveAnimDict(cur.dict)
     elseif def.scenario and IsPedUsingScenario(ped, def.scenario) then
         ClearPedTasks(ped)
@@ -228,6 +232,34 @@ function Emotes.stop()
     -- This emote's freeze only: death holds its own while the player is down (client/death.lua).
     if cur.froze then PedHold.release('emotePlace') end
     pushMenuState()
+    return true
+end
+
+--- AN EMOTE'S OVERLAY (Nov 30, whip_phone: the thumbs typing on the phone held by the "phone" emote): another clip
+--- played in the emote's place, with the emote's own flags, while the emote (and its props) stays the one playing;
+--- the watcher counts the overlay as the emote. nil ends it: the emote's own clip plays again. Clip emotes only (not
+--- a scenario, a prop-only or a placed one). Waits for the dict, so call it from a thread. Answers whether it took.
+---@param dict string|nil
+---@param anim string|nil
+---@return boolean
+function Emotes.overlay(dict, anim)
+    local cur = current
+    if not cur or not cur.dict or cur.at then return false end
+    local def = cur.def
+    if dict and anim then
+        if cur.overlay and cur.overlay.dict == dict and cur.overlay.anim == anim then return true end
+        if not LoadAnimDict(dict, 1000) or current ~= cur then return false end
+        cur.overlay = { dict = dict, anim = anim }
+        cur.switchedAt = GetGameTimer()
+        TaskPlayAnim(PlayerPedId(), dict, anim, 4.0, -4.0, -1, flagOf(def), 0.0, false, false, false)
+        return true
+    end
+    local o = cur.overlay
+    if not o then return true end
+    cur.overlay = nil
+    cur.switchedAt = GetGameTimer()
+    TaskPlayAnim(PlayerPedId(), cur.dict, def.anim, 4.0, -4.0, -1, flagOf(def), 0.0, false, false, false)
+    if o.dict ~= cur.dict then RemoveAnimDict(o.dict) end
     return true
 end
 
@@ -750,3 +782,4 @@ end)
 exports('PlayEmote', function(cmd) return Emotes.play(tostring(cmd or ''):lower()) end)
 exports('CancelEmote', function() return Emotes.stop() end)
 exports('IsEmoting', function() return Emotes.current() or false end)
+exports('EmoteOverlay', function(dict, anim) return Emotes.overlay(dict, anim) end)
