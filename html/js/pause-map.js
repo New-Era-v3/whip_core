@@ -64,7 +64,7 @@ export function toWorld(px, py) {
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const WAYPOINT_COLOUR = '#a44cf2';   // GTA's own waypoint and route purple
-const ROUTE_WIDTH = 5;               // px, the GPS line
+const ROUTE_WIDTH = 9;               // px, the GPS line (nerp: was 5)
 const LINE_WIDTH = 4;                // px, a page's own lines (a car's takes on the /whip panel's map)
 
 // ---- the 3D map, one for the page ----

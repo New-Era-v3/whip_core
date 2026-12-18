@@ -42,7 +42,7 @@ import { pref, onPrefs } from './prefs.js';
 /** A frame this early is still on time: the browser's own frames wobble by a millisecond or two. */
 const FRAME_SLACK_MS = 2;
 /** The GPS line, px wide (the preview's grows with it). */
-const ROUTE_WIDTH = 4;
+const ROUTE_WIDTH = 7;   // nerp: was 4
 /** A far mark pinned with its middle this far inside the map's edge (px): ON the edge, standing out over the border
  *  rather than cut by it (the marks are not clipped to the map: .mm-marks). North the same. */
 const EDGE_INSET = 3;
@@ -74,7 +74,7 @@ function settings() {
         fastM: Math.max(10, num('mm.viewFast', 800)),
         from,
         to: Math.max(from + 1, num('mm.speedTo', 100) * u),
-        tiltFoot: num('mm.tiltFoot', 0),
+        tiltFoot: num('mm.tiltFoot', 20),   // nerp: was 0 (flat)
         tiltVehicle: num('mm.tiltVehicle', 38),
         tiltWithSpeed: pref('mm.tiltWithSpeed', false) === true,
         tiltFast: num('mm.tiltFast', 50),

@@ -169,7 +169,7 @@ PlayerPrefs.define({
 PlayerPrefs.define({
     key = 'mm.tiltFoot', group = 'Minimap', type = 'slider', label = 'Tilt on foot',
     help = 'How far the minimap leans back on foot: 0 is straight down.',
-    min = 0, max = 60, step = 1, unit = '°', default = 0, page = true, forced = server('tiltFoot'),
+    min = 0, max = 60, step = 1, unit = '°', default = 20, page = true, forced = server('tiltFoot'),
 })
 
 PlayerPrefs.define({
