@@ -601,11 +601,7 @@ SecureEvent('whip_core:server:creatorDone', {
 end)
 
 --- Client requests character deletion — by charId, checked as this account's own.
-SecureEvent('whip_core:server:deleteCharacter', {
-    rateLimit = 2000,
-    requirePlayer = false,
-    params = { {'charId', 'id'} },
-}, function(source, _, charId)
+local function deleteFromSelection(source, charId)
     -- Only from the character screen, like select and create.
     if Players[source] then
         RecordEventRejection('whip_core:server:deleteCharacter', source, 'character loaded')
@@ -621,6 +617,8 @@ SecureEvent('whip_core:server:deleteCharacter', {
     if not Character.isOwnLive(pending.userId, charId) then
         return false, 'That character could not be found'
     end
+
+    if PendingPlayers[source] ~= pending or Players[source] then return false, 'Session changed.' end
 
     -- Not while it is loading or being played, on any connection of the account.
     if PlayersByCharId[charId] or LoadingCharIds[charId] then
@@ -650,9 +648,11 @@ SecureEvent('whip_core:server:deleteCharacter', {
         if LoadingCharIds[charId] == 'deleting' then LoadingCharIds[charId] = nil end
         -- Then the news, for satellites.
         WhipEmit('whip_core:character:deleted', { source = source, charId = charId })
+        if PendingPlayers[source] ~= pending then return end
         ShowSuccess(source, 'Character deleted successfully.')
         -- Refresh character list, in a pcall: on a database error the client is told to ask again.
         local listed, chars = pcall(Character.list, pending.userId)
+        if PendingPlayers[source] ~= pending then return end
         if listed then
             TriggerClientEvent('whip_core:client:receiveCharacters', source, chars, Config.MaxCharacters)
         else
@@ -662,6 +662,42 @@ SecureEvent('whip_core:server:deleteCharacter', {
     else
         return false, 'Failed to delete: ' .. (err or 'Unknown error')
     end
+end
+
+SecureEvent('whip_core:server:deleteCharacter', {
+    rateLimit = 2000,
+    requirePlayer = false,
+    params = { {'charId', 'id'} },
+}, function(source, _, charId)
+    return deleteFromSelection(source, charId)
+end)
+
+SecureEvent('whip_core:server:pauseDelete', {
+    rateLimit = 3000, whileDead = true,   -- as logout: you can always leave
+    params = { {'session', 'id'}, {'phrase', 'enum', {'Delete my character'}} },
+}, function(source, player, session, phrase)
+    if phrase ~= 'Delete my character' or player.session ~= session then
+        return false, 'Reopen the pause menu and confirm your current character.'
+    end
+    local charId = player.charId
+    player:logout()
+    local pending = PendingPlayers[source]
+    if player.dropped or Players[source] or not pending or pending.userId ~= player.userId then return end
+    return deleteFromSelection(source, charId)
+end)
+
+SecureEvent('whip_core:server:pauseProfile', {
+    rateLimit = 1500, whileDead = true,
+}, function(source, player)
+    local balance = exports.whip_core:GetBalance(source)
+    if Players[source] ~= player or player.closing then return end
+    local ok, minutes = pcall(function() return exports.nerp_coreconfigs:PauseMinutes(source) end)
+    if Players[source] ~= player or player.closing then return end
+    TriggerClientEvent('whip_core:client:pauseProfile', source, player.session, {
+        bank = balance, minutes = ok and minutes or false,
+        -- the Citizen ID is the character's bank account number (WB-123456), as the character select shows it
+        citizenId = player.accountNumber,
+    })
 end)
 
 -- ============================================

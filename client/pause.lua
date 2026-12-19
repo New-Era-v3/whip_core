@@ -268,6 +268,13 @@ local function closeMenu()
     SendNUIMessage({ action = 'pauseClose' })
 end
 
+--- The HUD's accent when it is Gold or Rose (nerp_hud), so the menu opens in the colour the HUD has; else nil.
+local function hudAccent()
+    if GetResourceState('nerp_hud') ~= 'started' then return nil end
+    local ok, v = pcall(function() return exports.nerp_hud:GetAccent() end)
+    if ok and (v == 'gold' or v == 'rose') then return v end
+end
+
 local function openMenu()
     if open or not PlayerLoaded then return end
     if not IsGameInputFree() then return end   -- a screen, bar or mode has the keys: Esc is theirs
@@ -277,8 +284,13 @@ local function openMenu()
     Focus.take('pause', { screen = true })
     TriggerScreenblurFadeIn(200)
     -- Read at each open, so the switch in /whip → Settings → Experimental features shows at the next one.
-    SendNUIMessage({ action = 'pauseOpen',
+    local job = exports.whip_core:GetPlayerJob()
+    SendNUIMessage({ action = 'pauseOpen', session = PlayerData.session,
+        name = PlayerData.fullName, cash = PlayerData.cash, serverId = GetPlayerServerId(PlayerId()),
+        theme = hudAccent(),
+        duty = job and (job.roleName .. ', ' .. job.name) or 'Off duty',
         combinedSettings = type(Config.Experimental) == 'table' and Config.Experimental.combinedSettings == true })
+    TriggerServerEvent('whip_core:server:pauseProfile')
     feedGen = feedGen + 1
     local gen = feedGen
     CreateThread(function() feed(gen) end)   -- first, so nothing below can stop it
@@ -347,17 +359,38 @@ RegisterNUICallback('pauseSettings', function(_, cb)
     openGtaMenu('FE_MENU_VERSION_LANDING_MENU')
 end)
 
+--- Report: what /report does (nerp_admin's command), with the menu shut first so the form can take the mouse.
+RegisterNUICallback('pauseReport', function(_, cb)
+    cb('ok')
+    closeMenu()
+    SetTimeout(200, function() ExecuteCommand('report') end)
+end)
+
+--- The menu's Gold / Rose switch is the HUD's accent too.
+RegisterNUICallback('pauseTheme', function(data, cb)
+    cb('ok')
+    local t = type(data) == 'table' and data.theme
+    if (t ~= 'gold' and t ~= 'rose') or GetResourceState('nerp_hud') ~= 'started' then return end
+    pcall(function() exports.nerp_hud:SetAccent(t) end)
+end)
+
 RegisterNUICallback('pauseLeave', function(_, cb)
     cb('ok')
     TriggerServerEvent('whip_core:server:leaveServer')
 end)
 
---- Swap Character, after the page asked: /logout's own way back to the
---- character screen (client/main.lua), with the menu shut first.
-RegisterNUICallback('pauseSwap', function(_, cb)
+RegisterNetEvent('whip_core:client:pauseProfile', function(session, profile)
+    if open and PlayerLoaded and PlayerData.session == session then
+        SendNUIMessage({ action = 'pauseProfile', profile = profile })
+    end
+end)
+
+RegisterNUICallback('pauseDelete', function(data, cb)
     cb('ok')
+    if not open or not PlayerLoaded or type(data) ~= 'table' or data.session ~= PlayerData.session
+        or data.phrase ~= 'Delete my character' then return end
     closeMenu()
-    if PlayerLoaded then TriggerServerEvent('whip_core:server:logout') end
+    TriggerServerEvent('whip_core:server:pauseDelete', data.session, data.phrase)
 end)
 
 RegisterNUICallback('pauseWaypoint', function(data, cb)

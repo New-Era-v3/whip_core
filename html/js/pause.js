@@ -1,7 +1,7 @@
 // ========================================
 // PAUSE MENU — whip's, in place of GTA's (client/pause.lua)
 //
-// Left: the whip logo with its loading light, then Resume / Map / Controller / Swap Character /
+// Left: the whip logo with its loading light, then Resume / Map / Controller / Delete Character /
 // Game Settings / Server Settings / Quit, and where the player is. Game Settings opens GTA's own settings menu in the
 // pause menu's place; Server Settings slides the menu away for the Settings page (settings-page.js) with this server's
 // settings, as Controller does. With the experimental Combined Settings page on (Config.Experimental.combinedSettings,
@@ -9,7 +9,7 @@
 // Behind it, filling the screen, the map — centred on the
 // player in the middle of the screen. Map slides the menu away and makes the map live: drag, zoom,
 // double-click for a waypoint, a legend. Controller slides it away too and hides the map for the
-// controller screen (pad-layout.js). Swap Character and Quit
+// controller screen (pad-layout.js). Delete Character and Quit
 // ask first. The map is 3D (pause-map.js): on the map V or a pad's LB tilts it, and a right-drag or the right
 // stick turns and tilts it; back to the menu it is flat again.
 //
@@ -29,28 +29,40 @@ import { SettingsPage } from './settings-page.js';
 
 // The menu, by the Combined Settings page switch: off, GTA's own settings menu and this server's settings apart;
 // on, one Settings page with both (settings-page.js).
+const ICO = {
+    resume: '<path d="M7 5l12 7-12 7z"/>',
+    map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+    controller: '<rect x="3" y="7" width="18" height="10" rx="5"/><path d="M8 10v4M6 12h4M16 11h.01M18 13h.01"/>',
+    settings: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+    server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+    quit: '<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
+};
+// Delete Character is the last entry, shown small under the location (not in the list); keys and the pad still reach it.
+const REMOVE = { id: 'remove', label: 'Delete character' };
 const MENU_APART = [
-    { id: 'resume', label: 'Resume' },
-    { id: 'map', label: 'Map' },
-    { id: 'controller', label: 'Controller' },
-    { id: 'swap', label: 'Swap Character' },
-    { id: 'gameSettings', label: 'Game Settings' },
-    { id: 'serverSettings', label: 'Server Settings' },
-    { id: 'quit', label: 'Quit' },
+    { id: 'resume', label: 'Resume', icon: ICO.resume, desc: 'Jump back into the city' },
+    { id: 'map', label: 'Map', icon: ICO.map, desc: 'Waypoints and your position' },
+    { id: 'controller', label: 'Controller', icon: ICO.controller, desc: 'Keybinds and input settings' },
+    { id: 'gameSettings', label: 'Game Settings', icon: ICO.settings, desc: 'Graphics, audio and display' },
+    { id: 'serverSettings', label: 'Server Settings', icon: ICO.server, desc: 'HUD, voice and server preferences' },
+    { id: 'quit', label: 'Quit', icon: ICO.quit, desc: 'Disconnect from the server' },
+    REMOVE,
 ];
 const MENU_COMBINED = [
-    { id: 'resume', label: 'Resume' },
-    { id: 'map', label: 'Map' },
-    { id: 'controller', label: 'Controller' },
-    { id: 'swap', label: 'Swap Character' },
-    { id: 'settings', label: 'Settings' },
-    { id: 'quit', label: 'Quit' },
+    { id: 'resume', label: 'Resume', icon: ICO.resume, desc: 'Jump back into the city' },
+    { id: 'map', label: 'Map', icon: ICO.map, desc: 'Waypoints and your position' },
+    { id: 'controller', label: 'Controller', icon: ICO.controller, desc: 'Keybinds and input settings' },
+    { id: 'settings', label: 'Settings', icon: ICO.settings, desc: 'Graphics, audio, HUD and voice' },
+    { id: 'quit', label: 'Quit', icon: ICO.quit, desc: 'Disconnect from the server' },
+    REMOVE,
 ];
 
 /** The questions asked before something that cannot be taken back. */
 const CONFIRMS = {
-    swap: { q: 'Are you sure you wish to swap characters?', sub: 'You will go back to the character screen.',
-        yes: 'Swap', callback: 'pauseSwap', danger: false },
+    remove: { q: 'Delete this character?', sub: 'You will lose access to this character, their jobs and property. You cannot undo this.',
+        yes: 'Continue', danger: false },
+    erase: { q: 'Final confirmation', sub: 'Type “Delete my character” exactly to enable deletion.',
+        yes: 'Delete character', callback: 'pauseDelete', danger: true },
     quit: { q: 'Leave the server?', sub: "You will go back to FiveM's server list.",
         yes: 'Leave', callback: 'pauseLeave', danger: true },
 };
@@ -91,13 +103,13 @@ root.innerHTML = `
             <svg viewBox="0 0 1000 250" xmlns="http://www.w3.org/2000/svg">
                 <defs>
                     <linearGradient id="pm-gold" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0" stop-color="#fff3b0"/>
-                        <stop offset="0.45" stop-color="#f5c542"/>
-                        <stop offset="0.55" stop-color="#d4a017"/>
-                        <stop offset="1" stop-color="#8a6212"/>
+                        <stop offset="0" style="stop-color:var(--nerp-gold-hi)"/>
+                        <stop offset="0.45" style="stop-color:var(--nerp-gold)"/>
+                        <stop offset="0.55" style="stop-color:var(--nerp-gold-mid)"/>
+                        <stop offset="1" style="stop-color:var(--nerp-gold-deep)"/>
                     </linearGradient>
-                    <linearGradient id="pm-rule-l" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f5c542" stop-opacity="0"/><stop offset="1" stop-color="#f5c542" stop-opacity="0.9"/></linearGradient>
-                    <linearGradient id="pm-rule-r" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f5c542" stop-opacity="0.9"/><stop offset="1" stop-color="#f5c542" stop-opacity="0"/></linearGradient>
+                    <linearGradient id="pm-rule-l" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#aab0b8" stop-opacity="0"/><stop offset="1" stop-color="#aab0b8" stop-opacity="0.55"/></linearGradient>
+                    <linearGradient id="pm-rule-r" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#aab0b8" stop-opacity="0.55"/><stop offset="1" stop-color="#aab0b8" stop-opacity="0"/></linearGradient>
                     <linearGradient id="pm-shine" gradientUnits="userSpaceOnUse" x1="-300" y1="0" x2="0" y2="60">
                         <stop offset="0" stop-color="#fff" stop-opacity="0"/>
                         <stop offset="0.5" stop-color="#fffbe6" stop-opacity="0.9"/>
@@ -108,24 +120,83 @@ root.innerHTML = `
                 </defs>
                 <text x="500" y="150" text-anchor="middle" textLength="980" lengthAdjust="spacingAndGlyphs">NEW ERA</text>
                 <text class="pm-shine" x="500" y="150" text-anchor="middle" textLength="980" lengthAdjust="spacingAndGlyphs">NEW ERA</text>
-                <!-- ROLEPLAY between two gold rules, as the phone's and the pages' New Era lockup (nerp_theme gold-kit .nerp-brand) -->
+                <!-- ENHANCED, grey, between two grey rules (the phone's and the pages' New Era lockup, nerp_theme gold-kit .nerp-brand) -->
                 <rect class="pm-rule" x="70" y="213" width="250" height="3" fill="url(#pm-rule-l)"/>
                 <rect class="pm-rule" x="680" y="213" width="250" height="3" fill="url(#pm-rule-r)"/>
-                <text class="pm-sub" x="500" y="228" text-anchor="middle" textLength="300" lengthAdjust="spacing">ROLEPLAY</text>
+                <text class="pm-sub" x="500" y="228" text-anchor="middle" textLength="300" lengthAdjust="spacing">ENHANCED</text>
             </svg>
         </div>
+        <section class="pm-profile">
+            <div class="pm-theme" role="group" aria-label="Menu colour"><button type="button" data-t="gold" aria-label="Gold" title="Gold" aria-pressed="true"></button><button type="button" data-t="rose" aria-label="Rose" title="Rose" aria-pressed="false"></button></div>
+            <div class="pm-person"><b class="pm-avatar"></b><div><strong class="pm-name"></strong><span class="pm-duty"></span></div></div>
+            <div class="pm-stats"><div>Cash<b class="pm-cash"></b></div><div>Bank<b class="pm-bank"></b></div><div>Played<b class="pm-hours"></b></div></div>
+            <div class="pm-ids"><span>Citizen ID<b class="pm-whip">—</b></span><span>Server ID<b class="pm-sid">—</b></span></div>
+        </section>
         <nav class="pm-menu"></nav>
         <div class="pm-confirm">
             <p class="pm-confirm-q"></p>
             <p class="pm-confirm-sub"></p>
+            <input hidden class="pm-phrase" aria-label="Type Delete my character" autocomplete="off" spellcheck="false">
             <div class="pm-confirm-row"><button class="pm-btn" data-c="0"></button><button class="pm-btn" data-c="1">Stay</button></div>
         </div>
         <div class="pm-where"><div class="pm-zone"></div><div class="pm-street"></div></div>
+        <div class="pm-foot">
+            <button class="pm-del" type="button" data-action="remove">${REMOVE.label}</button>
+        </div>
+        <div class="pm-links" aria-label="Community links">
+            <button class="pm-link" type="button" data-link="discord"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.211.375-.445.864-.608 1.248a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.248.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.077.077 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.29a.074.074 0 0 1 .078-.01c3.927 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .079.009c.12.098.246.197.373.291a.077.077 0 0 1-.006.127c-.597.353-1.22.65-1.873.893a.077.077 0 0 0-.04.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03ZM8.02 15.332c-1.182 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.419 0 1.334-.956 2.419-2.157 2.419Zm7.975 0c-1.182 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.419 0 1.334-.947 2.419-2.157 2.419Z"/></svg>Discord</button>
+            <button class="pm-link" type="button" data-link="tebex"><span class="pm-tebex" aria-hidden="true"><img src="https://cfx-nui-nerp_loadingscreen/web/assets/tebex-icon.png" alt=""></span>Store</button>
+            <button class="pm-link" type="button" data-link="report"><svg class="pm-stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2.5 4.5L17 13H5"/></svg>Report</button>
+        </div>
     </aside>`;
 document.body.appendChild(root);
 
 const menuEl = root.querySelector('.pm-menu');
+const sideEl = root.querySelector('.pm-side');
+const delEl = root.querySelector('.pm-del');
+const linkEls = [...root.querySelectorAll('.pm-link')];   // Discord, Store, Report: one more row below Delete
+let linkCol = 0;                                        // the one the row was last on
+
+// Gold or Rose, kept in this browser between sessions.
+const themeBtns = [...root.querySelectorAll('.pm-theme button')];
+// `tell`: the player chose it, so the HUD's accent follows (client/pause.lua). The HUD's own value comes in without it.
+function setTheme(t, tell) {
+    root.dataset.theme = t;
+    if (tell) nuiCallback('pauseTheme', { theme: t });
+    themeBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
+    try { localStorage.setItem('nerpPauseTheme', t); } catch (e) { /* storage off: the choice lasts until the page reloads */ }
+}
+themeBtns.forEach(b => b.addEventListener('click', () => setTheme(b.dataset.t, true)));
+const toggleTheme = () => setTheme(root.dataset.theme === 'rose' ? 'gold' : 'rose', true);
+
+// The links are the loading screen's. FiveM opens a URL through its browser bridge; a plain browser gets a new tab.
+const LINKS = { discord: 'https://discord.gg/nerp', tebex: 'https://new-era.tebex.io' };
+function openLink(url) {
+    if (typeof window.invokeNative === 'function') window.invokeNative('openUrl', url);
+    else window.open(url, '_blank', 'noopener');
+}
+// Report is what /report does: the client closes the menu and runs that command (client/pause.lua).
+const report = () => { sound('select'); nuiCallback('pauseReport', {}); };
+let savedTheme;
+try { savedTheme = localStorage.getItem('nerpPauseTheme'); } catch (e) { /* none */ }
+setTheme(savedTheme === 'rose' ? 'rose' : 'gold');
 const confirmBtns = [...root.querySelectorAll('.pm-confirm .pm-btn')];
+const phrase = root.querySelector('.pm-phrase');
+const money = n => Number.isFinite(n) ? '$' + n.toLocaleString('en-US') : '—';
+/** Years, months, days, hours from the largest that is not zero: 3 days 3 hours is "3d 3h". shortcut: a month is 30 days, a year 365; the last month of a year runs to 35 days. */
+function played(minutes) {
+    if (!Number.isFinite(minutes)) return '—';
+    const days = Math.floor(minutes / 1440), rest = days % 365, mo = Math.min(11, Math.floor(rest / 30));
+    const parts = [[Math.floor(days / 365), 'y'], [mo, 'mo'], [rest - mo * 30, 'd'], [Math.floor(minutes / 60) % 24, 'h']];
+    const first = parts.findIndex(p => p[0] > 0);
+    return first < 0 ? '<1h' : parts.slice(first).map(p => p.join('')).join(' ');
+}
+let session;
+phrase.addEventListener('input', () => {
+    confirmBtns[0].disabled = phrase.value !== 'Delete my character';
+});
+for (const event of ['paste', 'drop']) phrase.addEventListener(event, e => e.preventDefault());
+
 const confirmQ = root.querySelector('.pm-confirm-q');
 const confirmSub = root.querySelector('.pm-confirm-sub');
 const zoneEl = root.querySelector('.pm-zone');
@@ -171,6 +242,12 @@ function setMode(m, instant) {
     const was = mode;
     // Out of the menu to a screen (map, controller, settings, a confirm) is a select; back to it is a back.
     if (!instant && m !== was) sound(m === 'menu' ? 'back' : 'select');
+    if (m !== 'confirm') {
+        phrase.blur();
+        phrase.value = '';
+        phrase.hidden = true;
+        asking = null;
+    }
     mode = m;
     root.dataset.mode = m;
     map.setInteractive(m === 'map');
@@ -202,8 +279,12 @@ function setMode(m, instant) {
 /** The menu's buttons, for the items `combined` asks for. */
 function buildMenu() {
     menu = combined ? MENU_COMBINED : MENU_APART;
-    menuEl.innerHTML = menu.map((it, i) => `<button class="pm-item" data-i="${i}">${it.label}</button>`).join('');
-    items = [...menuEl.querySelectorAll('.pm-item')];
+    menuEl.innerHTML = menu.map((it, i) => it.icon ? `<button class="pm-item" data-action="${it.id}" data-i="${i}">
+        <span class="pm-top"><svg class="pm-ico" viewBox="0 0 24 24">${it.icon}</svg><span class="pm-lbl">${it.label}</span><svg class="pm-chev" viewBox="0 0 14 24"><path d="M3 3l8 9-8 9"/></svg></span>
+        <span class="pm-desc"><span>${it.desc}</span></span></button>` : '').join('');
+    delEl.dataset.i = menu.length - 1;   // REMOVE is last
+    linkEls.forEach((el, c) => { el.dataset.i = menu.length + c; });
+    items = [...menuEl.querySelectorAll('.pm-item'), delEl, ...linkEls];
 }
 
 function drawMenu() {
@@ -212,12 +293,17 @@ function drawMenu() {
 
 function ask(id) {
     asking = CONFIRMS[id];
+    phrase.hidden = id !== 'erase';
+    phrase.value = '';
+    confirmBtns[0].disabled = !phrase.hidden;
+    confirmBtns[1].textContent = id === 'quit' ? 'Stay' : 'Cancel';
     confirmSel = 1;
     confirmQ.textContent = asking.q;
     confirmSub.textContent = asking.sub;
     confirmBtns[0].textContent = asking.yes;
     confirmBtns[0].classList.toggle('pm-btn-danger', asking.danger);
     setMode('confirm');
+    if (!phrase.hidden) phrase.focus();
 }
 
 function drawConfirm() {
@@ -225,6 +311,7 @@ function drawConfirm() {
 }
 
 function choose(i) {
+    if (i >= menu.length) { useLink(items[i]); return; }
     const id = menu[i].id;
     if (id === 'resume') nuiCallback('pauseResume', {});
     else if (id === 'map') setMode('map');
@@ -235,7 +322,16 @@ function choose(i) {
 }
 
 function answerConfirm(i) {
-    if (i === 0 && asking) { sound('select'); nuiCallback(asking.callback, {}); }
+    if (!open || mode !== 'confirm' || !asking) return;
+    if (i === 0 && asking === CONFIRMS.remove) return ask('erase');
+    if (i === 0 && asking === CONFIRMS.erase) {
+        if (phrase.value !== 'Delete my character') return;
+        asking = null;
+        confirmBtns[0].disabled = true;
+        nuiCallback('pauseDelete', { session, phrase: phrase.value });
+        return;
+    }
+    if (i === 0) { sound('select'); nuiCallback(asking.callback, {}); }
     else setMode('menu');
 }
 
@@ -359,13 +455,31 @@ map.onBlipClick = (b) => {
 
 // ---- moving the selection: keys, the pad and the mouse alike, each move with its tick ----
 
-/** The menu's selection to item i, wrapping round. */
+/** The menu's selection to item i (a link's index is menu.length + its place in the row). */
 function selectItem(i) {
-    i = (i + menu.length) % menu.length;
-    if (i === sel) return;
+    if (i === sel || i < 0 || i >= items.length) return;
     sel = i;
+    if (i >= menu.length) linkCol = i - menu.length;
     drawMenu();
     sound('nav');
+}
+
+/** Up or down one row: the links are one row, the row after Delete, and it wraps. */
+function moveRow(d) {
+    const rows = menu.length + 1;
+    const row = ((sel < menu.length ? sel : menu.length) + d + rows) % rows;
+    selectItem(row < menu.length ? row : menu.length + linkCol);
+}
+
+/** Left or right along the links; elsewhere in the menu they do nothing. */
+function moveCol(d) {
+    if (sel >= menu.length) selectItem(menu.length + Math.max(0, Math.min(linkEls.length - 1, linkCol + d)));
+}
+
+/** What a link does: Report is /report, the others open the loading screen's links. */
+function useLink(el) {
+    if (el.dataset.link === 'report') report();
+    else { sound('select'); openLink(LINKS[el.dataset.link]); }
 }
 
 /** The confirm's selection to answer i (0 or 1). */
@@ -384,12 +498,14 @@ function toggleLegend() {
 // ---- mouse ----
 
 // On the menu, not each button: they are made again at each open (buildMenu).
-menuEl.addEventListener('mouseover', (e) => {
-    const el = e.target.closest('.pm-item');
+sideEl.addEventListener('mouseover', (e) => {
+    const el = e.target.closest('.pm-item, .pm-del, .pm-link');
     if (el && mode === 'menu') selectItem(Number(el.dataset.i));
 });
-menuEl.addEventListener('click', (e) => {
-    const el = e.target.closest('.pm-item');
+sideEl.addEventListener('click', (e) => {
+    const link = e.target.closest('.pm-link');
+    if (link) { useLink(link); return; }
+    const el = e.target.closest('.pm-item, .pm-del');
     if (el && mode === 'menu') { sel = Number(el.dataset.i); choose(sel); }
 });
 confirmBtns.forEach((el, i) => {
@@ -437,16 +553,22 @@ NuiRouter.registerKeyScope({
         if (mode === 'settings') { if (!settingsScreen.onKey(e)) setMode('menu'); return; }
         const k = e.key.toLowerCase();
         if (mode === 'confirm') {
+            if (!phrase.hidden && !['escape', 'tab', 'enter'].includes(k)) return;
+            if (e.repeat) return;
             if (k === 'arrowleft' || k === 'arrowright' || k === 'tab') { selectAnswer(1 - confirmSel); e.preventDefault(); }
             else if (k === 'enter' || k === ' ') answerConfirm(confirmSel);
             else if (k === 'escape') setMode('menu');
             return;
         }
-        if (k === 'arrowup' || k === 'w') selectItem(sel - 1);
-        else if (k === 'arrowdown' || k === 's') selectItem(sel + 1);
+        if (k === 'arrowup' || k === 'w') moveRow(-1);
+        else if (k === 'arrowdown' || k === 's') moveRow(1);
+        else if (k === 'arrowleft' || k === 'a') moveCol(-1);
+        else if (k === 'arrowright' || k === 'd') moveCol(1);
         else if (k === 'enter' || k === ' ') choose(sel);
         else if (k === 'escape') nuiCallback('pauseResume', {});
         else if (k === 'm') setMode('map');
+        else if (k === 'r') report();
+        else if (k === 't') toggleTheme();
     },
     onNav: (nav) => {
         if (mode === 'pad') { if (!padScreen.nav(nav)) setMode('menu'); return; }
@@ -474,10 +596,14 @@ NuiRouter.registerKeyScope({
             else if (nav === 'back') setMode('menu');
             return;
         }
-        if (nav === 'up') selectItem(sel - 1);
-        else if (nav === 'down') selectItem(sel + 1);
+        if (nav === 'up') moveRow(-1);
+        else if (nav === 'down') moveRow(1);
+        else if (nav === 'left') moveCol(-1);
+        else if (nav === 'right') moveCol(1);
         else if (nav === 'select') choose(sel);
         else if (nav === 'back') nuiCallback('pauseResume', {});
+        else if (nav === 'tabPrev' || nav === 'tabNext') toggleTheme();
+        else if (nav === 'buttonX') report();
     },
     // On the map the sticks and triggers come as numbers (router.js activeNavAnalog): the further they
     // go, the faster — squared, so a light touch is fine control. The right stick turns (as a right-drag does)
@@ -499,13 +625,29 @@ NuiRouter.registerKeyScope({
                 ['x', 'Centre'], ['y', 'Legend'], ['b', 'Back']];
         }
         if (mode === 'confirm') return [['dpad', 'Choose'], ['a', 'Select'], ['b', 'Back']];
-        return [['dpad', 'Choose'], ['a', 'Select'], ['b', 'Resume']];
+        return [['dpad', 'Choose'], ['a', 'Select'], ['x', 'Report'], ['lb', 'Colour'], ['b', 'Resume']];
     },
 });
 
 // ---- messages ----
 
+NuiRouter.register('pauseProfile', ({ profile }) => {
+    if (!open) return;
+    root.querySelector('.pm-bank').textContent = money(profile.bank);
+    root.querySelector('.pm-hours').textContent = played(profile.minutes);
+    root.querySelector('.pm-whip').textContent = profile.citizenId || '—';
+});
+
 NuiRouter.register('pauseOpen', (d) => {
+    session = d.session;
+    if (d.theme === 'gold' || d.theme === 'rose') setTheme(d.theme);   // the HUD's accent, when nerp_hud has one
+    const name = d.name || 'Character';
+    root.querySelector('.pm-name').textContent = name;
+    root.querySelector('.pm-avatar').textContent = name.split(/\s+/).slice(0, 2).map(n => n[0]).join('').toUpperCase();
+    root.querySelector('.pm-duty').textContent = d.duty || 'Off duty';
+    root.querySelector('.pm-cash').textContent = money(d.cash);
+    root.querySelector('.pm-bank').textContent = root.querySelector('.pm-hours').textContent = root.querySelector('.pm-whip').textContent = '—';
+    root.querySelector('.pm-sid').textContent = Number.isFinite(d.serverId) ? d.serverId : '—';
     open = true;
     centred = false;
     combined = !!(d && d.combinedSettings);
@@ -518,6 +660,10 @@ NuiRouter.register('pauseOpen', (d) => {
 });
 
 NuiRouter.register('pauseClose', () => {
+    phrase.blur();
+    phrase.value = '';
+    phrase.hidden = true;
+    asking = null;
     open = false;
     root.classList.remove('open');
     light.stop();

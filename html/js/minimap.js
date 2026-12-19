@@ -404,6 +404,13 @@ NuiRouter.register('minimapBox', (d) => {
     placeBox();
 });
 
+// nerp_hud's /hud moved the radar group: its shift, as fractions of the screen, for nerp_hud's CSS (whip/hud.css, whip/status.css).
+NuiRouter.register('nerpRadarShift', (d) => {
+    if (!d || typeof d.x !== 'number' || typeof d.y !== 'number') return;
+    document.documentElement.style.setProperty('--nerp-rfx', String(d.x));
+    document.documentElement.style.setProperty('--nerp-rfy', String(d.y));
+});
+
 NuiRouter.register('minimapPose', (d) => {
     if (!d || typeof d.x !== 'number') return;
     lastPlayer = { x: d.x, y: d.y, heading: d.heading || 0 };

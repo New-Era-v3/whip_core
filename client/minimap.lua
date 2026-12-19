@@ -704,3 +704,10 @@ RegisterNUICallback('minimapPreview', function(data, cb)
     sendBox(true)
     CreateThread(function() dataLoop(function() return gen == previewGen end) end)
 end)
+
+-- nerp_hud's /hud moved the radar group (client/layout.lua there), so the map and the voice dots move with it. x and y are
+-- fractions of the screen; the page makes them CSS variables (html/js/minimap.js) that nerp_hud's WHIP layer reads.
+AddEventHandler('nerp_hud:client:radarShift', function(x, y)
+    if type(x) ~= 'number' or type(y) ~= 'number' then return end
+    SendNUIMessage({ action = 'nerpRadarShift', x = math.max(-1.0, math.min(1.0, x)), y = math.max(-1.0, math.min(1.0, y)) })
+end)
