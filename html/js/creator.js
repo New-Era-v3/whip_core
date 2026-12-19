@@ -727,7 +727,7 @@ function ptabsHtml(tabs) {
 function stepCluster(d) {
     const list = shownClusters, i = list.indexOf(activeCluster);
     if (i < 0 || list.length < 2) return;
-    selectCluster(list[(i + d + list.length) % list.length]);
+    (shop ? shopCluster : selectCluster)(list[(i + d + list.length) % list.length]);   // NERP PATCH creator-shop
 }
 
 /** The big words over the cards: the group, and the category beside it. */
@@ -1384,7 +1384,7 @@ function buildRail() {
     $('cr-groups').innerHTML = shownClusters.map(key => {
         const on = key === activeCluster;
         return `<button class="cr-group${on ? ' active' : ''}" data-action="cluster" data-cluster="${key}"
-            aria-pressed="${on}">${CLUSTER_LABELS[key] || key}</button>`;
+            aria-pressed="${on}">${(shop && SHOP_LABELS[key]) || CLUSTER_LABELS[key] || key}</button>`;
     }).join('');
 
     // NERP PATCH creator-layout: a column of icons, each with its word under it.
@@ -1459,11 +1459,13 @@ function selectCategory(id) {
     }
     markCamKeys();   // NERP PATCH creator-faces
 
+    if (shop) shopLevel = 'items';   // NERP PATCH creator-shop
     renderSubtabs();
     markSearch();   // NERP PATCH creator-wardrobe
     markSection();  // NERP PATCH creator-layout
     renderGrid();
     renderOptions();
+    if (shop) renderShopHead();   // NERP PATCH creator-shop
 }
 
 function renderSubtabs() {
@@ -1605,6 +1607,7 @@ function creatorHotkey(e) {
 
 function selectSubtab(idx) {
     activeSubtab = idx;
+    if (shop) shopLevel = 'items';   // NERP PATCH creator-shop: Blush after Makeup starts at its styles
     texExpanded = false;
     if (activeCategory.kind === 'heritage') heritageSex = HERITAGE_SEX_DEFAULT[idx] || 'all';   // NERP PATCH creator-faces
     // A fade is on the sides and back of the head: the camera turns to the side for them.
@@ -1612,6 +1615,7 @@ function selectSubtab(idx) {
     renderSubtabs();
     renderGrid();
     renderOptions();
+    if (shop) renderShopHead();   // NERP PATCH creator-shop
 }
 
 /** The overlay key the grid/options are currently editing (overlays kind). */
@@ -1852,6 +1856,7 @@ function appendGridChunk() {
     frag.innerHTML = slice.map(cardHtml).join('');
     while (frag.firstChild) grid.appendChild(frag.firstChild);
     gridRendered += slice.length;
+    if (shop && shopLevel === 'items') shopDecorate(slice);   // NERP PATCH creator-shop
 }
 
 function onGridScroll() {
@@ -1965,6 +1970,7 @@ function onCardClick(el) {
         markSelectedCard(value);
         schedulePreview();
         renderOptions();              // refresh the texture row for this style
+        if (shop) shopStyleStep();    // NERP PATCH creator-shop
         return;
     } else if (cat.kind === 'overlays') {
         const key = activeOverlayKey();
@@ -1978,6 +1984,7 @@ function onCardClick(el) {
         markSelectedCard(value);
         schedulePreview();
         renderOptions();              // opacity slider needs its new value
+        if (shop && value !== -1) shopStyleStep();   // NERP PATCH creator-shop
         return;
     } else if (cat.kind === 'component') {
         const c = appearance.components[String(cat.comp)];
@@ -1990,6 +1997,7 @@ function onCardClick(el) {
         dressAgain();                 // undressed, it would not show
         schedulePreview();
         renderOptions();
+        if (shop) shopPicked(value);  // NERP PATCH creator-shop
         return;
     } else if (cat.kind === 'prop') {
         const p = appearance.props[String(cat.prop)];
@@ -2001,6 +2009,7 @@ function onCardClick(el) {
         dressAgain();
         schedulePreview();
         renderOptions();
+        if (shop) shopPicked(value);  // NERP PATCH creator-shop
         return;
     } else if (cat.kind === 'tattoos') {
         onTattooCard(value);
@@ -2029,6 +2038,7 @@ function onCardClick(el) {
  */
 function setOptions(title, bodyHtml, hero, side) {
     const band = $('cr-options');
+    if (shop && activeCategory && !shopBand(activeCategory)) { bodyHtml = null; hero = null; }   // NERP PATCH creator-shop
     document.getElementById('creator').classList.toggle('band-open', !!(bodyHtml || hero));   // NERP PATCH creator-layout
     if (!bodyHtml && !hero) {
         band.classList.remove('open');
@@ -2401,6 +2411,7 @@ function onTexClick(el) {
     setCardIcon(worn, value);   // its card shows the colour picked
     const s = iconSlotOf(cat);
     setHeroIcon(s && iconOf(s.kind, s.slot, worn, value));   // and so does the band's picture
+    if (shop) renderShopHead();   // NERP PATCH creator-shop
     schedulePreview();
 }
 
@@ -2615,6 +2626,209 @@ function bindStageEvents(root) {
 }
 
 // ========================================
+// NERP PATCH creator-shop: A CLOTHING STORE
+//
+// A store whose tabs are clothes, accessories, outfits, the barber's or tattoos (EditAppearance's `only`; not the
+// plastic surgeon's face) gets the store's look
+// (css/creator-shop.css): one narrow panel and three steps, as the big clothing shops do. The categories, each tile
+// the piece worn in it; a category's pieces, each with its price, how many colours it comes in and WORN on the one
+// it opened with; one piece's colours. Picking a piece with more than one colour opens its colours; Back (the
+// arrow, right-click on the panel) goes up a step. The rest is the editor's own: the preview, Save / Pay, outfits.
+// ========================================
+
+const SHOP_LABELS = { apparel: 'Clothing', props: 'Accessories', outfits: 'Outfits', face: 'Barber', tattoos: 'Tattoos' };
+const SURGEON = new Set(['heritage', 'features', 'eyes', 'skin']);   // a store with these keeps the editor's own look
+let shop = false;              // this open is a clothing store
+let shopLevel = 'cats';        // 'cats' | 'items' | 'colours'
+let shopColours = 0;           // the colours of the piece whose colours show
+const texCounts = new Map();   // 'model:kind:slot:drawable' -> Promise of how many colours
+
+function shopSlot(cat) { return cat.kind === 'prop' ? appearance.props[String(cat.prop)] : appearance.components[String(cat.comp)]; }
+
+function texCount(kind, slot, drawable) {
+    const key = `${appearance.model}:${kind}:${slot}:${drawable}`;
+    if (!texCounts.has(key)) {
+        texCounts.set(key, nuiCallback('getMaxTexture', { type: kind, id: slot, drawable })
+            .then(r => (r && r.maxTexture) || 0, () => 0));
+    }
+    return texCounts.get(key);
+}
+
+function renderShopHead() {
+    const head = $('cr-shop-head');
+    if (!shop || !head) return;
+    const cat = activeCategory, group = SHOP_LABELS[activeCluster] || '';
+    const inCat = shopLevel !== 'cats' && cat.kind !== 'outfits';
+    const title = inCat ? cat.label : group;
+    let crumb = shopLevel === 'cats' ? `${escapeHtml(group)} · <b>Pick what to change</b>` : `${escapeHtml(group)}`;
+    let piece = '';
+    const clothes = cat.kind === 'component' || cat.kind === 'prop';
+    $('creator').classList.toggle('cr-shop-style', inCat && shopLevel === 'colours' && !clothes);
+    $('cr-grid').classList.toggle('cr-shop-list', shopLevel === 'items' && cat.kind === 'overlays');
+    if (inCat && shopLevel === 'colours' && clothes) {
+        const s = iconSlotOf(cat), slot = shopSlot(cat), price = unitPrice(cat);
+        const name = itemName(slot.drawable, slot.texture) || `${cat.one || cat.label} ${slot.drawable}`;
+        crumb += ` / ${escapeHtml(cat.label)} / <b>${escapeHtml(name)}</b>`;
+        piece = `<div class="cr-shop-piece"><div class="cr-shop-pic">${iconImg(iconOf(s.kind, s.slot, slot.drawable, slot.texture))}</div>`
+            + `<div><div class="cr-shop-pname">${escapeHtml(name)}</div><div class="cr-shop-pmeta">Piece <b>#${slot.drawable}</b>`
+            + ` · <b>${shopColours}</b> colours${price ? ` · <b>${money(price)}</b>` : ''}</div></div></div>`;
+    } else if (inCat) {
+        crumb += ` / <b>${escapeHtml(cat.label)}</b>`;
+    }
+    const cash = store && store.wallet ? Number(store.wallet.cash) : NaN;
+    head.innerHTML = `<div class="cr-shop-top"><button type="button" class="cr-shop-back" data-action="shopBack" aria-label="Back"${inCat ? '' : ' hidden'}>‹</button>`
+        + `<div class="cr-shop-title">${escapeHtml(title)}</div>`
+        + (Number.isFinite(cash) ? `<div class="cr-shop-wallet"><b>${money(cash)}</b><span>Cash</span></div>` : '')
+        + `</div><div class="cr-shop-crumb">${crumb}</div>`;
+    $('cr-shop-piece').innerHTML = piece;
+    if (shopLevel === 'items') markSearch(); else $('cr-search').hidden = true;   // the search is for the pieces
+    // Footer's Save outfit: not while the outfits (and their own Save outfit) show
+    $('cr-shop-outfit').hidden = !shownClusters.includes('outfits') || (cat.kind === 'outfits' && shopLevel === 'items');
+}
+
+/** Step 1: the group's categories, each its tile with the piece worn in it. */
+function renderShopCats() {
+    shopLevel = 'cats';
+    const grid = $('cr-grid');
+    gridCards = [];
+    gridRendered = 0;
+    grid.scrollTop = 0;
+    grid.innerHTML = shownCats.filter(cat => cat.cluster === activeCluster).map(cat => {
+        const w = shopWorn(cat);
+        return `<button type="button" class="cr-card cr-shop-cat${w.src ? '' : ' no-pic'}" data-action="shopCat" data-cat="${cat.id}" aria-label="${escapeHtml(cat.label)}">`
+            + `<span class="cr-card-art">${GLYPHS[cat.glyph] || GLYPHS.face}</span>${iconImg(w.src)}`
+            + `<span class="cr-shop-nr">${w.nr}</span><span class="cr-shop-lbl">${escapeHtml(cat.label)}</span></button>`;
+    }).join('');
+    setOptions(null, null);
+    renderShopHead();
+}
+
+/** What a category tile shows of what is on in it: { src: its picture or null, nr: '#12', '2 on', 'None' }. */
+function shopWorn(cat) {
+    if (cat.kind === 'component' || cat.kind === 'prop') {
+        const s = iconSlotOf(cat), slot = shopSlot(cat);
+        return slot.drawable >= 0 ? { src: iconOf(s.kind, s.slot, slot.drawable, slot.texture), nr: '#' + slot.drawable } : { src: null, nr: 'None' };
+    }
+    if (cat.kind === 'hair') {
+        const h = appearance.hair;
+        return { src: iconOf('component', 2, h.style, h.texture), nr: '#' + h.style };
+    }
+    if (cat.kind === 'overlays') {
+        const on = cat.overlays.map(o => appearance.overlays[o.key]).filter(o => o && o.opacity > 0);
+        return { src: null, nr: !on.length ? 'None' : cat.overlays.length > 1 ? `${on.length} on` : '#' + on[0].type };
+    }
+    if (cat.kind === 'tattoos') {
+        const worn = wornTattooKeys();
+        const n = tattooZone(cat.zone).filter((_, i) => tattooWorn(worn, cat.zone, i)).length;
+        return { src: null, nr: n ? `${n} on` : 'None' };
+    }
+    return { src: null, nr: '' };
+}
+
+/** Clothing / Accessories / Outfits: the group's categories (Outfits has one: its outfits at once). */
+function shopCluster(key) {
+    const first = shownCats.find(cat => cat.cluster === key);
+    if (!first) return;
+    if (first.kind === 'outfits') { selectCategory(first.id); return; }
+    if (activeCluster !== key) { activeCluster = key; buildRail(); }
+    renderShopCats();
+}
+
+/** Step 2's tiles as they are drawn: WORN on the piece it opened with (the price is the editor's .cr-card-price),
+ *  and how many colours each comes in. */
+function shopDecorate(cards) {
+    const cat = activeCategory, grid = $('cr-grid');
+    if (cat.kind !== 'component' && cat.kind !== 'prop') return;   // hair, beards, makeup, tattoos: colours on the next step
+    const s = iconSlotOf(cat);
+    const opened = (s.kind === 'prop' ? openedWith.props : openedWith.components)[String(s.slot)];
+    for (const c of cards) {
+        const el = grid.querySelector(`.cr-card[data-value="${c.value}"]`);
+        if (!el || c.value < 0) continue;
+        if (c.value === opened) {
+            el.querySelector('.cr-card-price')?.remove();
+            el.insertAdjacentHTML('beforeend', '<span class="cr-shop-worn">Worn</span>');
+        }
+        texCount(s.kind, s.slot, c.value).then(n => {
+            if (n > 1 && el.isConnected) el.insertAdjacentHTML('beforeend', `<span class="cr-shop-cnt">${n}</span>`);
+        });
+    }
+}
+
+/** A piece put on: its colours are the next step, when it has more than one. */
+function shopPicked(value) {
+    const cat = activeCategory, s = iconSlotOf(cat);
+    if (!s || value < 0) return;
+    texCount(s.kind, s.slot, value).then(n => {
+        if (n > 1 && shop && shopLevel === 'items' && activeCategory === cat && shopSlot(cat).drawable === value) renderShopColours(n);
+    });
+}
+
+/** Step 3: one piece's colours, a tile each; onTexClick puts one on (they are its .cr-tex). */
+function renderShopColours(n) {
+    shopLevel = 'colours';
+    shopColours = n;
+    const cat = activeCategory, s = iconSlotOf(cat), slot = shopSlot(cat);
+    const grid = $('cr-grid');
+    gridRendered = gridCards.length;   // the pieces' scroll must not add them under the colours
+    grid.scrollTop = 0;
+    let html = '';
+    for (let i = 0; i < n; i++) {
+        const on = slot.texture === i;
+        html += `<button type="button" class="cr-card cr-tex${on ? ' selected' : ''}" data-action="tex" data-value="${i}" aria-label="Colour ${i + 1}" aria-pressed="${on}">`
+            + `<span class="cr-card-art">${GLYPHS[cat.glyph] || GLYPHS.face}</span>${iconImg(iconOf(s.kind, s.slot, slot.drawable, i))}<span class="cr-shop-nr">${i + 1}</span></button>`;
+    }
+    grid.innerHTML = html;
+    renderShopHead();
+}
+
+/** Is the editor's band shown here? Clothes: never (their colours are tiles). Hair, beards, makeup: on their colour
+ *  step only. Tattoos (only when full) and outfits: always. */
+function shopBand(cat) {
+    if (cat.kind === 'component' || cat.kind === 'prop') return false;
+    if (cat.kind === 'hair' || cat.kind === 'overlays') return shopLevel === 'colours' && !(cat.kind === 'hair' && activeSubtab === HAIR_FADE_TAB);
+    return true;
+}
+
+/** A hairstyle, beard or makeup picked: its colours (and strength) are the next step, the band filling the panel. */
+function shopStyleStep() {
+    if (activeCategory.kind === 'hair' && activeSubtab === HAIR_FADE_TAB) return;
+    shopLevel = 'colours';
+    renderOptions();
+    renderShopHead();
+}
+
+/** The store's look moves the tabs and the band into the one panel; the editor's own puts them back. */
+function placeShop() {
+    const root = $('creator'), groups = $('cr-groups'), band = $('cr-options');
+    root.classList.toggle('cr-shop', shop);
+    ['cr-shop-head', 'cr-shop-piece', 'cr-shop-keys', 'cr-basket'].forEach(id => { $(id).hidden = !shop; });
+    $('cr-shop-outfit').hidden = !(shop && shownClusters.includes('outfits'));
+    if (shop) {
+        root.querySelector('.cr-head').appendChild(groups);
+        $('cr-grid').before(band);
+    } else {
+        root.querySelector('.cr-top .cr-tabkey').after(groups);
+        root.querySelector('.cr-right-title').after(band);
+    }
+}
+
+function shopBack() {
+    if (!shop) return;
+    if (shopLevel === 'colours') { shopLevel = 'items'; renderGrid(); renderOptions(); renderShopHead(); }
+    else if (shopLevel === 'items' && activeCategory.kind !== 'outfits') renderShopCats();
+}
+
+/** The basket over Pay: how many things changed and what they cost. */
+function markBasket(total) {
+    const el = $('cr-basket');
+    if (!el) return;
+    el.hidden = !shop;
+    if (!shop) return;
+    const n = Object.values(storeChanges(store.from, collectAppearance(), store.only)).reduce((a, b) => a + b, 0);
+    el.innerHTML = `<span>Basket · ${n} item${n === 1 ? '' : 's'}</span><b>${money(total)}</b>`;
+}
+
+// ========================================
 // SAVE / CANCEL
 // ========================================
 
@@ -2679,6 +2893,7 @@ function markStorePrice() {
     const total = storeTotal();
     btn.textContent = store.busy ? 'Paying…' : store.why ? store.why : total > 0 ? `Pay $${total.toLocaleString('en-US')}` : 'Save';
     btn.classList.toggle('refused', !!store.why && !store.busy);
+    markBasket(total);   // NERP PATCH creator-shop
 }
 
 // The store said no (not enough money, too far away): the editor stays open, the reason on Save until the next change.
@@ -2735,7 +2950,10 @@ function disarmCancel() {
     const root = document.getElementById('creator');
 
     const CLICK = new Map([
-        ['cluster',  el => selectCluster(el.dataset.cluster)],
+        ['cluster',  el => shop ? shopCluster(el.dataset.cluster) : selectCluster(el.dataset.cluster)],
+        ['shopCat',  el => selectCategory(el.dataset.cat)],   // NERP PATCH creator-shop
+        ['shopBack', () => shopBack()],
+        ['shopOutfits', () => selectCategory('outfits')],
         ['category', el => selectCategory(el.dataset.cat)],
         ['subtab',   el => selectSubtab(Number(el.dataset.idx))],
         ['card',     el => onCardClick(el)],
@@ -2786,10 +3004,12 @@ function disarmCancel() {
     });
 
     $('cr-grid').addEventListener('scroll', onGridScroll);
+    // NERP PATCH creator-shop: right-click on the panel goes back a step
+    root.querySelector('.cr-left').addEventListener('contextmenu', (e) => { if (shop) { e.preventDefault(); shopBack(); } });
     // Clothing pictures: a card or colour chip shows its picture once it has loaded (its glyph and
     // number step aside), and one that has none keeps them. Image load and error do not bubble:
     // caught on the way down, as the emote menu catches its videos'.
-    ['cr-grid', 'cr-options'].forEach(id => {
+    ['cr-grid', 'cr-options', 'cr-shop-piece'].forEach(id => {
         const el = $(id);
         el.addEventListener('load', (e) => {
             const img = e.target;
@@ -3061,10 +3281,14 @@ NuiRouter.register('openCreator', (d) => {
         wallet: (s.wallet && typeof s.wallet === 'object') ? s.wallet : {} } : null;
     shownCats = CATEGORIES.filter(cat => storeAllows(only, cat));
     if (!shownCats.length) shownCats = CATEGORIES;
-    // NERP PATCH creator-wardrobe: with a Tops tab the undershirt is picked in its band (Combinações).
-    if (shownCats.some(cat => cat.id === 'tops')) shownCats = shownCats.filter(cat => cat.id !== 'undershirt');
+    // NERP PATCH creator-shop: a store of clothes only gets the store's look
+    shop = !!store && shownCats.every(cat => cat.cluster in SHOP_LABELS) && !shownCats.some(cat => SURGEON.has(cat.id));
+    // NERP PATCH creator-wardrobe: with a Tops tab the undershirt is picked in its band (Combinações); a store's
+    // tops have no band (their colours are tiles), so there it keeps its own tile.
+    if (!shop && shownCats.some(cat => cat.id === 'tops')) shownCats = shownCats.filter(cat => cat.id !== 'undershirt');
     loadWardrobe(bodyOfLook());
     shownClusters = CLUSTER_ORDER.filter(key => shownCats.some(cat => cat.cluster === key));
+    placeShop();                 // NERP PATCH creator-shop
     markStorePrice();
     creatorOpen = true;
     currentCamPreset = 'torso';  // OpenCreator's Lua side starts on the torso preset
@@ -3084,6 +3308,7 @@ NuiRouter.register('openCreator', (d) => {
     document.getElementById('creator').classList.add('open');
     selectCategory(shownCats[0].id);
     markWallet();            // NERP PATCH creator-layout
+    if (shop) shopCluster(activeCluster);   // NERP PATCH creator-shop: the categories first
     // Laid out first (display: block a frame ago), so the stage's box is real.
     requestAnimationFrame(() => requestAnimationFrame(reportStage));
 });

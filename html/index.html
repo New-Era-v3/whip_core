@@ -247,6 +247,9 @@
             <div id="cr-wallet" class="cr-wallet" hidden></div>
         </div>
         <div class="cr-left">
+            <!-- NERP PATCH creator-shop: a clothing store's heading (back, the step's name, the cash on you), built by
+                 creator.js renderShopHead; shown only in a store (#creator.cr-shop, nerp_theme css/shop.css). -->
+            <div id="cr-shop-head" hidden></div>
             <div class="cr-head">
                 <div class="cr-title">
                     <div class="cr-title-name">Character Creator</div>
@@ -258,6 +261,7 @@
             <div class="cr-body">
             <div id="cr-rail"></div>
             <div class="cr-panel">
+            <div id="cr-shop-piece" hidden></div>   <!-- NERP PATCH creator-shop: the piece whose colours show -->
             <div id="cr-subtabs"></div>
             <!-- NERP PATCH creator-wardrobe: search the cards by name (the game's, in English; common
                  Portuguese words work too) or number. creator.js shows it where cards have names. -->
@@ -287,10 +291,14 @@
                     <button class="cr-btn cr-pay-tile" data-action="pay" data-method="bank"><b>Bank</b><span id="cr-pay-bank">Your default account</span></button>
                 </div>
             </div>
+            <!-- NERP PATCH creator-shop: the basket's total, Save outfit, and the keys (only in a store) -->
+            <div id="cr-basket" class="cr-basket" hidden></div>
             <div class="cr-btns">
                 <button id="cr-cancel" class="cr-btn" data-action="cancel">Cancel</button>
+                <button id="cr-shop-outfit" class="cr-btn" data-action="shopOutfits" hidden>Save outfit</button>
                 <button id="cr-save" class="cr-btn cr-btn-primary" data-action="save">Save</button>
             </div>
+            <div id="cr-shop-keys" class="cr-shop-keys" hidden><span><kbd>Click</kbd>Select</span><span><kbd>Right-click</kbd>Back</span><span><kbd>Esc</kbd>Cancel</span></div>
         </div>
 
         <!-- The view controls on one line, centred at the bottom of the screen (NERP PATCH creator-layout). -->

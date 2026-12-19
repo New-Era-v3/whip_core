@@ -1063,6 +1063,23 @@ end)
 
 ---@param heading table|nil  { title, sub, store }: the editor's heading (EditLook's: whose look it is), and
 ---                           EditAppearance's store ({ only, prices }: its tabs and the price on Save)
+-- NERP PATCH creator-ghosts: while the editor is open, the other players are drawn see-through on this screen only
+-- (alpha on a ped this client does not own is not synced), so nobody walking through the store gets in the way.
+local GHOST_ALPHA = 90   -- of 255
+local function ghostOthers()
+    CreateThread(function()
+        local faded, me = {}, PlayerId()
+        while isCreatorOpen do
+            for _, pl in ipairs(GetActivePlayers()) do
+                local ped = pl ~= me and GetPlayerPed(pl) or 0
+                if ped ~= 0 then SetEntityAlpha(ped, GHOST_ALPHA, false); faded[ped] = true end
+            end
+            Wait(200)   -- often enough to catch a respawned ped, cheap
+        end
+        for ped in pairs(faded) do if DoesEntityExist(ped) then ResetEntityAlpha(ped) end end
+    end)
+end
+
 local function OpenCreator(appearance, isNew, heading)
     if isCreatorOpen then return end
     isCreatorOpen = true
@@ -1100,6 +1117,7 @@ local function OpenCreator(appearance, isNew, heading)
     Focus.take('creator', { screen = true })
     StartCreatorCamera('torso')
     startCreatorPose()   -- a new character only (Config.Creator.pose)
+    ghostOthers()        -- NERP PATCH creator-ghosts
 end
 
 --- Close the creator, and for a brand new character hand them over to the world. The move happens
